@@ -166,7 +166,9 @@ Every generated document carries Word comments that explain each important claus
 | Decision | The department must choose | L1 or QCBS? Allow Class-II MII? |
 | Warning | Likely complaint or non-compliance | OEM turnover 4× bid value; single-OEM spec; missing annexure |
 
-**Comment format.** Severity (High, Medium, Advisory) · clause name · observation · reference (from the clause library only, with document and date) · suggestion. Author label is a neutral “Procurement Review”, never a person’s name.
+**Comment format.** Severity (High, Medium, Advisory, Suggestion) · clause name · observation · reference (from the clause library only, with document and date) · suggestion. Author label is a neutral “Procurement Review”, never a person’s name.
+
+**Suggestion** is only for points from obsolete or guidance documents. It carries a label that names the document and says it is not a binding rule. It never warns or blocks the publish copy, and it is hidden where a binding rule disagrees.
 
 **Two modes, same output.**
 

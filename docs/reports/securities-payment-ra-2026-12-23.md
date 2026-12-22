@@ -109,7 +109,7 @@ Nine deliberate mistakes were tried in separate copies. Eight were caught at fir
 - The 15 rules in `data/rules.json` are marked binding so that they work as before. They rest on the spec, not on a government document.
 - PBG-10 and PBG-11, the expired 3% orders, are marked binding and in force, but their end date of 31 March 2023 keeps them out of later bids.
 - **Sandarbh** lists this manual as a current source, with nothing to say it is obsolete. Its `docs/KNOWLEDGE_SOURCES.md` ranks it last among the procurement sources. Nothing in Sandarbh was changed. The owner will decide that separately.
-- **Spec:** its comment format has only High, Medium and Advisory. "Suggestion" is new and is not in the spec yet.
+- **Spec:** "Suggestion" was added to its comment format on 23 December 2026, after the owner approved it.
 
 ## 5. Known limits
 
@@ -127,5 +127,4 @@ Nine deliberate mistakes were tried in separate copies. Eight were caught at fir
 ## 6. Questions for the owner
 
 1. **Spec example.** The spec shows "GFR 2017 Rule 170; options 2-5%" for EMD. On GeM the range is 0.5% to 5%. Should the example say it is for a bid outside GeM?
-2. **"Suggestion" in the spec.** Should it be added to the comment format?
-3. **UP Micro and Small Enterprises Purchase Policy 2020.** It is a separate order. Is it still in force, and is it binding? See `docs/tasks/TASK-004-up-outside-gem.md`.
+2. **UP Micro and Small Enterprises Purchase Policy 2020.** It is a separate order. Is it still in force, and is it binding? See `docs/tasks/TASK-004-up-outside-gem.md`.
