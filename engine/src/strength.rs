@@ -77,6 +77,8 @@ fn detail(r: &Row, c: &Choices, value_cr: f64) -> Option<String> {
             let missing: Vec<&str> = conditions.iter().filter(|k| c.ra_conditions.get(&k.id) == Some(&false)).map(|k| k.label.as_str()).collect();
             (c.ra == Some(true) && !missing.is_empty()).then(|| format!("RA works best with {}.", missing.join("; ")))
         }
+        // The intake shows the rules on purchase routes.
+        Check::RouteLimit(_) | Check::RouteConditions { .. } | Check::CustomBid { .. } | Check::NoSplitting => None,
         Check::Protected { .. } | Check::ApprovalRequired => None,
         Check::RaSelect { rule, .. } => (c.ra_rule == Some(*rule)).then(String::new),
     }

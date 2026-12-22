@@ -8,7 +8,10 @@ Updated by the report-writer agent at the end of every step.
 | TASK-002 Engine core | done | (on main) | 2026-12-23 |
 | TASK-003 EMD, PBG, payment and RA | waiting for owner (verification) | (on main) | 2026-12-23 |
 | TASK-004 UP outside GeM | merged, waiting for owner (verification) | [#2](https://github.com/iv-abhishek/nivid-ai/pull/2) | 2026-12-23 |
-| TASK-004b UP on GeM follow-ups | waiting for owner | [#3](https://github.com/iv-abhishek/nivid-ai/pull/3) | 2026-12-23 |
-| TASK-005 Department profile | waiting for owner | [#4](https://github.com/iv-abhishek/nivid-ai/pull/4) | 2026-12-23 |
-| TASK-W1 Word comments | draft, waiting for owner | branch `task/w1-word-comments-draft` | 2026-12-23 |
+| TASK-004b UP on GeM follow-ups | merged, waiting for owner (verification) | [#3](https://github.com/iv-abhishek/nivid-ai/pull/3) | 2026-12-23 |
+| TASK-005 Department profile | merged | [#4](https://github.com/iv-abhishek/nivid-ai/pull/4) | 2026-12-23 |
+| TASK-006 Intake, type and route | built, waiting for owner | [#11](https://github.com/iv-abhishek/nivid-ai/pull/11) | 2026-12-23 |
+| TASK-007 Document checks | built, waiting for owner | [#13](https://github.com/iv-abhishek/nivid-ai/pull/13) | 2026-12-23 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
+| TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |
+| TASK-W1 Word comments | draft, waiting for owner | [#10](https://github.com/iv-abhishek/nivid-ai/pull/10) | 2026-12-23 |
