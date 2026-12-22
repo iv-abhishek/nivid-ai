@@ -250,6 +250,11 @@ pub struct Choices {
     /// The order by which this body adopts the central rules, if it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gfr_adoption: Option<Adoption>,
+    /// Whether this body is under a State department. It matters only where the data says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under_state_department: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state_department: Option<String>,
     pub channel: Channel,
     pub method: Method,
     /// YYYY-MM-DD. Only rules in force on this date are used.
@@ -285,6 +290,15 @@ pub struct Choices {
     pub ra_conditions: std::collections::BTreeMap<String, bool>,
 }
 
+/// What is wrong with the answer on the State department over a body.
+pub(crate) fn state_department_error(under: Option<bool>, name: Option<&str>) -> Option<&'static str> {
+    match (under, name.is_some_and(|n| !n.trim().is_empty())) {
+        (Some(true), false) => Some("The State department over this body must be named"),
+        (Some(false), true) => Some("A State department is named, but the body is said not to be under one"),
+        _ => None,
+    }
+}
+
 /// An advance, as a share of the contract value or as months of payment.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -304,6 +318,8 @@ impl Choices {
             rule_set: rule_set.into(),
             entity_type: None,
             gfr_adoption: None,
+            under_state_department: None,
+            state_department: None,
             channel,
             method,
             bid_date: bid_date.into(),
@@ -348,6 +364,9 @@ fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<Resolved<'a>, String
     }
     if c.gfr_adoption.as_ref().is_some_and(|a| a.document.trim().is_empty() || !is_date(&a.date)) {
         return Err("The adopting order needs a document and a real date, as YYYY-MM-DD".into());
+    }
+    if let Some(e) = state_department_error(c.under_state_department, c.state_department.as_deref()) {
+        return Err(e.into());
     }
     let advance = c.advance.iter().flat_map(|a| [a.pct, a.months]).flatten();
     let entered = [c.emd_pct, c.pbg_pct].into_iter().flatten().chain(c.milestones.iter().copied()).chain(advance);

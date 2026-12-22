@@ -3,8 +3,8 @@
 //! because any of them could be an officer's name. Officers are named by their position.
 
 use crate::precedence::Adoption;
-use crate::terms::is_date;
-use crate::{Data, Finding, Project, finding, is_indic};
+use crate::terms::{is_date, state_department_error};
+use crate::{Choices, Data, Finding, Project, finding, is_indic};
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +24,9 @@ pub struct Profile {
     /// By id in `terms.json`. None: the buyer follows its rule set.
     pub entity_type: Option<String>,
     pub gfr_adoption: Option<Adoption>,
+    /// For a body other than a department: whether a State department is over it, and which.
+    pub under_state_department: Option<bool>,
+    pub state_department: Option<String>,
     pub office: Option<String>,
     pub address: Option<String>,
     /// A PNG or JPEG file, from the folder of the profile file.
@@ -155,6 +158,7 @@ impl Profile {
                 out.push("The adopting order needs a real date, as YYYY-MM-DD".into());
             }
         }
+        out.extend(state_department_error(self.under_state_department, self.state_department.as_deref()).map(String::from));
         if let Some(format) = &self.title_format {
             for c in PLACEHOLDER.captures_iter(format).filter(|c| !PLACEHOLDERS.contains(&&c[1])) {
                 // Only a plain word is repeated: anything else could be a name.
@@ -201,8 +205,10 @@ impl Profile {
                 }
             }
         }
+        let covered = self.entity_type.as_deref().and_then(|id| data.terms.rule_set(&self.rule_set)?.under_department(id)).is_some();
         let missing = [
             ("Entity type", self.entity_type.is_none()),
+            ("State department over this body", covered && self.under_state_department != Some(true)),
             ("Office", blank(&self.office)),
             ("Address", blank(&self.address)),
             ("Logo", blank(&self.logo)),
@@ -214,7 +220,7 @@ impl Profile {
             ("RFP title format", blank(&self.title_format)),
         ];
         let missing = missing.into_iter().filter(|(_, gone)| *gone).map(|(what, _)| what.to_string()).collect();
-        Review { findings, missing, notes: buyer_notes(data, self.entity_type.as_deref(), self.gfr_adoption.is_some()) }
+        Review { findings, missing, notes: buyer_notes(data, &self.buyer()) }
     }
 
     /// Fills in the project. The project's own ratios win. Where the two name a different
@@ -225,25 +231,31 @@ impl Profile {
         for (id, ratio) in &self.ratios {
             out.ratio_overrides.entry(id.clone()).or_insert(*ratio);
         }
-        let mut entity = self.entity_type.clone();
-        let mut adopted = self.gfr_adoption.is_some();
+        let mut notes = buyer_notes(data, &self.buyer());
         if let Some(c) = &mut out.terms {
             let differ = |what: &str| format!("The project and the profile name a different {what}");
             if c.rule_set != self.rule_set {
                 return Err(differ("rule set"));
             }
-            if c.entity_type.is_some() && entity.is_some() && c.entity_type != entity {
+            if c.entity_type.is_some() && self.entity_type.is_some() && c.entity_type != self.entity_type {
                 return Err(differ("entity type"));
             }
             if c.gfr_adoption.is_some() && self.gfr_adoption.is_some() && c.gfr_adoption != self.gfr_adoption {
                 return Err(differ("adopting order"));
             }
-            c.entity_type = c.entity_type.take().or(entity);
+            if c.under_state_department.is_some_and(|a| self.under_state_department.is_some_and(|b| a != b)) {
+                return Err("The project and the profile do not agree on whether a State department is over this body".into());
+            }
+            if c.state_department.is_some() && self.state_department.is_some() && c.state_department != self.state_department {
+                return Err(differ("State department"));
+            }
+            c.state_department = c.state_department.take().or_else(|| self.state_department.clone());
+            c.entity_type = c.entity_type.take().or_else(|| self.entity_type.clone());
             c.gfr_adoption = c.gfr_adoption.take().or_else(|| self.gfr_adoption.clone());
-            entity = c.entity_type.clone();
-            adopted = c.gfr_adoption.is_some();
+            c.under_state_department = c.under_state_department.or(self.under_state_department);
+            notes = buyer_notes(data, &Buyer::of(c));
         }
-        Ok(Applied { notes: buyer_notes(data, entity.as_deref(), adopted), project: out })
+        Ok(Applied { notes, project: out })
     }
 
     /// The RFP title, if the profile has a format.
@@ -270,6 +282,10 @@ impl Profile {
             .collect()
     }
 
+    fn buyer(&self) -> Buyer<'_> {
+        Buyer { rule_set: &self.rule_set, entity: self.entity_type.as_deref(), adopted: self.gfr_adoption.is_some(), under: self.under_state_department == Some(true) }
+    }
+
     fn officer(&self, id: &str) -> Option<&Officer> {
         self.officers.iter().find(|o| o.id == id)
     }
@@ -279,6 +295,7 @@ impl Profile {
         let order = self.gfr_adoption.as_ref();
         let fields = [
             ("name", Some(&self.name)),
+            ("State department", self.state_department.as_ref()),
             ("office", self.office.as_ref()),
             ("address", self.address.as_ref()),
             ("header", self.header.as_ref()),
@@ -299,19 +316,39 @@ impl Profile {
 
 /// The notes on a project that names its kind of buyer, or an adopting order, itself.
 pub fn project_notes(data: &Data, p: &Project) -> Option<Vec<String>> {
-    let c = p.terms.as_ref().filter(|c| c.entity_type.is_some() || c.gfr_adoption.is_some())?;
-    Some(buyer_notes(data, c.entity_type.as_deref(), c.gfr_adoption.is_some()))
+    let c = p.terms.as_ref().filter(|c| c.entity_type.is_some() || c.gfr_adoption.is_some() || c.under_state_department.is_some())?;
+    Some(buyer_notes(data, &Buyer::of(c)))
+}
+
+/// What a profile or a project says about the kind of buyer.
+struct Buyer<'a> {
+    rule_set: &'a str,
+    entity: Option<&'a str>,
+    /// An adopting order is recorded.
+    adopted: bool,
+    /// It is said to be under a State department.
+    under: bool,
+}
+
+impl Buyer<'_> {
+    fn of(c: &Choices) -> Buyer<'_> {
+        Buyer { rule_set: &c.rule_set, entity: c.entity_type.as_deref(), adopted: c.gfr_adoption.is_some(), under: c.under_state_department == Some(true) }
+    }
 }
 
 /// What the engine says about the kind of buyer.
-fn buyer_notes(data: &Data, entity: Option<&str>, adopted: bool) -> Vec<String> {
+fn buyer_notes(data: &Data, buyer: &Buyer) -> Vec<String> {
+    let entity = buyer.entity;
     let Some(usual) = data.terms.entity_types.iter().find(|e| e.follows_rule_set) else { return Vec::new() };
     let mut notes = Vec::new();
     if entity.is_none() {
         notes.push(format!("No entity type is given, so the buyer is treated as: {}.", usual.label));
     }
-    if adopted && entity.is_none_or(|id| id == usual.id) {
+    if buyer.adopted && entity.is_none_or(|id| id == usual.id) {
         notes.push("The recorded adopting order has no effect, because this buyer follows its rule set.".into());
+    }
+    if buyer.under && entity.and_then(|id| data.terms.rule_set(buyer.rule_set)?.under_department(id)).is_none() {
+        notes.push("Being under a State department has no effect for this kind of buyer and rule set.".into());
     }
     notes
 }

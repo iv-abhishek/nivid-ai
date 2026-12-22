@@ -4,7 +4,7 @@
 
 use crate::Finding;
 use crate::strength::Strength;
-use crate::terms::{Channel, Check, Choices, EPS, Row, Source, TermTable, Topic, not_due, range_text};
+use crate::terms::{Channel, Check, Choices, EPS, Row, Source, TermTable, Topic, is_date, not_due, range_text};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,6 +91,10 @@ pub struct EntitySetting {
     #[serde(default)]
     pub adopts_gfr_channel: Option<Channel>,
     pub source: EntitySource,
+    /// The State order that covers such a body when it is under a State department.
+    /// It then follows what the State has adopted, for bids from the date of the order.
+    #[serde(default)]
+    pub under_department: Option<EntitySource>,
 }
 
 /// An order by which one body adopts the central rules, as the body records it.
@@ -132,13 +136,21 @@ impl RuleSet {
     /// A type that is not in the data means a buyer that follows its rule set.
     fn has_adopted(&self, t: &TermTable, c: &Choices) -> bool {
         let covers = |route: Option<Channel>| route.is_none_or(|r| r == c.channel);
+        let state_has = self.adopts_gfr == Some(true) && covers(self.adopts_gfr_channel);
         match c.entity_type.as_deref().and_then(|id| t.entity_type(id)).filter(|e| !e.follows_rule_set) {
-            None => self.government == Government::Central || (self.adopts_gfr == Some(true) && covers(self.adopts_gfr_channel)),
+            None => self.government == Government::Central || state_has,
             Some(kind) => {
                 let recorded = c.gfr_adoption.as_ref().is_some_and(|a| covers(a.channel) && c.bid_date >= a.date);
-                recorded || self.entities.get(&kind.id).is_some_and(|e| e.adopts_gfr && covers(e.adopts_gfr_channel))
+                let ticked = c.under_state_department == Some(true);
+                let under = ticked && self.under_department(&kind.id).is_some_and(|order| c.bid_date >= order.date);
+                recorded || (under && state_has) || self.entities.get(&kind.id).is_some_and(|e| e.adopts_gfr && covers(e.adopts_gfr_channel))
             }
         }
+    }
+
+    /// The State order that covers this kind of body when it is under a State department.
+    pub fn under_department(&self, entity: &str) -> Option<&EntitySource> {
+        self.entities.get(entity)?.under_department.as_ref()
     }
 }
 
@@ -165,6 +177,11 @@ pub(crate) fn check_table(t: &TermTable) -> Result<(), String> {
     for s in &t.rule_sets {
         if let Some(id) = s.entities.keys().find(|id| t.entity_type(id).is_none_or(|e| e.follows_rule_set)) {
             return Err(format!("terms.json {}: entities cannot name {id}", s.id));
+        }
+        for order in s.entities.values().filter_map(|e| e.under_department.as_ref()) {
+            if s.government != Government::State || !is_date(&order.date) {
+                return Err(format!("terms.json {}: under_department needs a State and a real date", s.id));
+            }
         }
     }
     for s in t.rule_sets.iter().filter(|s| s.government == Government::State) {

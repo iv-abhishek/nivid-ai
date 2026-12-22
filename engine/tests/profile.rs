@@ -915,3 +915,211 @@ fn terms_says_that_an_order_has_no_effect_without_a_profile_too() {
     p.terms.as_mut().unwrap().entity_type = Some("department".into());
     assert!(shown(&run(&["terms", &written(&dir, "order.json", &p)])).contains("no effect"));
 }
+
+// ---------- TASK-005b: bodies under a State department ----------
+
+const COVERED: [&str; 3] = ["society", "autonomous_body", "psu"];
+
+fn under(set: &str, kind: &str) -> Profile {
+    Profile { under_state_department: Some(true), state_department: Some("Department of Lanterns".into()), ..entity(set, kind) }
+}
+
+fn lists_the_department(p: &Profile) -> bool {
+    lower(&p.review(&data()).missing).contains("state department")
+}
+
+fn says_no_effect(notes: &[String]) -> bool {
+    notes.iter().any(|n| n.contains("State department") && n.contains("no effect"))
+}
+
+#[test]
+fn b01_a_body_under_a_state_department_is_bound_on_gem_as_the_department_is() {
+    let start = buying("up", Channel::Gem, TODAY);
+    let department = findings(&applied(&entity("up", "department"), &start));
+    for kind in COVERED {
+        let p = under("up", kind);
+        assert!(errors(&p).is_empty());
+        assert_eq!(findings(&applied(&p, &start)), department, "{kind}");
+        assert_eq!(advance_severity(&applied(&p, &start)), "high", "{kind}");
+        assert!(!lists_the_department(&p) && !says_no_effect(&p.review(&data()).notes), "{kind}");
+    }
+}
+
+#[test]
+fn b02_outside_gem_it_is_not_bound() {
+    for kind in COVERED {
+        gfr_only_suggests(&applied(&under("up", kind), &buying("up", Channel::OutsideGem, TODAY)));
+    }
+}
+
+#[test]
+fn b03_false_or_missing_only_suggests_and_is_listed() {
+    for kind in COVERED {
+        for given in [Some(false), None] {
+            let p = Profile { under_state_department: given, ..entity("up", kind) };
+            assert!(errors(&p).is_empty());
+            assert!(lists_the_department(&p), "{kind} {given:?}");
+            gfr_only_suggests(&applied(&p, &buying("up", Channel::Gem, TODAY)));
+        }
+    }
+    for p in [entity("up", "department"), entity("up", "local_body"), entity("central", "society"), minimal()] {
+        assert!(!lists_the_department(&p), "it would change nothing for {:?} in {}", p.entity_type, p.rule_set);
+    }
+}
+
+#[test]
+fn b04_the_department_must_be_named() {
+    for name in [None, Some("  ".to_string())] {
+        let p = Profile { state_department: name, ..under("up", "society") };
+        assert!(refused(&p).contains("state department"));
+    }
+}
+
+#[test]
+fn b05_for_any_other_buyer_it_has_no_effect_and_the_engine_says_so() {
+    let mut cases = vec![entity("up", "local_body"), entity("up", "department"), Profile { rule_set: "up".into(), ..minimal() }, minimal()];
+    cases.extend(COVERED.map(|kind| entity("central", kind)));
+    for plain in cases {
+        let ticked = Profile { under_state_department: Some(true), state_department: Some("Department of Lanterns".into()), ..plain.clone() };
+        let what = format!("{:?} {}", plain.entity_type, plain.rule_set);
+        assert!(says_no_effect(&ticked.review(&data()).notes), "{what}");
+        for channel in [Channel::Gem, Channel::OutsideGem] {
+            let start = buying(&plain.rule_set, channel, TODAY);
+            let result = ticked.apply(&data(), &start).unwrap();
+            assert!(says_no_effect(&result.notes), "{what}");
+            assert_eq!(findings(&result.project), findings(&applied(&plain, &start)), "{what}");
+        }
+    }
+}
+
+#[test]
+fn b06_it_binds_from_the_date_of_the_order() {
+    let d = load_with("under-date", "terms.json", |t| {
+        let up = t["rule_sets"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == "up").unwrap();
+        up["entities"]["society"]["under_department"]["date"] = json!("2026-06-01");
+    });
+    for (date, expected) in [("2026-05-31", "suggestion"), ("2026-06-01", "high")] {
+        let p = under("up", "society").apply(&d, &buying("up", Channel::Gem, date)).unwrap().project;
+        let f = check_terms(&d, &p).unwrap().into_iter().find(|f| f.rule == "PAY-03").unwrap();
+        assert_eq!(f.severity, expected, "{date}");
+    }
+}
+
+#[test]
+fn b07_which_bodies_are_covered_is_data() {
+    let d = load_with("under-removed", "terms.json", |t| {
+        let up = t["rule_sets"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == "up").unwrap();
+        let moved = up["entities"]["society"].as_object_mut().unwrap().remove("under_department").unwrap();
+        up["entities"]["local_body"]["under_department"] = moved;
+    });
+    for (kind, expected) in [("society", "suggestion"), ("local_body", "high")] {
+        let p = under("up", kind).apply(&d, &buying("up", Channel::Gem, TODAY)).unwrap().project;
+        let f = check_terms(&d, &p).unwrap().into_iter().find(|f| f.rule == "PAY-03").unwrap();
+        assert_eq!(f.severity, expected, "{kind}");
+    }
+}
+
+#[test]
+fn b07_it_gives_no_more_than_the_state_has_adopted() {
+    let d = load_with("under-not-adopted", "terms.json", |t| {
+        let up = t["rule_sets"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == "up").unwrap();
+        up["adopts_gfr"] = json!(false);
+    });
+    let p = under("up", "society").apply(&d, &buying("up", Channel::Gem, TODAY)).unwrap().project;
+    let f = check_terms(&d, &p).unwrap().into_iter().find(|f| f.rule == "PAY-03").unwrap();
+    assert_eq!(f.severity, "suggestion");
+}
+
+#[test]
+fn b08_only_a_state_can_have_the_setting_and_its_date_must_be_real() {
+    for (name, set, date) in [("central", "central", "2024-11-26"), ("date", "up", "2024-13-01")] {
+        let dir = Folder::new(&format!("under-{name}"));
+        for f in std::fs::read_dir(data_dir()).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
+            std::fs::copy(&f, dir.0.join(f.file_name().unwrap())).unwrap();
+        }
+        let mut t = table_json("terms.json");
+        let set = t["rule_sets"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == set).unwrap();
+        set["entities"]["society"]["under_department"] = json!({"document": "Made-up order", "date": date});
+        dir.file("terms.json", t.to_string());
+        assert!(Data::load(&dir.0).unwrap_err().contains("under_department"), "{name}");
+    }
+}
+
+#[test]
+fn b09_project_and_profile_must_agree() {
+    let refused = |p: &Project| under("up", "society").apply(&data(), p).err().unwrap().contains("State department");
+    assert!(refused(&says_under(Some(false), None)));
+    assert!(refused(&says_under(Some(true), Some("Department of Wombats"))), "another department");
+    // The profile fills in the name that the project leaves out.
+    let filled = applied(&under("up", "society"), &says_under(Some(true), None));
+    assert_eq!(filled.terms.unwrap().state_department.as_deref(), Some("Department of Lanterns"));
+}
+
+/// A UP project of a society that itself says whether a department is over it.
+fn says_under(given: Option<bool>, name: Option<&str>) -> Project {
+    let mut p = buying("up", Channel::Gem, TODAY);
+    let c = p.terms.as_mut().unwrap();
+    c.entity_type = Some("society".into());
+    c.under_state_department = given;
+    c.state_department = name.map(Into::into);
+    p
+}
+
+#[test]
+fn b09_a_project_can_say_it_without_a_profile_but_must_name_the_department() {
+    assert_eq!(advance_severity(&says_under(Some(true), Some("Department of Lanterns"))), "high");
+    for name in [None, Some(" ")] {
+        let p = says_under(Some(true), name);
+        assert!(check_terms(&data(), &p).unwrap_err().contains("State department"));
+        assert!(securities(&data(), &p).unwrap_err().contains("State department"));
+    }
+}
+
+#[test]
+fn b09_the_projects_own_answer_is_kept_when_the_profile_is_silent() {
+    let p = says_under(Some(true), Some("Department of Lanterns"));
+    let silent = Profile { rule_set: "up".into(), ..minimal() };
+    let result = silent.apply(&data(), &p).unwrap();
+    assert_eq!(advance_severity(&result.project), "high");
+    // The notes are about the project as filled in, not about the profile alone.
+    assert!(result.notes.is_empty(), "{:?}", result.notes);
+    let mut other = p.clone();
+    other.terms.as_mut().unwrap().entity_type = Some("local_body".into());
+    assert!(says_no_effect(&silent.apply(&data(), &other).unwrap().notes));
+}
+
+#[test]
+fn naming_a_department_and_saying_there_is_none_is_refused() {
+    let p = Profile { under_state_department: Some(false), ..under("up", "society") };
+    assert!(refused(&p).contains("state department"));
+    assert!(check_terms(&data(), &says_under(Some(false), Some("Department of Lanterns"))).is_err());
+}
+
+/// The order that covers these bodies is the one by which the State adopted GFR.
+#[test]
+fn the_covering_order_in_the_data_is_the_states_adopting_order() {
+    let t = table_json("terms.json");
+    let up = t["rule_sets"].as_array().unwrap().iter().find(|s| s["id"] == "up").unwrap();
+    for kind in COVERED {
+        assert_eq!(up["entities"][kind]["under_department"], up["adopts_gfr_source"], "{kind}");
+    }
+}
+
+#[test]
+fn b10_hindi_in_the_departments_name_is_flagged() {
+    let p = Profile { state_department: Some(HINDI.into()), ..under("up", "society") };
+    let f = p.review(&data()).findings;
+    assert_eq!(f.len(), 1);
+    assert!(f[0].rule == "R012" && f[0].blocks_publish);
+}
+
+#[test]
+fn b11_terms_says_when_the_field_in_a_project_file_has_no_effect() {
+    let dir = Folder::new("cli-under");
+    let mut p = buying("central", Channel::Gem, TODAY);
+    assert!(!serde_json::to_string(&p).unwrap().contains("under_state_department"));
+    p.terms.as_mut().unwrap().under_state_department = Some(true);
+    p.terms.as_mut().unwrap().state_department = Some("Department of Lanterns".into());
+    let text = shown(&run(&["terms", &written(&dir, "p.json", &p)]));
+    assert!(text.contains("State department") && text.contains("no effect"), "{text}");
+}
