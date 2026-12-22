@@ -1,0 +1,19 @@
+{
+  "version": "2026-12-22",
+  "types": [
+    {"id": "goods", "label": "Goods - hardware and equipment", "method": "L1, RA", "clause_tags": ["warranty", "standards", "mii", "oem_criteria", "maf", "delivery"]},
+    {"id": "turnkey", "label": "Turnkey / system integration", "method": "L1 after technical evaluation", "clause_tags": ["warranty", "mii", "oem_criteria", "maf", "delivery", "installation", "sla", "om", "milestones"]},
+    {"id": "software", "label": "Software, licences, cloud", "method": "L1 or QCBS", "clause_tags": ["ip", "source_escrow", "data_localisation", "meity_cloud", "licence_tenure", "sla"]},
+    {"id": "facility", "label": "Facility management and manpower", "method": "L1 on service charge", "clause_tags": ["minimum_wages", "epf_esic", "labour_laws", "penalty_matrix", "attendance"]},
+    {"id": "services", "label": "Other services", "method": "L1", "clause_tags": ["service_levels", "unit_rates"]},
+    {"id": "consultancy", "label": "Consultancy / PMU", "method": "QCBS / LCS", "clause_tags": ["key_personnel", "technical_scoring"]},
+    {"id": "rate_contract", "label": "Rate contract / empanelment / EoI", "method": "Two-cover, rate-based", "clause_tags": ["validity", "call_off", "multiple_vendors"]}
+  ],
+  "excluded_tags": {
+    "goods": ["epf_esic", "minimum_wages", "key_personnel"],
+    "turnkey": ["key_personnel"],
+    "facility": ["maf", "oem_criteria", "warranty"],
+    "services": ["maf", "oem_criteria"],
+    "consultancy": ["maf", "oem_criteria", "warranty", "epf_esic"]
+  }
+}

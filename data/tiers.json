@@ -1,0 +1,12 @@
+{
+  "_about": "Document tiers by estimated bid value (Rs. crore). Editable. Detail modules add sections on top of the tier baseline.",
+  "version": "2026-12-22",
+  "tiers": [
+    {"id": "T0", "label": "Direct or L1 purchase", "max_cr": null, "route_based": true, "pages": [1, 2], "output": "Requirement note, specification, GeM ATC"},
+    {"id": "T1", "label": "Up to Rs. 1 Cr", "min_cr": 0, "max_cr": 1, "pages": [3, 6], "output": "Short bid document"},
+    {"id": "T2", "label": "Rs. 1-3 Cr", "min_cr": 1, "max_cr": 3, "pages": [6, 10], "output": "Compact bid document"},
+    {"id": "T3", "label": "Rs. 3-5 Cr", "min_cr": 3, "max_cr": 5, "pages": [8, 15], "output": "Compact RFP"},
+    {"id": "T4", "label": "Rs. 5-10 Cr", "min_cr": 5, "max_cr": 10, "pages": [10, 20], "output": "Standard RFP"},
+    {"id": "T5", "label": "Above Rs. 10 Cr", "min_cr": 10, "max_cr": null, "pages": [30, 120], "output": "Full RFP with all annexures"}
+  ]
+}

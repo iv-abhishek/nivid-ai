@@ -1,0 +1,13 @@
+{
+  "version": "2026-12-22",
+  "modules": [
+    {"id": "installation", "label": "Installation and commissioning, site survey", "adds": ["installation", "acceptance_testing"]},
+    {"id": "om", "label": "O&M or AMC, with SLAs and penalties", "adds": ["om", "sla", "penalties"]},
+    {"id": "manpower", "label": "Manpower deployment", "adds": ["manpower", "cv_format"]},
+    {"id": "software", "label": "Software, licences, LMS/content, cloud hosting", "adds": ["licence_tenure", "meity_cloud", "data_localisation"]},
+    {"id": "multi_location", "label": "Multi-location delivery", "adds": ["location_schedule", "district_service_centres"]},
+    {"id": "training", "label": "Training", "adds": ["training"]},
+    {"id": "extended_warranty", "label": "Warranty beyond standard, service centres", "adds": ["warranty", "district_service_centres"]},
+    {"id": "recurring", "label": "Recurring cost and payment schedule", "adds": ["recurring_payment"]}
+  ]
+}
