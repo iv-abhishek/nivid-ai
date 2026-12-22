@@ -16,7 +16,7 @@ Read `docs/SPEC.md` and `docs/REUSE.md` before every task. The spec wins over an
 ## How we work
 
 - One module per task. Write code and tests. Stop for the owner's review before moving on.
-- Golden tests from real bids must pass on every change (see spec, "Phases").
+- Golden tests check behaviour and rules, not past figures typed by hand. Never add bid-specific values to code or data; anything that varies by project is an input.
 - Clause library entries are proposed by agents and verified by the owner. Never mark a clause verified yourself.
 - Never copy secret values (B2 keys, API keys) into this repo, logs or messages. Read them from the environment only.
 - Do not download from GeM through anything that defeats its browser check. Direct links that open normally may be fetched slowly; anything blocked is left for manual download.

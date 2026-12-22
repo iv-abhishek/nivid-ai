@@ -1,22 +1,38 @@
 # Engine core, 23 December 2026 (TASK-002)
 
-The engine now works out the tier and every PQ figure, and checks figures and text. All 32 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No limit was changed. The only ratio changed is OEM turnover, which now has no default (owner's decision). Default rounding is unchanged; rounding down is an option that is off by default (section 6).
+The engine now works out the tier and every PQ figure, and checks figures and text. All 38 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No limit was changed. The only ratio changed is OEM turnover, which now has no default (owner's decision). Default rounding is unchanged; rounding down is an option that is off by default (section 6).
 
 ## 1. Test results
 
 | Test file | Tests | Result | Covers |
 | --- | --- | --- | --- |
-| `engine/tests/golden.rs` | 5 | pass | 39 figures from the four December 2026 bids, 13 tier checks, findings raised on the golden bids, optional round-down |
+| `engine/tests/golden.rs` | 11 | pass | Formulas, rounding, OEM supply, tiers, R001 to R008 at their limits, optional round-down, old project files. One of the 11 only prints the note in section 2 |
 | `engine/tests/general.rs` | 4 | pass | OEM turnover has no default, any item name works, no department or bid named in the engine or data |
 | `engine/tests/rules.rs` | 23 | pass | R002, R003, R004, R009 to R015, clean text, bad rule data |
 
 Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
 
-## 2. Figures that differ from the owner's table
+## 2. Golden tests check behaviour (owner's decision)
 
-30 of 39 figures match exactly. These 9 differ, all within the allowed tolerance.
+The golden tests no longer compare the engine with figures typed by hand. They read the ratios, rounding steps and rule limits from `data/`, and try them on the four December 2026 bids as example inputs and on 400 made-up projects from Rs. 1 lakh to about Rs. 219 Cr.
 
-| Bid | Figure | Exact | Engine | Owner | Difference |
+| Checked | How |
+| --- | --- |
+| Formulas | Every figure is ratio x base. A ratio set for the project replaces the default |
+| Rounding | Every figure is the nearest step in `formulas.json`. The optional round-down follows its margin and leaves quantities alone |
+| OEM supply | 80% of the item quantity entered, then rounded. For example 2,215 gives 1,770. Each item uses its own quantity |
+| Tiers | The right tier at each cut-off and just above it |
+| Rules R001 to R008 | Silent at the limit, raised just past it |
+
+The assumed desktop counts and the expected 1,700 for Smart Class OEM supply are removed. Item quantities are project inputs.
+
+To confirm the tests work, six mistakes were put into a separate copy, one at a time: wrong rounding, wrong supply ratio, wrong base, a moved tier cut-off, a limit off by one, and an ignored project ratio. The tests caught all six. The tier mistake was missed at first, so cases just above each cut-off were added.
+
+### Note: differences from the owner's figures
+
+For information only; this never fails a test. 27 of 36 figures are the same. The desktop figures are left out because their quantities are not known.
+
+| Example | Figure | Exact | Engine | Owner | Difference |
 |---|---|---|---|---|---|
 | ICT Type-A | bidder_exp_val_3 | 12.800 | 13 | 12.5 | +4.0% |
 | ICT Type-B | bidder_exp_qty_3 | 62.800 | 65 | 60 | +8.3% |
@@ -28,9 +44,7 @@ Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
 | Smart Class | bidder_exp_val_2 | 13.290 | 13.5 | 13 | +3.8% |
 | Smart Class | oem_supply_qty_cum:ifp | 1772.000 | 1770 | 1700 | +4.1% |
 
-- Tolerance: 5% for crore values and 10% for quantities under 200, as the task says. The task gives no limit for larger quantities, so the tests use 5%.
-- **Assumed desktop counts:** 3,500 (Type-A), 625 (Type-B) and 938 (Type-C) were worked back from the OEM supply figure. Those three supply figures match because of that, so they prove nothing yet.
-- IFP and TV counts are taken as the bid quantity.
+See it again with `cargo test --test golden owner -- --nocapture`.
 
 ## 3. Fixed in the draft
 
@@ -44,7 +58,7 @@ Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
 | The wrong-type clause check (R014) did nothing. | It now works on draft text, for example `check-text --type goods draft.txt`. Without a type, the tool says the check was skipped. |
 | "[insert ...]" blanks inside bidder forms were flagged. | They now have their own rule, R015, which allows them inside a form (owner's decision). Elsewhere they are still high severity. "Rs. XX" and other notes are flagged everywhere. |
 | OEM turnover defaulted to 4 times. | There is no default. It shows as "to be set", with the usual choices 2 and 4 times, until it is set during RFP preparation. |
-| The engine and data described labs, desktops and the Madhyamik bids. | The wording is now general. Real bids appear only in the golden tests. |
+| The engine and data described labs, desktops and the Madhyamik bids. | The wording is now general. Real bids appear only as example inputs in the golden tests. |
 | A mistyped or unknown ratio was ignored. | The command line now stops with a clear message. |
 
 A form starts at a heading such as "Annexure-D Bid Form", "Form No. 5", "Format-3" or "Integrity Pact", and ends at the next annexure, section or chapter heading.
@@ -91,11 +105,12 @@ Seen in the tests, the trial or a direct run of the engine.
 | "EPF is not required" | Flagged by R014, which looks for the term, not its meaning |
 | "and b)" on the line after the quantity test | Missed by R013, which reads one line at a time |
 | Chinese or Russian text | Missed by R012, which knows Indian scripts and Urdu only |
+| Bid value below about Rs. 6 lakh | Some crore figures round to zero, because the smallest step is Rs. 5 lakh. At Rs. 4 lakh the bidder turnover shows as Rs. 0.00 Cr |
 | Bid value below zero | The engine stops with an error |
 
 ## 6. Questions for the owner
 
-1. **Rounding of crore values: decided.** The owner asked for it to be optional. It is off by default and turned on per project (`round_down`, or `--round-down` on the command line). The owner's figures mostly round down. This rule matches all 20 crore figures in the table, against 15 now: "keep a figure already on a step; otherwise round down, unless the next step is within 0.5%". It is fitted to these four bids only, and it was not tried on quantities.
+1. **Rounding of crore values: decided.** The owner asked for it to be optional. It is off by default and turned on per project (`round_down`, or `--round-down` on the command line). The owner's figures mostly round down. When it was added, this rule matched all 20 crore figures in the owner's table, against 15 with normal rounding: "keep a figure already on a step; otherwise round down, unless the next step is within 0.5%". It is fitted to these four bids only, and it was not tried on quantities.
 2. **OEM turnover: decided.** No default. It is set during RFP preparation.
-3. **General, not specific: decided.** The engine must work for any department and purchase. The assumed desktop counts and the Smart Class supply figure (1,700 against 1,772) affect only the golden tests, so they no longer block anything.
+3. **General, not specific: decided.** The engine must work for any department and purchase. Golden tests check behaviour, and anything that varies by project is an input (section 2).
 4. **"[insert ...]" blanks: decided.** Allowed inside bidder forms only.
