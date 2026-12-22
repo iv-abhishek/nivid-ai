@@ -1,0 +1,3616 @@
+{
+  "version": "2026-12-23",
+  "_about": "Master skeleton: the union of the sections in 12 reference RFPs. Structure only. It holds no text, value or name from any of them. Not used by the engine yet.",
+  "_labels": "S1 to S8 are RFPs that share one base text. O1 to O4 are four separate families. See docs/research/reference-rfps.md.",
+  "_tiers": "Tiers are proposed, not approved.",
+  "_kinds": {
+    "boilerplate": "Fixed text, reused as it is.",
+    "module": "Added when the project has one of the listed modules.",
+    "project_input": "Filled from the project.",
+    "rule_checked": "A term with legal or GeM limits."
+  },
+  "_rule_status": {
+    "has_rows": "At least one row in terms.json or rules.json touches it. The row may cover only part of the section.",
+    "no_rule_yet": "Should be checked, but no row exists.",
+    "not_needed": "No check needed now."
+  },
+  "parts": [
+    {
+      "id": "front",
+      "title": "Front matter",
+      "sections": [
+        {
+          "id": "cover",
+          "title": "Cover and bid title",
+          "kind": "project_input",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "department_name",
+            "bid_title",
+            "bid_number",
+            "issue_date",
+            "logo"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "data_sheet",
+          "title": "Data sheet",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "bid_number",
+            "key_dates",
+            "estimated_value",
+            "emd",
+            "pbg",
+            "bid_validity",
+            "delivery_period",
+            "warranty_period",
+            "ra_enabled"
+          ],
+          "rules": [
+            "EMD-02",
+            "EMD-05",
+            "PBG-02",
+            "PBG-07",
+            "RA-02"
+          ],
+          "rule_status": "has_rows",
+          "note": "Every figure here must equal the figure in the body. No rule checks that yet."
+        },
+        {
+          "id": "contents",
+          "title": "Table of contents",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "abbreviations",
+          "title": "Abbreviations",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "definitions",
+          "title": "Definitions",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "purchaser_name",
+            "end_user_department"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        }
+      ]
+    },
+    {
+      "id": "background",
+      "title": "Background",
+      "sections": [
+        {
+          "id": "purchaser_profile",
+          "title": "About the purchaser and the end user",
+          "kind": "project_input",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "purchaser_profile",
+            "end_user_department"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "project_background",
+          "title": "Project background and approval",
+          "kind": "project_input",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "approval_reference",
+            "scheme_name",
+            "need_statement"
+          ],
+          "rules": [],
+          "rule_status": "not_needed",
+          "note": "Order numbers in another script must be written in English letters (R012)."
+        },
+        {
+          "id": "objectives",
+          "title": "Objectives",
+          "kind": "project_input",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "objectives"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        }
+      ]
+    },
+    {
+      "id": "instructions",
+      "title": "Instructions to bidders",
+      "sections": [
+        {
+          "id": "itb_general",
+          "title": "General instructions",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "bidding_process",
+          "title": "Bidding process",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "bid_type",
+            "packet_count",
+            "ra_enabled"
+          ],
+          "rules": [
+            "RA-01",
+            "RA-02",
+            "RA-03",
+            "RA-04"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "compliant_bids",
+          "title": "Compliant and complete bids",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "code_of_integrity",
+          "title": "Code of integrity",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "prebid",
+          "title": "Pre-bid queries, replies and corrigenda",
+          "kind": "project_input",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "prebid_date",
+            "query_deadline",
+            "query_contact"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "terminate_process",
+          "title": "Right to cancel the bid process",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "tender_fee",
+          "title": "Tender fee",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [
+            "ATC-03",
+            "MSE-02"
+          ],
+          "rule_status": "has_rows",
+          "note": "On GeM the fee is nil and cannot be added through the ATC."
+        },
+        {
+          "id": "emd",
+          "title": "Earnest money deposit",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "emd_percent",
+            "emd_amount",
+            "emd_validity_days",
+            "emd_exemptions"
+          ],
+          "rules": [
+            "EMD-01",
+            "EMD-02",
+            "EMD-05",
+            "EMD-07",
+            "EMD-12",
+            "EMD-14",
+            "ATC-01",
+            "ATC-02",
+            "ATC-17",
+            "MSE-01",
+            "MSE-05",
+            "MSE-06"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "subletting",
+          "title": "Consortium, sub-letting and sub-contracting",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "consortium_allowed",
+            "subcontract_scope"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "submission",
+          "title": "Bid submission and signing",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "submission_mode",
+            "bid_end_date"
+          ],
+          "rules": [
+            "ATC-07"
+          ],
+          "rule_status": "has_rows",
+          "note": "Do not ask for paper copies that decide qualification."
+        },
+        {
+          "id": "proposal_costs_language",
+          "title": "Cost, language and late bids",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "technical_proposal_structure",
+          "title": "Structure of the technical bid and upload list",
+          "kind": "project_input",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O1",
+            "O4"
+          ],
+          "slots": [
+            "document_list"
+          ],
+          "rules": [
+            "ATC-07"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "bid_validity",
+          "title": "Bid validity",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "bid_validity_days"
+          ],
+          "rules": [
+            "EMD-05"
+          ],
+          "rule_status": "has_rows",
+          "note": "No row limits the bid validity itself."
+        }
+      ]
+    },
+    {
+      "id": "evaluation",
+      "title": "Evaluation and qualification",
+      "sections": [
+        {
+          "id": "evaluation_process",
+          "title": "Opening and evaluation process",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "evaluation_method"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "pq_legal",
+          "title": "Bidder: legal entity and registrations",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "allowed_entity_types",
+            "certifications_required"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "pq_turnover",
+          "title": "Bidder: turnover and net worth",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "bidder_turnover_ratio",
+            "turnover_years",
+            "net_worth_rule"
+          ],
+          "rules": [
+            "R001"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "pq_experience",
+          "title": "Bidder: similar experience",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "similar_work_definition",
+            "experience_years",
+            "order_ladder",
+            "quantity_ratio",
+            "value_ratio",
+            "quantity_value_joiner"
+          ],
+          "rules": [
+            "R004",
+            "R005",
+            "R006",
+            "R007",
+            "R008",
+            "R013",
+            "ATC-11"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "pq_manpower_office",
+          "title": "Bidder: staff strength and local office",
+          "kind": "rule_checked",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2"
+          ],
+          "slots": [
+            "minimum_staff",
+            "local_office_rule"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "pq_oem",
+          "title": "OEM criteria",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "oem_items",
+            "oem_turnover_ratio",
+            "oem_supply_ratio",
+            "oem_certifications",
+            "service_network"
+          ],
+          "rules": [
+            "R002",
+            "R003",
+            "R008",
+            "ATC-05"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "pq_maf",
+          "title": "Manufacturer authorisation",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "maf_items",
+            "bidders_per_oem"
+          ],
+          "rules": [
+            "R014"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "pq_blacklisting",
+          "title": "No blacklisting or insolvency",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "declaration_period"
+          ],
+          "rules": [
+            "ATC-06"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "land_border",
+          "title": "Bidders from countries sharing a land border",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "mii",
+          "title": "Make in India preference",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "mii_class",
+            "local_content_percent",
+            "mii_margin"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "mse_startup",
+          "title": "Micro and small enterprises, and startups",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "mse_relaxation",
+            "startup_relaxation"
+          ],
+          "rules": [
+            "MSE-01",
+            "MSE-03",
+            "MSE-04",
+            "MSE-05",
+            "MSE-06",
+            "ATC-02",
+            "ATC-17"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "technical_compliance",
+          "title": "Technical compliance check",
+          "kind": "project_input",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "compliance_items"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "technical_scoring_poc",
+          "title": "Technical scoring and proof of concept",
+          "kind": "rule_checked",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "software"
+          ],
+          "seen_in": [
+            "O1"
+          ],
+          "slots": [
+            "scoring_table",
+            "qualifying_marks",
+            "poc_scenarios"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet",
+          "note": "Score bands must meet with no gap between them. No rule checks that yet."
+        },
+        {
+          "id": "financial_evaluation",
+          "title": "Financial evaluation and arithmetic errors",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "price_basis",
+            "l1_basis"
+          ],
+          "rules": [
+            "ATC-15"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "reverse_auction",
+          "title": "Reverse auction",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "ra_enabled",
+            "ra_rule"
+          ],
+          "rules": [
+            "RA-01",
+            "RA-02",
+            "RA-03",
+            "RA-04"
+          ],
+          "rule_status": "has_rows"
+        }
+      ]
+    },
+    {
+      "id": "award",
+      "title": "Award and signing",
+      "sections": [
+        {
+          "id": "award_criteria",
+          "title": "Award criteria and right to reject",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "matching_rounds",
+          "title": "If L1 withdraws",
+          "kind": "rule_checked",
+          "tiers": [
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8"
+          ],
+          "slots": [
+            "matching_rule"
+          ],
+          "rules": [
+            "ATC-14"
+          ],
+          "rule_status": "has_rows",
+          "note": "Later matching rounds need checking against the GeM terms before reuse."
+        },
+        {
+          "id": "split_award",
+          "title": "Split of the order for local suppliers",
+          "kind": "rule_checked",
+          "tiers": [
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S3",
+            "S4"
+          ],
+          "slots": [
+            "split_percent",
+            "price_margin"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "signing",
+          "title": "Notice of award and signing",
+          "kind": "project_input",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [
+            "agreement_days",
+            "stamp_paper_value"
+          ],
+          "rules": [
+            "PBG-09"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "fraud_conflict",
+          "title": "Fraud, corruption and conflict of interest",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "bidders_per_oem"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        }
+      ]
+    },
+    {
+      "id": "scope",
+      "title": "Scope of work",
+      "sections": [
+        {
+          "id": "scope_overview",
+          "title": "Overview and project components",
+          "kind": "project_input",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "component_list",
+            "location_count"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "supply_list",
+          "title": "Supply list or bill of material",
+          "kind": "project_input",
+          "tiers": [
+            "T0",
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "item_list",
+            "item_quantity"
+          ],
+          "rules": [
+            "ATC-16"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "sizing",
+          "title": "Coverage and sizing",
+          "kind": "project_input",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "multi_location"
+          ],
+          "seen_in": [
+            "O1",
+            "O2"
+          ],
+          "slots": [
+            "site_count",
+            "load_assumptions",
+            "survey_basis"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "site_survey",
+          "title": "Site survey and implementation planning",
+          "kind": "module",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "installation",
+            "multi_location"
+          ],
+          "seen_in": [
+            "S3",
+            "S4",
+            "O1",
+            "O2"
+          ],
+          "slots": [
+            "survey_days",
+            "plan_deliverables"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "delivery",
+          "title": "Delivery and packing",
+          "kind": "project_input",
+          "tiers": [
+            "T0",
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "delivery_days",
+            "delivery_points"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "installation",
+          "title": "Installation and configuration",
+          "kind": "module",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "installation"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3"
+          ],
+          "slots": [
+            "installation_scope"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "functional_requirements",
+          "title": "Functional requirements of the software",
+          "kind": "module",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "software"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "function_list",
+            "user_roles"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "device_management",
+          "title": "Device management",
+          "kind": "module",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "software"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O4"
+          ],
+          "slots": [
+            "managed_devices"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "content_lms",
+          "title": "Learning software and content",
+          "kind": "module",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "software",
+            "recurring"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O3"
+          ],
+          "slots": [
+            "content_scope",
+            "licence_period"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "connectivity_hosting",
+          "title": "Connectivity, hosting and storage",
+          "kind": "module",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "recurring"
+          ],
+          "seen_in": [
+            "S3",
+            "S4",
+            "O1"
+          ],
+          "slots": [
+            "bandwidth",
+            "hosting_choice",
+            "retention_days"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "manpower",
+          "title": "Manpower and project team",
+          "kind": "module",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "manpower"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2"
+          ],
+          "slots": [
+            "position_list",
+            "position_count",
+            "qualification"
+          ],
+          "rules": [],
+          "rule_status": "not_needed",
+          "note": "State the count of staff, not only person-months."
+        },
+        {
+          "id": "pmu",
+          "title": "Project management unit",
+          "kind": "module",
+          "tiers": [
+            "T5"
+          ],
+          "modules": [
+            "manpower",
+            "recurring"
+          ],
+          "seen_in": [
+            "S3",
+            "S4"
+          ],
+          "slots": [
+            "pmu_positions",
+            "pmu_months"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "training",
+          "title": "Training",
+          "kind": "module",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "training"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "training_batches",
+            "training_days"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "helpdesk",
+          "title": "Help desk and escalation",
+          "kind": "module",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "om"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "helpdesk_hours",
+            "escalation_levels"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "om",
+          "title": "Operation and maintenance",
+          "kind": "module",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "om"
+          ],
+          "seen_in": [
+            "S3",
+            "S4",
+            "O1",
+            "O2"
+          ],
+          "slots": [
+            "om_years"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "live_site_working",
+          "title": "Working in premises that stay in use",
+          "kind": "module",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "installation"
+          ],
+          "seen_in": [
+            "O2"
+          ],
+          "slots": [
+            "site_constraints"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "out_of_scope",
+          "title": "Items not in the scope",
+          "kind": "project_input",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "excluded_items"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "roles",
+          "title": "Roles and responsibilities",
+          "kind": "project_input",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "stakeholder_list"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "timeline",
+          "title": "Timeline and deliverables",
+          "kind": "project_input",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "milestone_list",
+            "milestone_days"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "governance",
+          "title": "Reporting, reviews and governance",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S3",
+            "S4",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "review_frequency"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        }
+      ]
+    },
+    {
+      "id": "contract",
+      "title": "Contract terms",
+      "sections": [
+        {
+          "id": "pbg",
+          "title": "Performance bank guarantee",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "pbg_percent",
+            "pbg_validity_months",
+            "pbg_submission_days"
+          ],
+          "rules": [
+            "PBG-01",
+            "PBG-02",
+            "PBG-05",
+            "PBG-07",
+            "PBG-09"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "quantity_variation",
+          "title": "Right to vary quantity",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "variation_percent"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "warranty",
+          "title": "Warranty",
+          "kind": "rule_checked",
+          "tiers": [
+            "T0",
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "warranty_period",
+            "warranty_start"
+          ],
+          "rules": [
+            "PBG-07"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "confidentiality",
+          "title": "Confidentiality",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "data_protection",
+          "title": "Data protection, ownership and security",
+          "kind": "module",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "software"
+          ],
+          "seen_in": [
+            "S3",
+            "S4",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "data_categories",
+            "hosting_location"
+          ],
+          "rules": [],
+          "rule_status": "not_needed",
+          "note": "S1, S2 and S5 to S8 only touch data in the exit clause."
+        },
+        {
+          "id": "ip",
+          "title": "Ownership and intellectual property",
+          "kind": "module",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "software"
+          ],
+          "seen_in": [
+            "O1",
+            "O3"
+          ],
+          "slots": [
+            "ip_owner"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "change_in_law",
+          "title": "Change in law",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "force_majeure",
+          "title": "Force majeure",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "fm_notice_days",
+            "fm_termination_days"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "disputes",
+          "title": "Settlement of disputes and arbitration",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "dispute_steps",
+            "arbitrator_method",
+            "seat"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "jurisdiction",
+          "title": "Governing law and jurisdiction",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "court_place"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "extension_of_time",
+          "title": "Extension of time",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "termination",
+          "title": "Termination and payment on termination",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "cure_period_days",
+            "termination_events"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "assignment",
+          "title": "Assignment",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "risk_purchase",
+          "title": "Risk purchase",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "limitation_of_liability",
+          "title": "Limitation of liability",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O1"
+          ],
+          "slots": [
+            "liability_cap_basis"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "indemnity",
+          "title": "Indemnity",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O1"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "labour_compliance",
+          "title": "Labour law compliance",
+          "kind": "module",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "manpower"
+          ],
+          "seen_in": [
+            "O1",
+            "O2"
+          ],
+          "slots": [
+            "wage_notification"
+          ],
+          "rules": [
+            "R014"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "permits",
+          "title": "Permits and approvals",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "sample_approval",
+          "title": "Sample approval",
+          "kind": "rule_checked",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O4"
+          ],
+          "slots": [
+            "sample_count",
+            "sample_days"
+          ],
+          "rules": [
+            "ATC-10"
+          ],
+          "rule_status": "has_rows",
+          "note": "Say that samples come after award."
+        },
+        {
+          "id": "pdi",
+          "title": "Pre-delivery inspection",
+          "kind": "rule_checked",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "pdi_agency",
+            "lot_size",
+            "sampling_plan"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "acceptance",
+          "title": "Acceptance testing and go-live",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "acceptance_tests",
+            "acceptance_authority"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "third_party_audit",
+          "title": "Audit by a third party",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "insurance",
+          "title": "Insurance",
+          "kind": "rule_checked",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "insurance_period"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "exit",
+          "title": "Exit management",
+          "kind": "module",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "om",
+            "software"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "exit_period_days",
+            "transition_support_months"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "change_control",
+          "title": "Change control",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O1"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "precedence",
+          "title": "Order of precedence of documents",
+          "kind": "rule_checked",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "document_order"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet",
+          "note": "Must follow GeM: ATC over STC over GTC. No rule checks that yet."
+        }
+      ]
+    },
+    {
+      "id": "payment",
+      "title": "Payment",
+      "sections": [
+        {
+          "id": "payment_milestones",
+          "title": "Payment milestones",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "milestone_name",
+            "milestone_percent",
+            "retention_percent"
+          ],
+          "rules": [
+            "PAY-01",
+            "PAY-03",
+            "PAY-06"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "payment_recurring",
+          "title": "Recurring payments",
+          "kind": "rule_checked",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "recurring",
+            "om"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2"
+          ],
+          "slots": [
+            "recurring_components",
+            "billing_cycle"
+          ],
+          "rules": [
+            "PAY-02"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "payment_conditions",
+          "title": "Payment conditions and time",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "payment_days"
+          ],
+          "rules": [
+            "PAY-01",
+            "PAY-08"
+          ],
+          "rule_status": "has_rows"
+        }
+      ]
+    },
+    {
+      "id": "service_levels",
+      "title": "Service levels and damages",
+      "sections": [
+        {
+          "id": "ld",
+          "title": "Liquidated damages for delay",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "ld_rate",
+            "ld_cap_percent",
+            "ld_base"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "sla_table",
+          "title": "Service level table",
+          "kind": "rule_checked",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "om"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "sla_parameter",
+            "sla_target",
+            "sla_penalty"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "sla_recurring",
+          "title": "Service levels for recurring services",
+          "kind": "rule_checked",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "recurring"
+          ],
+          "seen_in": [
+            "S3",
+            "S4",
+            "O1"
+          ],
+          "slots": [
+            "sla_parameter",
+            "sla_target",
+            "sla_penalty"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "penalty_rules",
+          "title": "Penalty rules and cap",
+          "kind": "rule_checked",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [
+            "sla_cap_percent"
+          ],
+          "rules": [],
+          "rule_status": "no_rule_yet"
+        },
+        {
+          "id": "duration",
+          "title": "Project duration",
+          "kind": "project_input",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2"
+          ],
+          "slots": [
+            "implementation_months",
+            "service_years"
+          ],
+          "rules": [],
+          "rule_status": "not_needed"
+        }
+      ]
+    },
+    {
+      "id": "schedules",
+      "title": "Schedules",
+      "sections": [
+        {
+          "id": "schedule_specs",
+          "title": "Schedule A: technical specifications",
+          "kind": "rule_checked",
+          "tiers": [
+            "T0",
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "item_specification",
+            "standards"
+          ],
+          "rules": [
+            "ATC-05"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "schedule_locations",
+          "title": "Schedule B: locations and quantities",
+          "kind": "project_input",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "multi_location"
+          ],
+          "seen_in": [
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "location_list",
+            "location_quantity"
+          ],
+          "rules": [],
+          "rule_status": "not_needed",
+          "note": "S1 to S8 refer to this schedule but do not contain it."
+        },
+        {
+          "id": "price_schedule",
+          "title": "Price schedule",
+          "kind": "rule_checked",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S3",
+            "S4",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [
+            "price_lines",
+            "tax_treatment"
+          ],
+          "rules": [
+            "ATC-14"
+          ],
+          "rule_status": "has_rows"
+        }
+      ]
+    },
+    {
+      "id": "annexures",
+      "title": "Annexures: forms for the bidder",
+      "sections": [
+        {
+          "id": "form_covering_letter",
+          "title": "Covering letter",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_bidder_info",
+          "title": "Bidder information",
+          "kind": "boilerplate",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_prebid",
+          "title": "Pre-bid query format",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_pq_checklist",
+          "title": "Eligibility checklist",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O1",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_compliance_sheet",
+          "title": "Technical compliance sheet",
+          "kind": "boilerplate",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O1",
+            "O3",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_emd_bg",
+          "title": "EMD bank guarantee",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [
+            "EMD-05"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "form_pbg",
+          "title": "PBG format",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [
+            "PBG-07"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "form_poa",
+          "title": "Power of attorney",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_no_deviation",
+          "title": "No deviation certificate",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_blacklisting",
+          "title": "No blacklisting declaration",
+          "kind": "boilerplate",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_land_border",
+          "title": "Land border declaration",
+          "kind": "boilerplate",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_local_content",
+          "title": "Local content declaration",
+          "kind": "boilerplate",
+          "tiers": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O3",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_total_responsibility",
+          "title": "Total responsibility declaration",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_maf",
+          "title": "Manufacturer authorisation",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2",
+            "O3",
+            "O4"
+          ],
+          "slots": [],
+          "rules": [
+            "R014"
+          ],
+          "rule_status": "has_rows"
+        },
+        {
+          "id": "form_oem_undertaking",
+          "title": "OEM service undertaking",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_service_centres",
+          "title": "Service centre list",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_experience",
+          "title": "Past experience",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_financial",
+          "title": "Financial capacity",
+          "kind": "boilerplate",
+          "tiers": [
+            "T2",
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_insolvency",
+          "title": "No insolvency declaration",
+          "kind": "boilerplate",
+          "tiers": [
+            "T3",
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1",
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_subletting",
+          "title": "Sub-contracting undertaking",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O2"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_cv",
+          "title": "CV format",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "manpower"
+          ],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
+            "O1"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_manufacturing",
+          "title": "Manufacturing capability",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_pdi_checklist",
+          "title": "Inspection checklists",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_asset_register",
+          "title": "Asset register and job sheet",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [],
+          "seen_in": [
+            "O4"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        },
+        {
+          "id": "form_site_survey",
+          "title": "Site survey format",
+          "kind": "boilerplate",
+          "tiers": [
+            "T4",
+            "T5"
+          ],
+          "modules": [
+            "multi_location"
+          ],
+          "seen_in": [
+            "O1"
+          ],
+          "slots": [],
+          "rules": [],
+          "rule_status": "not_needed"
+        }
+      ]
+    }
+  ]
+}
