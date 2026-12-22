@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "nivid-engine", about = "Nivid AI engine core: tiers, PQ formulas, rule checks")]
+#[command(name = "nivid-engine", about = "Nivid AI engine core: tiers, PQ formulas, EMD, PBG, payment, RA and rule checks")]
 struct Cli {
-    /// Folder holding tiers.json, formulas.json and rules.json
+    /// Folder holding the rule and formula tables (JSON)
     #[arg(long, default_value = "../data")]
     data: PathBuf,
     #[command(subcommand)]
@@ -36,6 +36,16 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Work out EMD and PBG, and check the payment and RA choices, for a project file (JSON)
+    Terms {
+        file: PathBuf,
+        /// Number of technically qualified bidders, to see how many go to RA
+        #[arg(long)]
+        qualified: Option<u32>,
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+    },
     /// Check a document's text (plain text file) for rule findings
     CheckText {
         file: PathBuf,
@@ -58,6 +68,30 @@ fn pairs(v: &[String]) -> BTreeMap<String, f64> {
                 .unwrap_or_else(|| fail(&format!("'{s}' is not in the form name=number")))
         })
         .collect()
+}
+
+/// The citations if the owner has verified the rules, otherwise a clear mark.
+fn mark(verified: bool, references: &[String], rows: &str) -> String {
+    let source = if verified { references.join("; ") } else { "not verified".into() };
+    if rows.is_empty() { format!(" ({source})") } else { format!(" ({source}: {rows})") }
+}
+
+fn print_security(s: &Security) {
+    let name = if s.topic == Topic::Emd { "EMD" } else { "PBG" };
+    let range = format!("allowed {}", range_text(s.min_pct, s.max_pct));
+    let text = match (s.status, s.pct, s.amount_cr) {
+        (Status::Set, Some(pct), Some(cr)) => format!("Rs. {:.2} lakh = {pct}% of the estimated value; {range}", cr * 100.0),
+        (Status::NotDue, ..) => "not due".into(),
+        (Status::NoRule, ..) => "the rule table does not cover this buyer, route and date".into(),
+        _ => {
+            let advice = s.recommended_pct.map(|r| format!("; {r}% recommended")).unwrap_or_default();
+            format!("to be set; {range}{advice}")
+        }
+    };
+    let source = if s.rows.is_empty() { String::new() } else { mark(s.verified, &s.references, &s.rows.join(", ")) };
+    println!("{name}  {text}{source}");
+    s.validity.iter().for_each(|v| println!("     - valid {v}"));
+    s.notes.iter().for_each(|n| println!("     - {n}"));
 }
 
 fn main() {
@@ -95,6 +129,33 @@ fn main() {
                     println!("[{}] {} {} - {}", x.severity, x.rule, x.message, x.detail);
                 }
             }
+        }
+        Cmd::Terms { file, qualified, json } => {
+            let text = std::fs::read_to_string(&file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
+            let p: Project = serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
+            let securities = securities(&data, &p).unwrap_or_else(|e| fail(&e));
+            let findings = check_terms(&data, &p).unwrap_or_else(|e| fail(&e));
+            let shortlist = qualified.map(|n| ra_shortlist(&data, &p, n).unwrap_or_else(|e| fail(&e)));
+            if json {
+                println!("{}", serde_json::json!({"securities": securities, "ra_shortlist": shortlist.flatten(), "findings": findings}));
+                return;
+            }
+            for s in &securities {
+                print_security(s);
+            }
+            match shortlist {
+                Some(Some(s)) => {
+                    println!("RA   {} of {} qualified bidders{}", s.bidders, s.qualified, mark(s.verified, s.reference.as_slice(), &s.row));
+                    s.notes.iter().for_each(|n| println!("     - {n}"));
+                }
+                Some(None) => println!("RA   the rule table does not cover this buyer, route and date"),
+                None => {}
+            }
+            for x in &findings {
+                let rule = x.verified.map(|v| mark(v, x.reference.as_slice(), "")).unwrap_or_default();
+                println!("[{}] {} {}{rule}\n    > {}", x.severity, x.rule, x.message, x.detail);
+            }
+            println!("{} finding(s)", findings.len());
         }
         Cmd::CheckText { file, kind } => {
             let text = std::fs::read_to_string(&file).expect("readable text file");

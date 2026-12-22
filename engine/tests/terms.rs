@@ -157,6 +157,14 @@ fn validity_adds_to_the_bid_validity() {
 }
 
 #[test]
+fn notes_in_the_table_reach_the_user() {
+    let d = data();
+    let p = project(1.0, choices("up", Channel::Gem));
+    assert!(security(&d, &p, Topic::Emd).notes.iter().any(|n| n.contains("exempt sellers")));
+    assert!(security(&d, &p, Topic::Pbg).notes.iter().any(|n| n.contains("15 days of award")));
+}
+
+#[test]
 fn unverified_rows_are_marked_and_give_no_citation() {
     let p = project(1.0, choices("central", Channel::Gem));
     let emd = security(&data(), &p, Topic::Emd);

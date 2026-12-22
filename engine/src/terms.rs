@@ -332,6 +332,7 @@ pub struct Security {
     pub max_pct: Option<f64>,
     pub recommended_pct: Option<f64>,
     pub validity: Vec<String>,
+    pub notes: Vec<String>,
     /// Rows used, so the owner can look them up.
     pub rows: Vec<String>,
     /// True only if the owner has verified every row used.
@@ -406,6 +407,7 @@ pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
             max_pct,
             recommended_pct,
             validity,
+            notes: rows.iter().filter(|r| matches!(r.check, Check::Note)).map(|r| r.message.clone()).collect(),
             verified: !rows.is_empty() && rows.iter().all(|r| r.verified),
             references: rows.iter().filter_map(|r| citation(r)).collect(),
             rows: rows.iter().map(|r| r.id.clone()).collect(),
@@ -450,7 +452,8 @@ fn no_rule(what: &str) -> Finding {
 /// Milestones entered to two decimals, such as 33.33 three times, still count as 100%.
 const MILESTONE_ROUNDING: f64 = 0.01;
 
-fn range_text(min: Option<f64>, max: Option<f64>) -> String {
+/// "0.5% to 5%", for showing a range to the user.
+pub fn range_text(min: Option<f64>, max: Option<f64>) -> String {
     match (min, max) {
         (Some(lo), Some(hi)) => format!("{lo}% to {hi}%"),
         (None, Some(hi)) => format!("up to {hi}%"),
