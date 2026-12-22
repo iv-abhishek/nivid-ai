@@ -25,7 +25,7 @@ If the project and the profile name a different rule set, entity type or adoptin
 ## Test results
 
 - `engine/tests/profile.rs` has 55 tests and covers all 24 cases in the task.
-- Without a profile, old and new versions gave the same output in 2,160 comparisons.
+- Without a profile, old and new versions gave the same output in 2,160 comparisons before the review fixes, and in 48 more after them. In 672 of the 2,160, both versions refused the input.
 - The review planted 20 mistakes in a copy. The tests missed 11, so tests were added, and all 11 are now caught.
 
 ## Problems found and fixed
@@ -56,6 +56,6 @@ There are no new rule rows to verify.
 ## Decisions for the owner
 
 1. **Central policy orders for PSUs and societies.** Orders such as the MSE and Make in India orders share level 2 with GFR. When they are added, they would only suggest to a central PSU, but some may bind PSUs by their own terms. Recommended: decide each one when it is added, from its own text. Okay?
-2. **UP bodies on GeM.** UP's 2024 order is addressed to "government departments and their subordinate institutions", so it may cover some autonomous bodies and PSUs. As you asked, they are set to false. Keep it so? Recommended: okay, until you confirm which bodies the order covers.
+2. **UP bodies on GeM.** The subject of UP's GeM order of 26.11.2024 (page 1, my translation from Hindi) is purchases by the State's government departments and the institutions under them. So it may cover some autonomous bodies and PSUs. As you asked, they are set to false. Keep it so? Recommended: okay, until you confirm which bodies the order covers.
 3. **State rules for other bodies.** UP's own orders still bind a UP society, PSU or local body. For example, it is warned when no approval is recorded for buying outside GeM. Is that right? Recommended: okay for now.
 4. **Logo limit of 1,024 KB.** The figure is my choice, to keep Word files small. Okay?
