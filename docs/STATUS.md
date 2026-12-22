@@ -11,3 +11,4 @@ Updated by the report-writer agent at the end of every step.
 | TASK-004b UP on GeM follow-ups | waiting for owner | [#3](https://github.com/iv-abhishek/nivid-ai/pull/3) | 2026-12-23 |
 | TASK-005 Department profile | waiting for owner | [#4](https://github.com/iv-abhishek/nivid-ai/pull/4) | 2026-12-23 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
+| TASK-005b Bodies under a State department | waiting for owner | task/005b-profile-followups | 2026-12-23 |

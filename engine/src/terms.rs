@@ -250,6 +250,9 @@ pub struct Choices {
     /// The order by which this body adopts the central rules, if it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gfr_adoption: Option<Adoption>,
+    /// Whether this body is under a State department. It matters only where the data says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under_state_department: Option<bool>,
     pub channel: Channel,
     pub method: Method,
     /// YYYY-MM-DD. Only rules in force on this date are used.
@@ -304,6 +307,7 @@ impl Choices {
             rule_set: rule_set.into(),
             entity_type: None,
             gfr_adoption: None,
+            under_state_department: None,
             channel,
             method,
             bid_date: bid_date.into(),
