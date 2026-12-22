@@ -9,7 +9,7 @@ Nivid AI is built on two existing Kennisor projects. Reuse first. Rebuild only w
 | Core-rules catalogue, 95 documents (GFR 2017 to 31.01.2026, DFPR 2024, four procurement manuals, GeM GTC 4.0 v1.26, all Make in India revisions and ministry notifications, MSE, UP GeM GOs, CVC). Superseded editions are marked. | `datasets/core-rules/catalogue.json`, `datasets/core-rules/incoming/` | Q&A knowledge base and the reference-comment sources |
 | Page-bounded corpus, hybrid retrieval, Qwen3-Embedding-0.6B, fine-tuned reranker | `docs/ARCHITECTURE.md`, `docs/RAG_SERVICE.md`, `models/sandarbh-reranker-v1` | Retrieval engine, shipped offline |
 | Citation contract `[S1 p.9]` and answer safety gate (citation and numeric validation, one repair pass) | `docs/RAG_SERVICE.md` | Every answer and every reference comment |
-| Procurement design: authority order, applicability (UP vs central), facts-table approach, procurement guide, Make in India check | `docs/PROCUREMENT.md`, `docs/KNOWLEDGE_SOURCES.md` | Route decision, formula engine, comment citations |
+| Procurement design: authority order (replaced by the levels in `docs/SPEC.md`), applicability (UP vs central), facts-table approach, procurement guide, Make in India check | `docs/PROCUREMENT.md`, `docs/KNOWLEDGE_SOURCES.md` | Route decision, formula engine, comment citations |
 | Playbooks: bid security/EMD, bidder turnover, bidder experience, performance security, payment terms, limited tender, single tender, startup/MSE relaxations, GeM procurement | `datasets/playbooks/` | Seed rules for the formula engine and rule checker |
 | Official terms glossary | `datasets/glossary/official-terms.json` | Interface translation glossary |
 | Eval sets (procurement 50, RAG 300) | `eval/` | Part of Nivid AI's golden tests |

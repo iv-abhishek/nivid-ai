@@ -156,6 +156,25 @@ Every threshold is calculated from the budget and quantity using editable depart
 
 Thresholds, purchase limits and GTC versions are dated data in the rule table, updated by licensed updates, never hard-coded.
 
+**Which rule decides.** Every rule has a level, highest first:
+
+| Level | What it holds |
+| --- | --- |
+| 0 | Law: Acts and court orders |
+| 1 | GeM contract terms, on GeM only: ATC over STC over GTC |
+| 2 | GFR 2017 and central policy orders |
+| 3 | Central procurement manuals and CVC guidelines |
+| 4 | State rules, manuals and orders |
+| 5 | Advisory: obsolete or guidance documents |
+
+- Central buyer: levels 0, 1, 2, 3, then 5. State rules are ignored.
+- State buyer: levels 0, 1, then that state's own rules (4), then 2 and 3 if the state has adopted them. If not, 2 and 3 only suggest. Then 5.
+- A lower level may tighten a higher one, never loosen or contradict it. A rule that does is not applied and is listed as a conflict.
+- At one level, the latest rule in force on the bid date wins. If two still conflict, both are shown and the tool does not choose.
+- The ATC may not break items GeM protects, such as EMD from exempt sellers or a tender fee. The checker warns if a draft does.
+- Every warning or suggestion from these rules shows its level and source.
+- The levels, states and documents are data, never named in code.
+
 ## Reference comments and output files
 
 Every generated document carries Word comments that explain each important clause; nothing in the department’s text is changed by the tool.
@@ -168,7 +187,7 @@ Every generated document carries Word comments that explain each important claus
 
 **Comment format.** Severity (High, Medium, Advisory, Suggestion) · clause name · observation · reference (from the clause library only, with document and date) · suggestion. Author label is a neutral “Procurement Review”, never a person’s name.
 
-**Suggestion** is only for points from obsolete or guidance documents. It carries a label that names the document and says it is not a binding rule. It never warns or blocks the publish copy, and it is hidden where a binding rule disagrees.
+**Suggestion** is only for points from obsolete or guidance documents, including rules that are only guidance for this buyer. It carries a label that names the document and says it is not a binding rule. It never warns or blocks the publish copy, and it is hidden where a binding rule disagrees.
 
 **Two modes, same output.**
 
@@ -312,7 +331,7 @@ Release 1 includes an offline assistant that answers questions on GeM, GFR and t
 | Citation contract and answer safety gate: draft checked for valid citations and safe numbers before it is shown, one repair pass | Every assistant answer and every reference comment |
 | Procurement playbooks (bid security/EMD, bidder turnover, bidder experience, performance security, payment terms, limited and single tender, startup/MSE relaxations, GeM procurement) | Seed for the formula engine, rule checker and comment texts |
 | Procurement guide design (value + type + GeM availability + central/UP → mode, approver, securities, MII/MSE) and Make in India check | Guided intake and route decision |
-| Authority order (UP GeM GO › GeM GTC › GFR › manuals › UP Procurement Manual) and applicability (UP vs central) | Which rule a comment cites when sources differ |
+| Applicability (UP vs central). Its authority order is replaced by the levels under “Formula engine and rule checker” | Which rule a comment cites when sources differ |
 | Procurement eval set and the 300-question RAG eval | Part of the golden tests |
 | Archive of original PDFs in B2 with checksums | Source of the offline document pack shipped with licensed updates |
 
