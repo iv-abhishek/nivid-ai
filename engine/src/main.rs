@@ -97,9 +97,12 @@ fn load_profile(data: &Data, file: &Path) -> Profile {
     Profile::load(data, file).unwrap_or_else(|e| fail(&e))
 }
 
-/// The project with the profile filled in, and notes if there is a profile.
+/// The project with the profile filled in, and notes if the profile or the project says what kind of buyer it is.
 fn with_profile(data: &Data, file: Option<&Path>, p: Project) -> (Project, Option<Vec<String>>) {
-    let Some(file) = file else { return (p, None) };
+    let Some(file) = file else {
+        let notes = project_notes(data, &p);
+        return (p, notes);
+    };
     let applied = load_profile(data, file).apply(data, &p).unwrap_or_else(|e| fail(&e));
     (applied.project, Some(applied.notes))
 }
@@ -108,7 +111,7 @@ fn print_notes(notes: &Option<Vec<String>>) {
     notes.iter().flatten().for_each(|n| println!("[note] {n}"));
 }
 
-/// Prints the result, with the notes only when a profile was given.
+/// Prints the result, with the notes if there are any to give.
 fn print_json(mut out: serde_json::Value, notes: Option<Vec<String>>) {
     if let Some(n) = notes {
         out["notes"] = n.into();

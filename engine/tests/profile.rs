@@ -758,3 +758,160 @@ fn terms_with_a_profile_says_when_the_buyer_is_treated_as_a_department() {
     assert!(!other.status.success());
     assert!(shown(&other).to_lowercase().contains("rule set"), "{}", shown(&other));
 }
+
+// ---------- gaps found in the review ----------
+
+#[test]
+fn a_body_that_the_data_marks_as_adopting_is_bound_on_that_route() {
+    for (route, outside) in [(None, "high"), (Some("gem"), "suggestion")] {
+        let d = load_with(&format!("entity-adopts-{outside}"), "terms.json", |t| {
+            let sets = t["rule_sets"].as_array_mut().unwrap();
+            let mine = &mut sets.iter_mut().find(|s| s["id"] == "central").unwrap()["entities"]["society"];
+            mine["adopts_gfr"] = json!(true);
+            mine["adopts_gfr_channel"] = json!(route);
+        });
+        let severity = |kind: &str, channel| {
+            let p = entity("central", kind).apply(&d, &buying("central", channel, TODAY)).unwrap().project;
+            check_terms(&d, &p).unwrap().into_iter().find(|f| f.rule == "PAY-03").unwrap().severity
+        };
+        assert_eq!(severity("society", Channel::Gem), "high");
+        assert_eq!(severity("society", Channel::OutsideGem), outside);
+        assert_eq!(severity("psu", Channel::Gem), "suggestion", "only the body that the data names");
+    }
+}
+
+#[test]
+fn exactly_one_entity_type_follows_its_rule_set() {
+    for (name, first, second) in [("none", false, false), ("two", true, true)] {
+        let dir = Folder::new(&format!("follows-{name}"));
+        for f in std::fs::read_dir(data_dir()).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
+            std::fs::copy(&f, dir.0.join(f.file_name().unwrap())).unwrap();
+        }
+        let mut t = table_json("terms.json");
+        t["rule_sets"].as_array_mut().unwrap().iter_mut().for_each(|s| s["entities"] = json!({}));
+        t["entity_types"][0]["follows_rule_set"] = json!(first);
+        t["entity_types"][1]["follows_rule_set"] = json!(second);
+        dir.file("terms.json", t.to_string());
+        assert!(Data::load(&dir.0).unwrap_err().contains("entity type"), "{name}");
+    }
+}
+
+#[test]
+fn a_logo_outside_the_profiles_folder_is_refused() {
+    let dir = Folder::new("logo-outside");
+    let inside = dir.0.join("inside");
+    std::fs::create_dir_all(&inside).unwrap();
+    let absolute = dir.file("logo.png", PNG);
+    let mut paths = vec!["../logo.png".to_string(), absolute.to_str().unwrap().to_string()];
+    if cfg!(windows) {
+        paths.extend(["C:logo.png", r"\\server\share\logo.png", r"..\logo.png", r"\logo.png"].map(String::from));
+    }
+    for logo in paths {
+        let p = Profile { logo: Some(logo.clone()), ..minimal() };
+        assert!(lower(&p.errors(&data(), &inside)).contains("folder"), "{logo}");
+    }
+}
+
+#[test]
+fn a_blank_logo_counts_as_missing() {
+    let p = Profile { logo: Some("  ".into()), ..minimal() };
+    assert!(errors(&p).is_empty());
+    assert!(lower(&p.review(&data()).missing).contains("logo"));
+}
+
+#[test]
+fn a_different_body_or_order_in_project_and_profile_is_refused() {
+    let p = adopting("central", None);
+    let same = applied(&p, &buying("central", Channel::Gem, TODAY));
+    assert!(p.apply(&data(), &same).is_ok(), "the same details are no conflict");
+    let mut body = same.clone();
+    body.terms.as_mut().unwrap().entity_type = Some("psu".into());
+    assert!(p.apply(&data(), &body).err().unwrap().contains("entity type"));
+    let mut another = same.clone();
+    another.terms.as_mut().unwrap().gfr_adoption = Some(order("2020-01-01", None));
+    assert!(p.apply(&data(), &another).err().unwrap().contains("order"));
+}
+
+#[test]
+fn a_bad_adopting_order_in_a_project_file_is_refused() {
+    for (document, date) in [("", "2026-01-01"), ("Made-up order", "2026-02-30")] {
+        let mut p = buying("central", Channel::Gem, TODAY);
+        let c = p.terms.as_mut().unwrap();
+        c.entity_type = Some("society".into());
+        c.gfr_adoption = Some(Adoption { document: document.into(), ..order(date, None) });
+        assert!(check_terms(&data(), &p).unwrap_err().contains("order"), "{document} {date}");
+    }
+}
+
+#[test]
+fn an_officer_id_used_twice_is_refused() {
+    let mut p = with_officers();
+    p.officers[1].id = "first".into();
+    p.signature_blocks = vec![block("first")];
+    assert!(refused(&p).contains("twice"));
+}
+
+#[test]
+fn hindi_in_the_adopting_order_is_flagged() {
+    let mut p = adopting("central", None);
+    p.gfr_adoption.as_mut().unwrap().document = HINDI.into();
+    let f = p.review(&data()).findings;
+    assert_eq!(f.len(), 1);
+    assert!(f[0].rule == "R012" && f[0].blocks_publish);
+}
+
+#[test]
+fn a_failed_save_leaves_no_temporary_file() {
+    let dir = Folder::new("save-fails");
+    let target = dir.0.join("profile.json");
+    std::fs::create_dir_all(target.join("in-the-way")).unwrap();
+    assert!(minimal().save(&data(), &target).is_err());
+    let left: Vec<_> = std::fs::read_dir(&dir.0).unwrap().map(|f| f.unwrap().file_name()).collect();
+    assert_eq!(left, ["profile.json"]);
+}
+
+#[test]
+fn a_long_ratio_survives_saving() {
+    let dir = Folder::new("long-ratio");
+    let path = dir.0.join("profile.json");
+    for n in 1..200 {
+        let p = with_ratio("bidder_turnover", f64::from(n) / 211.0 + 1e-3 / f64::from(n));
+        p.save(&data(), &path).unwrap();
+        assert_eq!(Profile::load(&data(), &path).unwrap(), p);
+    }
+}
+
+/// Some Windows editors put this mark at the start of a file.
+#[test]
+fn a_byte_order_mark_is_accepted() {
+    let text = format!("\u{feff}{}", serde_json::to_string(&minimal()).unwrap());
+    assert_eq!(load_text("bom", &text).unwrap(), minimal());
+}
+
+#[test]
+fn printing_a_profile_for_debugging_hides_the_officers() {
+    let mut p = with_officers();
+    p.officers[0].id = OFFICER.into();
+    p.signature_blocks = vec![block(OFFICER)];
+    no_officer_name(&format!("{p:?} {:?} {:?}", p.officers[0], p.signature_blocks[0]));
+}
+
+#[test]
+fn compute_prints_the_notes_of_a_profile() {
+    let dir = Folder::new("cli-compute-notes");
+    let file = written(&dir, "profile.json", &minimal());
+    let text = shown(&run(&["compute", "--value", "10", "--qty", "100", "--profile", &file])).to_lowercase();
+    assert!(text.contains("treated as") && text.contains(&department_label()), "{text}");
+}
+
+/// The project file itself can name the body and its order, without a profile.
+#[test]
+fn terms_says_that_an_order_has_no_effect_without_a_profile_too() {
+    let dir = Folder::new("cli-terms-no-profile");
+    let mut p = buying("central", Channel::Gem, TODAY);
+    let plain = shown(&run(&["terms", &written(&dir, "plain.json", &p)]));
+    assert!(!plain.contains("[note]"), "old project files print what they did before");
+    p.terms.as_mut().unwrap().gfr_adoption = Some(order("2020-01-01", None));
+    p.terms.as_mut().unwrap().entity_type = Some("department".into());
+    assert!(shown(&run(&["terms", &written(&dir, "order.json", &p)])).contains("no effect"));
+}

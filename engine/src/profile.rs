@@ -8,6 +8,7 @@ use crate::{Data, Finding, Project, finding, is_indic};
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path};
@@ -40,7 +41,7 @@ pub struct Profile {
     pub ratios: BTreeMap<String, f64>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Officer {
     /// What a signature block points to. It is not printed.
@@ -50,11 +51,24 @@ pub struct Officer {
     pub office: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SignatureBlock {
     /// The id of an officer.
     pub officer: String,
+}
+
+// Written by hand, so that a log line can never show who the officers are.
+impl fmt::Debug for Officer {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("Officer(hidden)")
+    }
+}
+
+impl fmt::Debug for SignatureBlock {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("SignatureBlock(hidden)")
+    }
 }
 
 /// What a valid profile still has to tell the user.
@@ -83,7 +97,8 @@ impl Profile {
     pub fn load(data: &Data, path: &Path) -> Result<Profile, String> {
         let text = fs::read_to_string(path).map_err(|e| format!("The profile cannot be read: {}", e.kind()))?;
         // The parser's own message can quote the file, so only the place is passed on.
-        let profile: Profile = serde_json::from_str(&text)
+        // Some editors put a byte-order mark first.
+        let profile: Profile = serde_json::from_str(text.trim_start_matches('\u{feff}'))
             .map_err(|e| format!("The profile is not in the right form, at line {}, column {}", e.line(), e.column()))?;
         refuse(profile.errors(data, folder_of(path)))?;
         Ok(profile)
@@ -112,7 +127,7 @@ impl Profile {
     /// Everything that is wrong. `folder` is where the logo path starts.
     pub fn errors(&self, data: &Data, folder: &Path) -> Vec<String> {
         let mut out = self.field_errors(data);
-        out.extend(self.logo.as_deref().and_then(|logo| logo_error(data, &folder.join(logo), Path::new(logo))));
+        out.extend(self.logo.as_deref().filter(|l| !l.trim().is_empty()).and_then(|logo| logo_error(data, &folder.join(logo), Path::new(logo))));
         out
     }
 
@@ -280,6 +295,12 @@ impl Profile {
         }
         out
     }
+}
+
+/// The notes on a project that names its kind of buyer, or an adopting order, itself.
+pub fn project_notes(data: &Data, p: &Project) -> Option<Vec<String>> {
+    let c = p.terms.as_ref().filter(|c| c.entity_type.is_some() || c.gfr_adoption.is_some())?;
+    Some(buyer_notes(data, c.entity_type.as_deref(), c.gfr_adoption.is_some()))
 }
 
 /// What the engine says about the kind of buyer.
