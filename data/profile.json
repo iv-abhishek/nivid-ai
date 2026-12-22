@@ -1,0 +1,5 @@
+{
+  "_about": "Limits for the department profile. The logo limit keeps Word files small.",
+  "version": "2026-12-23",
+  "logo_max_kb": 1024
+}
