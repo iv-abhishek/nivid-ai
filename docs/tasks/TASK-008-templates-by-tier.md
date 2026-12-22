@@ -37,6 +37,8 @@ Modules add up to 24 more sections. All 123 together hold 160 different slots.
 - **Slots:** each slot names where its value comes from: profile, intake, project, rule table, formula or the user. A slot with no value is shown as `[Missing: name]` and is listed. It is never guessed.
 - **Figures** come from the formula engine and the project. A template holds no number of its own.
 - **Rules:** each section lists the rows that apply to it. Only rows that apply to this buyer and route are kept. The existing checks run on the finished draft.
+- **Points that GeM's terms cover:** on GeM, such a section holds one line that points to the GTC. The full clause is used only if the department chooses it, and the checks then compare it with the GTC rows. Outside GeM the full clause is always used, because the GTC does not apply there.
+- **Which points are covered** is data: each such section names its GTC row. With no row, the engine does not claim that the GTC covers the point. It shows "[Check: GTC cover not confirmed]" and lists it. The line gives no para until the row is verified.
 - **A section with no clause yet** shows its heading and "[Text not written yet]", and is listed.
 - **Unverified clauses** are marked "not verified" in the draft, with no citation. They block the publish copy until the owner verifies them.
 - **Command:** `nivid-engine draft <project> --profile <file>`, as Markdown or `--json`. No Word file yet.
@@ -85,19 +87,22 @@ Modules add up to 24 more sections. All 123 together hold 160 different slots.
 | 16 | An unknown slot, clause, form or module in the data | Loading fails and names it |
 | 17 | The templates and clauses | Contain no figure, buyer, place, brand or RFP name |
 | 18 | A buyer outside GeM | No GeM-only section or row |
-| 19 | All earlier tests | Still pass |
+| 19 | A point with a GTC row, on GeM and then outside it | One line that points to the GTC, then the full clause |
+| 20 | The same point on GeM, with the department's own clause chosen | The full clause, checked against the GTC row |
+| 21 | A point marked as covered, with no GTC row | The cover is not claimed. It is listed as not confirmed, and blocks the publish copy |
+| 22 | All earlier tests | Still pass |
 
 ## Not in this task
 
 - Word output, page counts and layout (TASK-W1). Until then a word count stands in for pages.
-- Clauses beyond the first ten, and rows for the 17 sections with none.
+- Clauses beyond the first ten, and rows for the 17 sections with none. This includes new GTC rows, such as force majeure and disputes. They belong to the rule task.
 - Legal comments (TASK-L1). The court and seat stay missing slots until its defaults are built.
 - Encrypted storage. Use test projects only.
 
 ## Decisions for the owner
 
 1. **Clauses you have not verified:** decided, 23.12.2026. They may appear in a draft, marked "not verified". They block the publish copy.
-2. **Points that GeM's terms already cover,** such as force majeure, disputes and delay damages: on GeM, should the draft point to the GTC and add a clause only where the department wants something tighter or different? Recommended: yes. A second wording can conflict with the GTC, and the draft gets shorter.
+2. **Points that GeM's terms already cover:** decided, 23.12.2026. On GeM, the draft points to GeM's terms. It adds a clause only where the department wants something tighter or different.
 3. **Tiers in the skeleton:** accept them as a start, and correct them when page counts are known? Recommended: yes.
 4. **New data files** for sections, slots and clauses, as above. Recommended: okay. No clause is marked verified.
 
