@@ -1,6 +1,6 @@
 # TASK-006 — Intake, procurement type and route
 
-**Status: draft, 23.12.2026. Waiting for approval. Nothing is built.**
+**Status: draft, 23.12.2026. Choices 3 to 5 decided by the planning chat. Waiting for the owner on choices 1 and 2. Nothing is built.**
 
 **Goal:** from a few plain answers, the engine suggests the procurement type, shows which purchase routes are allowed and why, and lists the documents needed.
 
@@ -25,7 +25,7 @@ Questions, choices and help text are data in `data/intake.json`. A question is a
 ## Behaviour
 
 - **Type:** suggested from the answers by fixed rules in data, with a reason. No AI in this task. If the answers fit two types, both are shown. The user confirms.
-- **Route:** the engine lists every route the rules allow, marks one as suggested, and says why each other route is not allowed. The user chooses. This follows "advise, never decide".
+- **Route:** the engine lists every route the rules allow and says why each other route is not allowed. It suggests the default route for the value band in the binding rows: direct purchase, then L1, then bid. Where a bid is also allowed below the bid limit, it is shown as the "more competitive option", with the reason. The user chooses. This follows "advise, never decide".
 - **Limits are data:** each limit is a dated row in `data/terms.json` with level, strength, source, para and page, and `verified` = false. The six levels, the entity type and the adopting order work as they do now.
 - **Not enough answers:** the engine names the missing answer. It does not guess.
 - **"Not checked" on GeM:** the engine asks the user to check GeM first, and shows no route outside GeM.
@@ -55,9 +55,10 @@ For the rule rows. The rules-curator adds them, the source-checker confirms each
 
 **Points to settle in the rows**
 
+- **Dates:** `effective_from` is the date of the amendment that set the limit, and the source cites that amendment as well as GFR. By the GFR footnotes, the present limits in Rules 149, 154, 155, 161 and 162 were set by Department of Expenditure OM F.1/3/2024-PPD dated 10.07.2024. Push Button Procurement cites the OM of 06.09.2022. The source-checker confirms each date. For UP, the limits count from UP's own order of 26.11.2024.
 - GFR sets higher limits for scientific ministries and some research bodies (footnotes on pages 34 and 36). The first version leaves them out and says so in the row.
 - At exactly Rs. 50 lakh, Rules 161 and 162 both apply. Both routes are shown.
-- Services and consultancy outside GeM have their own GFR rules, 183 to 206. The curator reads them before adding rows.
+- Services and consultancy outside GeM have their own GFR rules, 183 to 206. If they are not read in this task, those routes show "Advisory – no specific rule", and the report lists them as open.
 - No source has been read yet for rate contracts and EoI. Without one, those routes are shown as "Advisory – no specific rule".
 
 ## Documents needed
@@ -91,7 +92,7 @@ For the rule rows. The rules-curator adds them, the source-checker confirms each
 | 12 | Yearly demand that belongs to a higher route | A splitting warning |
 | 13 | One make only | The PAC conditions are shown. PAC is not suggested unless the user asked for it |
 | 14 | A limit changed in a copy of the data | The route changes with it. No limit is in the code |
-| 15 | A bid date before a row is in force | The row is not used |
+| 15 | A bid date just before, and on, the date of the amendment that set a limit | The row is not used before that date |
 | 16 | Goods with installation and upkeep | Both goods and turnkey are shown, with reasons |
 | 17 | Consultancy | Suggested as consultancy, with its methods |
 | 18 | Works contract | Not covered, and says so |
@@ -99,6 +100,8 @@ For the rule rows. The rules-curator adds them, the source-checker confirms each
 | 20 | Small purchase | Fewer questions than a large bid, and tier T0 |
 | 21 | Hindi text in an answer | Accepted: the interface is multilingual. It is flagged if it would enter a document |
 | 22 | Old project files | Same results as today |
+| 23 | L1 value band, with a high quantity | Both are shown: L1 suggested, a bid as the more competitive option with its reason |
+| 24 | Services or consultancy outside GeM, with no rows | "Advisory – no specific rule" |
 
 ## Not in this task
 
@@ -121,8 +124,8 @@ For the rule rows. The rules-curator adds them, the source-checker confirms each
 1. **Rule rows:** may this task add the limits above to `data/terms.json`, unverified? Recommended: yes.
 2. **UP outside GeM:** the GFR routes would be suggestions only, because UP has not adopted GFR there. The engine would then give no binding route. Recommended: yes, until you name an order.
 
-**The planning chat may decide these**
+**Decided by the planning chat, 23.12.2026**
 
-3. **Suggested route when several are allowed:** recommended is the simplest allowed route, with the others shown. For example, L1 purchase at Rs. 8 lakh, with a bid as the other choice.
-4. **GeM categories:** recommended to leave the category list to its own task. Here the user types the category name.
-5. **Storage:** intake reads and writes a plain file with test details only, as in TASK-005. Recommended: build the encrypted database as the task after this one, before any real project is saved.
+3. **Suggested route:** the default route for the value band, with a bid shown as the more competitive option where it is allowed.
+4. **GeM categories:** their own task. For now the user types the category name.
+5. **Storage:** a plain file with test details only. The encrypted database is the next task after this one, before any real project is saved.
