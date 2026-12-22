@@ -132,7 +132,7 @@ This is large. If the owner agrees, it is built as two pull requests: steps 1 to
 
 ## Decisions for the owner
 
-1. **Author name:** the spec says comments carry the neutral label "Procurement Review". This task uses "Nivid – Rule" and so on. Recommended: change the spec to the four new names, since they let users filter.
+1. **Author name:** decided by the planning chat, 23.12.2026. The four names replace "Procurement Review". The spec line is changed in this pull request, so merging it accepts the change.
 2. **Deleted comments:** should the decision summary show them as "kept – comment deleted, reason not recorded"? Recommended: yes, so that the competent authority sees every High and Medium point.
 3. **Two pull requests** instead of one. Recommended: yes.
-4. **Stage 2:** a trial of a Windows add-in after this task. Recommended: yes, as a trial only.
+4. **Stage 2:** decided by the planning chat, 23.12.2026. A small trial of a Windows add-in comes later. It is not in this task.
