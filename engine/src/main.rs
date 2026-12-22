@@ -37,7 +37,12 @@ enum Cmd {
         json: bool,
     },
     /// Check a document's text (plain text file) for rule findings
-    CheckText { file: PathBuf },
+    CheckText {
+        file: PathBuf,
+        /// Procurement type, e.g. goods or services. Needed for the wrong-type clause check
+        #[arg(long = "type")]
+        kind: Option<String>,
+    },
 }
 
 fn pairs(v: &[String]) -> BTreeMap<String, f64> {
@@ -77,9 +82,16 @@ fn main() {
                 }
             }
         }
-        Cmd::CheckText { file } => {
+        Cmd::CheckText { file, kind } => {
             let text = std::fs::read_to_string(&file).expect("readable text file");
-            let f = check_text(&data, &text);
+            let mut f = check_text(&data, &text);
+            match &kind {
+                Some(k) => f.extend(check_clause_types(&data, k, &text).unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    std::process::exit(2)
+                })),
+                None => eprintln!("Note: no --type given, so wrong-type clauses were not checked."),
+            }
             for x in &f {
                 println!("[{}] {} {}\n    > {}", x.severity, x.rule, x.message, x.detail);
             }

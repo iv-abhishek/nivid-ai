@@ -1,13 +1,13 @@
 # Engine core, 23 December 2026 (TASK-002)
 
-The engine now works out the tier and every PQ figure, and checks figures and text. All 18 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No ratio or limit was changed. Default rounding is unchanged; rounding down is an option that is off by default (section 6).
+The engine now works out the tier and every PQ figure, and checks figures and text. All 25 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No ratio or limit was changed. Default rounding is unchanged; rounding down is an option that is off by default (section 6).
 
 ## 1. Test results
 
 | Test file | Tests | Result | Covers |
 | --- | --- | --- | --- |
 | `engine/tests/golden.rs` | 5 | pass | 39 figures from the four December 2026 bids, 13 tier checks, findings raised on the golden bids, optional round-down |
-| `engine/tests/rules.rs` | 13 | pass | R002, R003, R004, R009 to R013, clean text, bad rule data |
+| `engine/tests/rules.rs` | 20 | pass | R002, R003, R004, R009 to R014, clean text, bad rule data |
 
 Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
 
@@ -35,9 +35,26 @@ Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
 
 | Problem | Fix |
 | --- | --- |
-| Every text check crashed. The R010 pattern used a feature the Rust regex library does not have. | R010 is now a `repeated_word` check. `data/formulas.json` also has one new value, `round_down_margin`, used only by the optional round-down. |
+| Every text check crashed. The R010 pattern used a feature the Rust regex library does not have. | R010 is now a `repeated_word` check.  |
 | A figure at an approved limit could be reported as over it. Type-B at 4 times is Rs. 28.26 Cr, rounds to Rs. 28.5 Cr, and raised R002. The owner's own Type-C figure (Rs. 48 Cr) did too. | A figure may equal the limit after normal rounding. The next step up is still flagged. |
 | A bad pattern in `rules.json` crashed during a check. | It is now refused when the data loads, with the rule number. |
+| "Annexure XX", "Form XX" and the list numbers "xx)" and "XX." were flagged as leftover notes (R009). | They are now ignored. "Rs. XX", "GEM_XX" and "XX.09.2026" are still flagged. |
+| A normal list line ending "; or" was flagged (R011). | It is flagged only if no matching list item, or rest of the sentence, follows. A table cell ending "; or" is still flagged. |
+| The wrong-type clause check (R014) did nothing. | It now works on draft text, for example `check-text --type goods draft.txt`. Without a type, the tool says the check was skipped. |
+
+Changes in `data/`: R009, R010 and R011 in `rules.json`; the new `tag_patterns` in `procurement_types.json`; and `round_down_margin` in `formulas.json`, used only by the optional round-down.
+
+### Trial on real text
+
+The previous and new versions were run on 240 ATC files from GeM Intelligence (120 goods, 120 services). The goods and services labels are GeM's own. The numbers are findings.
+
+| Rule | Goods before | Goods now | Services before | Services now |
+| --- | --- | --- | --- | --- |
+| R009 leftover note | 27 | 21 | 51 | 38 |
+| R011 hanging "or" | 4 | 4 | 7 | 3 |
+| R014 wrong-type clause | 0 | 27 (15 files) | 0 | 24 (11 files) |
+
+A sample of the findings was read by hand. This is not a measured accuracy.
 
 ## 4. Seed data against the spec
 
@@ -45,7 +62,7 @@ Nothing here was changed.
 
 | Item | Spec | Seed data or engine |
 | --- | --- | --- |
-| Wrong-type clauses (R014) | Warn, for example EPF/ESIC in goods | The rule is listed, but the engine does not run it and gives no message |
+| Wrong-type clauses (R014) | Warn, for example EPF/ESIC in goods | Works for the types with excluded clauses. `software` and `rate_contract` have none listed, so nothing is flagged for them |
 | EMD, PBG, payment, RA | From the rule table | No formulas or rules yet |
 | Other checks in the first set | Annexure numbers and cross-references, single-OEM or discontinued specs, MII class | No rules yet |
 | Rule dates | Each rule has an effective date and a reference clause | One date per file. Most rules have no reference |
@@ -57,12 +74,14 @@ Nothing here was changed.
 
 ## 5. Known limits of the checks
 
-Each one was tried on the built engine.
+Seen in the tests, the trial or a direct run of the engine.
 
 | Input | Result |
 | --- | --- |
-| A normal list line ending "; or", followed by the next item | Wrongly flagged by R011 |
-| "Annexure XX" as a Roman numeral | Wrongly flagged by R009 |
+| Bidder forms with "[insert date]" and similar blanks | Flagged by R009, although the bidder is meant to fill them |
+| Codes such as "INVxxxxxxx" or "3XXX series" | Flagged by R009 |
+| A list with no numbers or bullets, where the next item starts with a capital letter | Still flagged by R011 |
+| "EPF is not required" | Flagged by R014, which looks for the term, not its meaning |
 | "and b)" on the line after the quantity test | Missed by R013, which reads one line at a time |
 | Chinese or Russian text | Missed by R012, which knows Indian scripts and Urdu only |
 | Bid value below zero | The engine stops with an error |
@@ -74,4 +93,4 @@ Each one was tried on the built engine.
 2. **Desktop counts.** What are the real counts for Type-A, Type-B and Type-C?
 3. **Smart Class OEM supply.** The table has 1,700. 80% of 2,215 is 1,772. Is 1,700 deliberate?
 4. **OEM turnover default.** Should it be 2 times, or no default so the department must choose?
-5. **Next task.** Should the fixes in section 5 and rule R014 come before new modules?
+5. **Next task.** The owner chose the false alarms and R014 first; both are done. Should "[insert ...]" blanks inside bidder forms be allowed?

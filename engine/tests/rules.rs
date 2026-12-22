@@ -99,7 +99,7 @@ fn invalid_rule_pattern_is_refused_at_load() {
     let dir = std::env::temp_dir().join(format!("nivid-rules-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data");
-    for f in ["tiers.json", "formulas.json"] {
+    for f in ["tiers.json", "formulas.json", "procurement_types.json"] {
         std::fs::copy(src.join(f), dir.join(f)).unwrap();
     }
     std::fs::write(
@@ -110,4 +110,102 @@ fn invalid_rule_pattern_is_refused_at_load() {
     let err = Data::load(&dir).map(|_| ()).unwrap_err();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(err.contains("X1"), "{err}");
+}
+
+#[test]
+fn roman_numerals_are_not_leftover_notes() {
+    for line in [
+        "See Annexure XX and Section-XXX for the format.",
+        "xix) Item wise GST % xx) Item wise GST amount xxi) Total",
+        "(xx) The bidder shall submit the form.",
+        "XX. Law governing the contract",
+        "on this account.  XX.   Law governing the contract",
+    ] {
+        assert!(text_rules(line).is_empty(), "{line}");
+    }
+}
+
+#[test]
+fn placeholders_are_still_flagged() {
+    for line in [
+        "EMD of Rs. XX lakh",
+        "Bid number GEM_XX",
+        "EMD of Rs. XX.",
+        "EMD of Rs.  XX.  The bidder shall pay it.",
+        "Turnover (Rs. XX) is required",
+        "within xxx days",
+        "Annexure XX: EMD of Rs. XX lakh",
+        "Annexure XX (should be removed)",
+        "Annexure XXXX",
+    ] {
+        assert_eq!(text_rules(line), ["R009"], "{line}");
+    }
+}
+
+#[test]
+fn or_between_list_items_is_not_hanging() {
+    for text in [
+        "a) a company registered in India; or\nb) a partnership firm.",
+        "(i) a company; or\n\n(ii) a firm.",
+        "1. a company; or\n2. a firm.",
+        "- a company; or\n- a firm.",
+        "a) a company registered\nunder the Companies Act; or\nb) a firm.",
+        "registered under the Companies Act; or\nthe Partnership Act.",
+    ] {
+        assert!(text_rules(text).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn or_with_no_next_item_is_still_hanging() {
+    for text in [
+        "b) a partnership firm; or",
+        "b) a partnership firm; or\n\n",
+        "b) a partnership firm; or\nPayment Terms",
+        "b) a partnership firm; or\n5. Payment terms",
+        "b) a partnership firm; or |\nc) next row",
+    ] {
+        assert_eq!(text_rules(text), ["R011"], "{text}");
+    }
+}
+
+fn type_rules(kind: &str, text: &str) -> Vec<Finding> {
+    check_clause_types(&data(), kind, text).unwrap()
+}
+
+#[test]
+fn clauses_from_the_wrong_type_are_flagged() {
+    for (kind, line, name) in [
+        ("goods", "The bidder shall hold valid EPF and ESIC registration.", "EPF/ESIC"),
+        ("goods", "Deliver to ESIC Hospital. EPF registration is mandatory.", "EPF/ESIC"),
+        ("goods", "Payment shall not be below the minimum wages notified by the State.", "Minimum wages"),
+        ("services", "The bidder shall submit MAF from the OEM.", "Manufacturer authorisation"),
+        ("services", "Manufacturer\u{2019}s Authorization Form is mandatory.", "Manufacturer authorisation"),
+        ("services", "The OEM shall have an average annual turnover of Rs. 10 Cr.", "OEM criteria"),
+        ("facility", "The warranty shall be three years.", "Warranty"),
+        ("turnkey", "CVs of key personnel shall be submitted.", "Key personnel"),
+    ] {
+        let f = type_rules(kind, line);
+        assert!(!f.is_empty(), "{kind}: {line}");
+        assert!(f.iter().all(|x| x.rule == "R014"));
+        assert!(f.iter().any(|x| x.detail.starts_with(name)), "{f:?}");
+    }
+}
+
+#[test]
+fn clauses_that_fit_the_type_are_not_flagged() {
+    for (kind, line) in [
+        ("facility", "The bidder shall hold valid EPF and ESIC registration and pay minimum wages."),
+        ("goods", "The bidder shall submit MAF. The warranty shall be three years. The OEM turnover shall be Rs. 10 Cr."),
+        ("goods", "The keyboard shall be resident in the esic folder."),
+        ("software", "The bidder shall submit MAF."),
+        ("goods", "Deliver to ESIC Medical College and Hospital, Andheri, and ESI Hospital, Noida."),
+    ] {
+        assert!(type_rules(kind, line).is_empty(), "{kind}: {line}");
+    }
+}
+
+#[test]
+fn unknown_type_is_an_error() {
+    assert!(check_clause_types(&data(), "good", "EPF").unwrap_err().contains("good"));
 }

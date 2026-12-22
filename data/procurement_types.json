@@ -9,6 +9,15 @@
     {"id": "consultancy", "label": "Consultancy / PMU", "method": "QCBS / LCS", "clause_tags": ["key_personnel", "technical_scoring"]},
     {"id": "rate_contract", "label": "Rate contract / empanelment / EoI", "method": "Two-cover, rate-based", "clause_tags": ["validity", "call_off", "multiple_vendors"]}
   ],
+  "_about_tag_patterns": "How the checker recognises a clause in draft text. Used for the tags in excluded_tags.",
+  "tag_patterns": {
+    "epf_esic": {"label": "EPF/ESIC", "pattern": "\\b(EPFO?|ESIC?)\\b|(?i:provident fund|employees?['\u2019]? state insurance)", "except": "\\bESIC? (?i:model |super speciality )?(?i:medical|hospital|dispensary)"},
+    "minimum_wages": {"label": "Minimum wages", "pattern": "(?i)\\bminimum wages?\\b"},
+    "key_personnel": {"label": "Key personnel", "pattern": "(?i)\\bkey (personnel|experts?)\\b"},
+    "maf": {"label": "Manufacturer authorisation", "pattern": "\\bMAF\\b|(?i:\\bmanufacturer['\u2019]?s?['\u2019]? authori[sz]ation)"},
+    "oem_criteria": {"label": "OEM criteria", "pattern": "(?i)\\b(OEM|original equipment manufacturer)\\b.{0,80}\\b(turnover|experience)\\b"},
+    "warranty": {"label": "Warranty", "pattern": "(?i)\\bwarranty\\b"}
+  },
   "excluded_tags": {
     "goods": ["epf_esic", "minimum_wages", "key_personnel"],
     "turnkey": ["key_personnel"],
