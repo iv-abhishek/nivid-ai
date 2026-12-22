@@ -1,5 +1,5 @@
 {
-  "_about": "Dated rules for EMD, PBG, payment and RA. Values in Rs. crore; percentages as entered (2 means 2%). A row with no rule_sets, channel, methods or supply applies to all of them. effective_from is the date of the order, or of the edition read. Only the owner sets verified to true, after checking the row on the official document. Until then the engine marks it not verified and shows no citation. to_check says what to look at. strength: a binding row decides; an advisory row, from an obsolete or guidance document, only suggests, and is hidden where a binding row on the point disagrees. source_status says whether the source document is in force or obsolete; an obsolete one cannot be binding. level: place in the order of precedence, listed under levels; precedence gives the order for central and state buyers, highest first. layer: atc, stc or gtc, for GeM terms. adopts_gfr: whether a state has adopted GFR and the central manuals, on the route in adopts_gfr_channel if there is one. guidance: neutral wording used where the row only suggests. protected rows list what a draft must not ask for. approval_required rows warn until an approval for their topic is recorded. point: what a note is about; a binding note hides an advisory note only if both name the same point, or if either names none. An order with an end date counts as in force until that date.",
+  "_about": "Dated rules for EMD, PBG, payment and RA. Values in Rs. crore; percentages as entered (2 means 2%). A row with no rule_sets, channel, methods or supply applies to all of them. effective_from is the date of the order, or of the edition read. Only the owner sets verified to true, after checking the row on the official document. Until then the engine marks it not verified and shows no citation. to_check says what to look at. strength: a binding row decides; an advisory row, from an obsolete or guidance document, only suggests, and is hidden where a binding row on the point disagrees. source_status says whether the source document is in force or obsolete; an obsolete one cannot be binding. level: place in the order of precedence, listed under levels; precedence gives the order for central and state buyers, highest first. layer: atc, stc or gtc, for GeM terms. adopts_gfr: whether a state has adopted GFR and the central manuals, on the route in adopts_gfr_channel if there is one. entity_types: kinds of buyer. The one that follows its rule set is a government department, and is assumed when none is given; central departments are bound by GFR. entities: for every other kind, whether it has adopted GFR and the central manuals, with the source; a profile can record an order that adopts them. if_adopted: binding if the buyer has adopted them, otherwise a suggestion. guidance: neutral wording used where the row only suggests. protected rows list what a draft must not ask for. approval_required rows warn until an approval for their topic is recorded. point: what a note is about; a binding note hides an advisory note only if both name the same point, or if either names none. An order with an end date counts as in force until that date.",
   "version": "2026-12-23",
   "levels": [
     {"level": 0, "label": "Law"},
@@ -10,12 +10,31 @@
     {"level": 5, "label": "Advisory", "advisory": true}
   ],
   "precedence": {
-    "central": [{"level": 0, "force": "binding"}, {"level": 1, "force": "binding"}, {"level": 2, "force": "binding"}, {"level": 3, "force": "binding"}, {"level": 5, "force": "suggestion"}],
+    "central": [{"level": 0, "force": "binding"}, {"level": 1, "force": "binding"}, {"level": 2, "force": "if_adopted"}, {"level": 3, "force": "if_adopted"}, {"level": 5, "force": "suggestion"}],
     "state": [{"level": 0, "force": "binding"}, {"level": 1, "force": "binding"}, {"level": 4, "force": "binding"}, {"level": 2, "force": "if_adopted"}, {"level": 3, "force": "if_adopted"}, {"level": 5, "force": "suggestion"}]
   },
+  "entity_types": [
+    {"id": "department", "label": "Government department", "follows_rule_set": true},
+    {"id": "psu", "label": "State or central PSU or company"},
+    {"id": "society", "label": "Registered society"},
+    {"id": "autonomous_body", "label": "Autonomous body"},
+    {"id": "local_body", "label": "Local body"}
+  ],
   "rule_sets": [
-    {"id": "central", "label": "Central Government", "government": "central"},
-    {"id": "up", "label": "Uttar Pradesh", "government": "state", "adopts_gfr": true, "adopts_gfr_channel": "gem", "adopts_gfr_source": {"document": "UP GeM order 57/18-2-2024-97(L.U.)/2016", "date": "2024-11-26", "para": "1", "page": 2}}
+    {"id": "central", "label": "Central Government", "government": "central",
+      "entities": {
+        "psu": {"adopts_gfr": false, "source": {"document": "Owner's decision, TASK-005", "date": "2026-12-23"}},
+        "society": {"adopts_gfr": false, "source": {"document": "Owner's decision, TASK-005", "date": "2026-12-23"}},
+        "autonomous_body": {"adopts_gfr": false, "source": {"document": "Owner's decision, TASK-005", "date": "2026-12-23"}},
+        "local_body": {"adopts_gfr": false, "source": {"document": "Owner's decision, TASK-005", "date": "2026-12-23"}}
+      }},
+    {"id": "up", "label": "Uttar Pradesh", "government": "state", "adopts_gfr": true, "adopts_gfr_channel": "gem", "adopts_gfr_source": {"document": "UP GeM order 57/18-2-2024-97(L.U.)/2016", "date": "2024-11-26", "para": "1", "page": 2},
+      "entities": {
+        "psu": {"adopts_gfr": false, "source": {"document": "Owner's decision, TASK-005", "date": "2026-12-23"}},
+        "society": {"adopts_gfr": false, "source": {"document": "Owner's decision, TASK-005", "date": "2026-12-23"}},
+        "autonomous_body": {"adopts_gfr": false, "source": {"document": "Owner's decision, TASK-005", "date": "2026-12-23"}},
+        "local_body": {"adopts_gfr": false, "source": {"document": "Owner's decision, TASK-005", "date": "2026-12-23"}}
+      }}
   ],
   "rows": [
     {"id": "EMD-01", "topic": "emd", "level": 1, "layer": "gtc", "kind": "none_below", "below_cr": 0.05, "channel": "gem", "methods": ["bid"], "effective_from": "2026-03-25", "effective_to": null, "source": {"document": "GeM GTC 4.0, version 1.29", "date": "2026-03-25", "para": "4(xiii)(m)", "page": 20}, "verified": false, "strength": "binding", "source_status": "in_force", "severity": "high", "message": "EMD is not taken for bids of this value."},

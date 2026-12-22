@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use nivid_engine::*;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
 #[command(name = "nivid-engine", about = "Nivid AI engine core: tiers, PQ formulas, EMD, PBG, payment, RA and rule checks")]
@@ -32,6 +32,9 @@ enum Cmd {
         /// Round crore values down instead of to the nearest step (optional)
         #[arg(long)]
         round_down: bool,
+        /// Department profile (JSON) that fills in what the project does not say
+        #[arg(long)]
+        profile: Option<PathBuf>,
         /// Print JSON instead of a table
         #[arg(long)]
         json: bool,
@@ -42,6 +45,9 @@ enum Cmd {
         /// Number of technically qualified bidders, to see how many go to RA
         #[arg(long)]
         qualified: Option<u32>,
+        /// Department profile (JSON) that fills in what the project does not say
+        #[arg(long)]
+        profile: Option<PathBuf>,
         /// Print JSON instead of text
         #[arg(long)]
         json: bool,
@@ -53,6 +59,17 @@ enum Cmd {
         #[arg(long = "type")]
         kind: Option<String>,
     },
+    /// Work with a department profile
+    Profile {
+        #[command(subcommand)]
+        cmd: ProfileCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum ProfileCmd {
+    /// List the errors, warnings and missing details of a profile file (JSON)
+    Check { file: PathBuf },
 }
 
 fn fail(message: &str) -> ! {
@@ -74,6 +91,32 @@ fn pairs(v: &[String]) -> BTreeMap<String, f64> {
 fn mark(verified: bool, references: &[String], rows: &str) -> String {
     let source = if verified { references.join("; ") } else { "not verified".into() };
     if rows.is_empty() { format!(" ({source})") } else { format!(" ({source}: {rows})") }
+}
+
+fn load_profile(data: &Data, file: &Path) -> Profile {
+    Profile::load(data, file).unwrap_or_else(|e| fail(&e))
+}
+
+/// The project with the profile filled in, and notes if the profile or the project says what kind of buyer it is.
+fn with_profile(data: &Data, file: Option<&Path>, p: Project) -> (Project, Option<Vec<String>>) {
+    let Some(file) = file else {
+        let notes = project_notes(data, &p);
+        return (p, notes);
+    };
+    let applied = load_profile(data, file).apply(data, &p).unwrap_or_else(|e| fail(&e));
+    (applied.project, Some(applied.notes))
+}
+
+fn print_notes(notes: &Option<Vec<String>>) {
+    notes.iter().flatten().for_each(|n| println!("[note] {n}"));
+}
+
+/// Prints the result, with the notes if there are any to give.
+fn print_json(mut out: serde_json::Value, notes: Option<Vec<String>>) {
+    if let Some(n) = notes {
+        out["notes"] = n.into();
+    }
+    println!("{out}");
 }
 
 fn print_finding(x: &Finding) {
@@ -110,17 +153,18 @@ fn main() {
     let cli = Cli::parse();
     let data = Data::load(&cli.data).unwrap_or_else(|e| fail(&format!("Cannot load data: {e}")));
     match cli.cmd {
-        Cmd::Compute { value, qty, items, ratios, round_down, json } => {
+        Cmd::Compute { value, qty, items, ratios, round_down, profile, json } => {
             let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down, terms: None };
             if let Some(id) = p.ratio_overrides.keys().find(|id| data.formula(id).is_none()) {
                 fail(&format!("Unknown formula '{id}' in --ratio"));
             }
+            let (p, notes) = with_profile(&data, profile.as_deref(), p);
             let t = tier(&data, &p);
             let open = undecided(&data, &p);
             let figs = compute(&data, &p);
             let findings = check_figures(&data, &p, &figures_map(&figs));
             if json {
-                println!("{}", serde_json::json!({"tier": t.id, "figures": figs, "to_be_set": open.iter().map(|f| &f.id).collect::<Vec<_>>(), "findings": findings}));
+                print_json(serde_json::json!({"tier": t.id, "figures": figs, "to_be_set": open.iter().map(|f| &f.id).collect::<Vec<_>>(), "findings": findings}), notes);
                 return;
             }
             println!("Tier {} - {} ({}, about {}-{} pages)\n", t.id, t.label, t.output, t.pages[0], t.pages[1]);
@@ -139,16 +183,18 @@ fn main() {
                 println!("\nFindings:");
                 findings.iter().for_each(print_finding);
             }
+            print_notes(&notes);
         }
-        Cmd::Terms { file, qualified, json } => {
+        Cmd::Terms { file, qualified, profile, json } => {
             let text = std::fs::read_to_string(&file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
             let p: Project = serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
+            let (p, notes) = with_profile(&data, profile.as_deref(), p);
             let securities = securities(&data, &p).unwrap_or_else(|e| fail(&e));
             let findings = check_terms(&data, &p).unwrap_or_else(|e| fail(&e));
             let conflicts = conflicts(&data, &p).unwrap_or_else(|e| fail(&e));
             let shortlist = qualified.map(|n| ra_shortlist(&data, &p, n).unwrap_or_else(|e| fail(&e)));
             if json {
-                println!("{}", serde_json::json!({"securities": securities, "ra_shortlist": shortlist.flatten(), "findings": findings, "conflicts": conflicts}));
+                print_json(serde_json::json!({"securities": securities, "ra_shortlist": shortlist.flatten(), "findings": findings, "conflicts": conflicts}), notes);
                 return;
             }
             for s in &securities {
@@ -167,6 +213,7 @@ fn main() {
                 let end = if x.undecided { "disagree at the same level. Both are shown; decide which applies" } else { "disagree. The first is not applied" };
                 println!("[conflict] {} (level {}) and {} (level {}) {end}.", x.row, x.level, x.against, x.against_level);
             }
+            print_notes(&notes);
             println!("{} finding(s), {} conflict(s)", findings.len(), conflicts.len());
         }
         Cmd::CheckText { file, kind } => {
@@ -178,6 +225,13 @@ fn main() {
             }
             f.iter().for_each(print_finding);
             println!("{} finding(s)", f.len());
+        }
+        Cmd::Profile { cmd: ProfileCmd::Check { file } } => {
+            let review = load_profile(&data, &file).review(&data);
+            review.findings.iter().for_each(print_finding);
+            review.missing.iter().for_each(|m| println!("[missing] {m}"));
+            print_notes(&Some(review.notes));
+            println!("No errors. {} warning(s), {} missing detail(s)", review.findings.len(), review.missing.len());
         }
     }
 }

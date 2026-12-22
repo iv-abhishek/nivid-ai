@@ -1,7 +1,7 @@
 //! EMD, PBG, payment and RA rules. Every limit is a dated row in `data/terms.json`;
 //! this module knows only the kinds of rule, never the values.
 
-use crate::precedence::{self, Conflict, Layer, Level, Precedence, Resolved, RuleSet};
+use crate::precedence::{self, Adoption, Conflict, EntityType, Layer, Level, Precedence, Resolved, RuleSet};
 use crate::{Data, Finding, Project, SourceStatus, Strength, strength};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -160,6 +160,7 @@ impl Row {
 pub struct TermTable {
     pub levels: Vec<Level>,
     pub precedence: Precedence,
+    pub entity_types: Vec<EntityType>,
     pub rule_sets: Vec<RuleSet>,
     pub rows: Vec<Row>,
 }
@@ -210,6 +211,10 @@ impl TermTable {
     pub fn rule_set(&self, id: &str) -> Option<&RuleSet> {
         self.rule_sets.iter().find(|s| s.id == id)
     }
+
+    pub fn entity_type(&self, id: &str) -> Option<&EntityType> {
+        self.entity_types.iter().find(|e| e.id == id)
+    }
 }
 
 /// A real calendar date written as YYYY-MM-DD.
@@ -239,6 +244,12 @@ pub(crate) fn is_date(s: &str) -> bool {
 pub struct Choices {
     /// Whose rules apply, by id in `terms.json`.
     pub rule_set: String,
+    /// The kind of buyer, by id in `terms.json`. None: it follows its rule set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity_type: Option<String>,
+    /// The order by which this body adopts the central rules, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gfr_adoption: Option<Adoption>,
     pub channel: Channel,
     pub method: Method,
     /// YYYY-MM-DD. Only rules in force on this date are used.
@@ -291,6 +302,8 @@ impl Choices {
     pub fn new(rule_set: &str, channel: Channel, method: Method, bid_date: &str) -> Choices {
         Choices {
             rule_set: rule_set.into(),
+            entity_type: None,
+            gfr_adoption: None,
             channel,
             method,
             bid_date: bid_date.into(),
@@ -328,6 +341,13 @@ fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<Resolved<'a>, String
     };
     if !is_date(&c.bid_date) {
         return Err(format!("'{}' is not a date in the form YYYY-MM-DD", c.bid_date));
+    }
+    if c.entity_type.as_deref().is_some_and(|id| table.entity_type(id).is_none()) {
+        let known: Vec<&str> = table.entity_types.iter().map(|e| e.id.as_str()).collect();
+        return Err(format!("Unknown entity type. Known: {}", known.join(", ")));
+    }
+    if c.gfr_adoption.as_ref().is_some_and(|a| a.document.trim().is_empty() || !is_date(&a.date)) {
+        return Err("The adopting order needs a document and a real date, as YYYY-MM-DD".into());
     }
     let advance = c.advance.iter().flat_map(|a| [a.pct, a.months]).flatten();
     let entered = [c.emd_pct, c.pbg_pct].into_iter().flatten().chain(c.milestones.iter().copied()).chain(advance);
