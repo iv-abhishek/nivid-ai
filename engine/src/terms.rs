@@ -1,7 +1,7 @@
 //! EMD, PBG, payment and RA rules. Every limit is a dated row in `data/terms.json`;
 //! this module knows only the kinds of rule, never the values.
 
-use crate::{Data, Finding, Project};
+use crate::{Data, Finding, Project, SourceStatus, Strength, strength};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -116,6 +116,9 @@ pub struct Row {
     pub effective_from: String,
     pub effective_to: Option<String>,
     pub source: Source,
+    /// A binding row decides. An advisory row only suggests.
+    pub strength: Strength,
+    pub source_status: SourceStatus,
     /// Set to true only by the owner.
     pub verified: bool,
     pub severity: String,
@@ -162,6 +165,9 @@ impl TermTable {
             }
             if let Some(s) = r.rule_sets.iter().find(|s| table.rule_set(s).is_none()) {
                 return bad(&format!("unknown rule set {s}"));
+            }
+            if let Err(e) = strength::allowed(r.strength, r.source_status) {
+                return bad(&e);
             }
             match &r.check {
                 Check::Range { min_pct, max_pct, .. } if min_pct.unwrap_or(0.0) > max_pct.unwrap_or(f64::MAX) => {
@@ -274,7 +280,7 @@ impl Choices {
         }
     }
 
-    fn pct(&self, topic: Topic) -> Option<f64> {
+    pub(crate) fn pct(&self, topic: Topic) -> Option<f64> {
         match topic {
             Topic::Emd => self.emd_pct,
             Topic::Pbg => self.pbg_pct,
@@ -342,14 +348,14 @@ pub struct Security {
     pub references: Vec<String>,
 }
 
-const EPS: f64 = 1e-9;
+pub(crate) const EPS: f64 = 1e-9;
 
 fn citation(r: &Row) -> Option<String> {
     let s = &r.source;
     r.verified.then(|| format!("{} ({}), para {}, page {}", s.document, s.date, s.para, s.page))
 }
 
-fn not_due(r: &Row, value_cr: f64) -> bool {
+pub(crate) fn not_due(r: &Row, value_cr: f64) -> bool {
     match r.check {
         Check::NotDue => true,
         Check::NoneBelow { below_cr } => value_cr < below_cr - EPS,
@@ -358,11 +364,24 @@ fn not_due(r: &Row, value_cr: f64) -> bool {
     }
 }
 
+/// "45 days beyond the bid validity", with the total if the bid validity is known.
+pub(crate) fn validity_text(days: Option<u32>, months: Option<u32>, beyond: Beyond, bid_validity: Option<u32>) -> String {
+    let time = match (days, months) {
+        (Some(d), _) => format!("{d} days"),
+        (_, m) => format!("{} months", m.unwrap_or(0)),
+    };
+    match (beyond, days, bid_validity) {
+        (Beyond::BidValidity, Some(d), Some(v)) => format!("{time} beyond the bid validity ({} days from the bid end date)", d + v),
+        (Beyond::BidValidity, ..) => format!("{time} beyond the bid validity"),
+        (Beyond::Obligations, ..) => format!("{time} beyond all obligations, including warranty"),
+    }
+}
+
 /// The EMD and PBG for the project: amount, allowed range and validity.
 pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
     let (c, all) = applicable(data, p)?;
     let one = |topic: Topic| {
-        let mut rows: Vec<&Row> = all.iter().copied().filter(|r| r.topic == topic).collect();
+        let mut rows: Vec<&Row> = all.iter().copied().filter(|r| r.topic == topic && r.strength == Strength::Binding).collect();
         let pct = c.pct(topic);
         let none_due = rows.iter().any(|r| not_due(r, p.value_cr));
         if none_due {
@@ -383,19 +402,7 @@ pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
                     max_pct = max_pct.into_iter().chain(*hi).reduce(f64::min);
                     recommended_pct = recommended_pct.or(*rec);
                 }
-                Check::Validity { days, months, beyond } => {
-                    let time = match (days, months) {
-                        (Some(d), _) => format!("{d} days"),
-                        (_, m) => format!("{} months", m.unwrap_or(0)),
-                    };
-                    validity.push(match (beyond, days, c.bid_validity_days) {
-                        (Beyond::BidValidity, Some(d), Some(v)) => {
-                            format!("{time} beyond the bid validity ({} days from the bid end date)", d + v)
-                        }
-                        (Beyond::BidValidity, ..) => format!("{time} beyond the bid validity"),
-                        (Beyond::Obligations, ..) => format!("{time} beyond all obligations, including warranty"),
-                    });
-                }
+                Check::Validity { days, months, beyond } => validity.push(validity_text(*days, *months, *beyond, c.bid_validity_days)),
                 _ => {}
             }
         }
@@ -419,7 +426,7 @@ pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
 
 // ---------- checks ----------
 
-fn row_finding(r: &Row, severity: &str, message: &str, detail: String) -> Finding {
+pub(crate) fn row_finding(r: &Row, severity: &str, message: &str, detail: String) -> Finding {
     Finding {
         rule: r.id.clone(),
         severity: severity.into(),
@@ -429,6 +436,7 @@ fn row_finding(r: &Row, severity: &str, message: &str, detail: String) -> Findin
         blocks_publish: false,
         decision: false,
         verified: Some(r.verified),
+        label: None,
     }
 }
 
@@ -443,6 +451,7 @@ fn plain_finding(rule: &str, severity: &str, message: &str, detail: String) -> F
         blocks_publish: false,
         decision: false,
         verified: None,
+        label: None,
     }
 }
 
@@ -456,6 +465,7 @@ const MILESTONE_ROUNDING: f64 = 0.01;
 /// "0.5% to 5%", for showing a range to the user.
 pub fn range_text(min: Option<f64>, max: Option<f64>) -> String {
     match (min, max) {
+        (Some(lo), Some(hi)) if lo == hi => format!("{lo}%"),
         (Some(lo), Some(hi)) => format!("{lo}% to {hi}%"),
         (None, Some(hi)) => format!("up to {hi}%"),
         (Some(lo), None) => format!("{lo}% or more"),
@@ -465,7 +475,8 @@ pub fn range_text(min: Option<f64>, max: Option<f64>) -> String {
 
 /// Checks the EMD, PBG, payment and RA choices against the rows that apply.
 pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
-    let (c, rows) = applicable(data, p)?;
+    let (c, all) = applicable(data, p)?;
+    let rows: Vec<&Row> = all.iter().copied().filter(|r| r.strength == Strength::Binding).collect();
     let known = |id: &String| {
         data.terms.rows.iter().any(|r| matches!(&r.check, Check::RaConditions { conditions } if conditions.iter().any(|k| k.id == *id)))
     };
@@ -581,6 +592,7 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
     if c.ra == Some(true) && !rows.iter().any(|r| r.topic == Topic::Ra) {
         out.push(no_rule("RA"));
     }
+    out.extend(strength::suggestions(c, value, &all));
     Ok(out)
 }
 
@@ -602,7 +614,7 @@ pub struct Shortlist {
 pub fn ra_shortlist(data: &Data, p: &Project, qualified: u32) -> Result<Option<Shortlist>, String> {
     let (c, rows) = applicable(data, p)?;
     let chosen = c.ra_rule.ok_or("Choose the RA rule first: half or h1.")?;
-    Ok(rows.iter().find_map(|r| match &r.check {
+    Ok(rows.iter().filter(|r| r.strength == Strength::Binding).find_map(|r| match &r.check {
         Check::RaSelect { rule, all_up_to, share, drop_highest, notes } if *rule == chosen => {
             let bidders = if qualified <= *all_up_to {
                 qualified

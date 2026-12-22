@@ -396,7 +396,8 @@ fn another_state_needs_no_code() {
             "id": "TEST-EMD", "topic": "emd", "kind": "range", "rule_sets": ["test-state"], "channel": "outside_gem",
             "min_pct": 1, "max_pct": 2, "effective_from": "2026-01-01", "effective_to": null,
             "source": {"document": "Test order", "date": "2026-01-01", "para": "1", "page": 1},
-            "verified": false, "severity": "high", "message": "Outside the test range."
+            "verified": false, "strength": "binding", "source_status": "in_force",
+            "severity": "high", "message": "Outside the test range."
         }));
     })
     .unwrap();

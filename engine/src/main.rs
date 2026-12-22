@@ -76,6 +76,14 @@ fn mark(verified: bool, references: &[String], rows: &str) -> String {
     if rows.is_empty() { format!(" ({source})") } else { format!(" ({source}: {rows})") }
 }
 
+fn print_finding(x: &Finding) {
+    let rule = x.verified.map(|v| mark(v, x.reference.as_slice(), "")).unwrap_or_default();
+    println!("[{}] {} {}{rule}", x.severity, x.rule, x.message);
+    for line in [Some(x.detail.as_str()), x.label.as_deref()].into_iter().flatten().filter(|l| !l.is_empty()) {
+        println!("    > {line}");
+    }
+}
+
 fn print_security(s: &Security) {
     let name = if s.topic == Topic::Emd { "EMD" } else { "PBG" };
     let range = format!("allowed {}", range_text(s.min_pct, s.max_pct));
@@ -125,9 +133,7 @@ fn main() {
             }
             if !findings.is_empty() {
                 println!("\nFindings:");
-                for x in &findings {
-                    println!("[{}] {} {} - {}", x.severity, x.rule, x.message, x.detail);
-                }
+                findings.iter().for_each(print_finding);
             }
         }
         Cmd::Terms { file, qualified, json } => {
@@ -151,10 +157,7 @@ fn main() {
                 Some(None) => println!("RA   the rule table does not cover this buyer, route and date"),
                 None => {}
             }
-            for x in &findings {
-                let rule = x.verified.map(|v| mark(v, x.reference.as_slice(), "")).unwrap_or_default();
-                println!("[{}] {} {}{rule}\n    > {}", x.severity, x.rule, x.message, x.detail);
-            }
+            findings.iter().for_each(print_finding);
             println!("{} finding(s)", findings.len());
         }
         Cmd::CheckText { file, kind } => {
@@ -164,9 +167,7 @@ fn main() {
                 Some(k) => f.extend(check_clause_types(&data, k, &text).unwrap_or_else(|e| fail(&e))),
                 None => eprintln!("Note: no --type given, so wrong-type clauses were not checked."),
             }
-            for x in &f {
-                println!("[{}] {} {}\n    > {}", x.severity, x.rule, x.message, x.detail);
-            }
+            f.iter().for_each(print_finding);
             println!("{} finding(s)", f.len());
         }
     }

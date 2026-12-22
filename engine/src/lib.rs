@@ -11,7 +11,9 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
+mod strength;
 mod terms;
+pub use strength::*;
 pub use terms::*;
 
 // ---------- data files ----------
@@ -88,6 +90,11 @@ pub struct Rule {
     #[serde(skip)]
     except_regex: Option<Regex>,
     pub severity: String,
+    pub strength: Strength,
+    pub source_status: SourceStatus,
+    /// The document a suggestion is based on. Needed for an advisory rule.
+    #[serde(default)]
+    pub document: Option<String>,
     pub message: String,
     #[serde(default)]
     pub reference: Option<String>,
@@ -162,6 +169,11 @@ impl Data {
             let (regex, except_regex) = (compile(&rule.pattern)?, compile(&rule.except)?);
             rule.regex = regex;
             rule.except_regex = except_regex;
+            let document = rule.document.as_deref().unwrap_or("").trim();
+            if rule.strength == Strength::Advisory && document.is_empty() {
+                return Err(format!("rules.json {}: an advisory rule must name its document", rule.id));
+            }
+            strength::allowed(rule.strength, rule.source_status).map_err(|e| format!("rules.json {}: {e}", rule.id))?;
         }
         let k: TypeFile =
             serde_json::from_str(&read("procurement_types.json")?).map_err(|e| e.to_string())?;
@@ -360,10 +372,20 @@ pub struct Finding {
     /// For rules from `terms.json`: whether the owner has verified the rule.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verified: Option<bool>,
+    /// Shown with a suggestion: what it is based on, and that it is not binding.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+impl Finding {
+    /// Turns the finding into a suggestion, which never warns or blocks.
+    fn into_suggestion(self, document: &str, status: SourceStatus) -> Finding {
+        Finding { severity: SUGGESTION.into(), blocks_publish: false, decision: false, label: Some(suggestion_label(document, status)), ..self }
+    }
 }
 
 fn finding(r: &Rule, detail: String) -> Finding {
-    Finding {
+    let f = Finding {
         rule: r.id.clone(),
         severity: r.severity.clone(),
         message: r.message.clone(),
@@ -372,6 +394,11 @@ fn finding(r: &Rule, detail: String) -> Finding {
         blocks_publish: r.blocks_publish,
         decision: r.decision,
         verified: None,
+        label: None,
+    };
+    match r.strength {
+        Strength::Binding => f,
+        Strength::Advisory => f.into_suggestion(r.document.as_deref().unwrap_or(""), r.source_status),
     }
 }
 
@@ -384,8 +411,13 @@ pub fn check_figures(data: &Data, p: &Project, figures: &BTreeMap<String, f64>) 
             _ => (p.quantity, data.rounding.quantity.as_slice()),
         })
     };
+    // An advisory limit is dropped where the binding rules set another limit for the same figure.
+    let overruled = |r: &Rule| {
+        let mut binding = data.rules.iter().filter(|b| b.strength == Strength::Binding && b.target == r.target && b.limit.is_some()).peekable();
+        r.strength == Strength::Advisory && r.limit.is_some() && binding.peek().is_some() && !binding.any(|b| b.limit == r.limit)
+    };
     let mut out = Vec::new();
-    for r in &data.rules {
+    for r in data.rules.iter().filter(|r| !overruled(r)) {
         match r.check.as_str() {
             "ratio_above" | "ratio_above_needs_reason" => {
                 let (Some(t), Some(limit)) = (&r.target, r.limit) else { continue };

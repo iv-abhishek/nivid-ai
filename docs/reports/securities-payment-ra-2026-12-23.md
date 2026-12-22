@@ -1,8 +1,8 @@
 # EMD, PBG, payment and RA rules, 23 December 2026 (TASK-003)
 
-The engine now works out EMD and PBG, checks payment terms and RA choices, and counts who goes to RA. All 71 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows.
+The engine now works out EMD and PBG, checks payment terms and RA choices, and counts who goes to RA. All 81 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows.
 
-**None of the 28 rules is verified yet.** Until the owner verifies a rule, its results say "not verified" and show no citation.
+**None of the 44 rules is verified yet.** 28 are binding and 16 are advisory (section 4). Until the owner verifies a rule, its results say "not verified" and show no citation.
 
 ## 1. What it does
 
@@ -29,11 +29,12 @@ This gives an EMD of Rs. 2.40 lakh and four findings: the 2% EMD needs approval 
 | --- | --- | --- |
 | `engine/tests/terms.rs` | 30 | Rule table, amounts, ranges, dates, every check, RA count, a new state |
 | `engine/tests/cli.rs` | 3 | The real program: text output, JSON output, mistakes in the file |
+| `engine/tests/strength.rs` | 10 | Binding and advisory rows, 29 pairs of rules on the same point |
 | Earlier files | 38 | Unchanged results |
 
 Every case in the task's test table is covered. Eight mistakes were also put into a separate copy, one at a time. The tests caught seven at first. The eighth, showing the looser of two ranges, was missed, so a test was added and it is now caught.
 
-## 3. Rules for the owner to verify
+## 3. Binding rules for the owner to verify
 
 Check each row on the official document, then change `verified` to `true` in `data/terms.json`. "From" is the date of the order, or of the edition read. 12 rows come from GTC 1.29, the current version. 6 rows come from UP orders whose text was badly extracted or scanned.
 
@@ -70,11 +71,51 @@ Check each row on the official document, then change `verified` to `true` in `da
 | RA-03 | Lowest-priced half; all if 3 or fewer | Any buyer, on GeM | 2026-03-25 | GeM GTC 4.0, version 1.29 | 4(xiii)(u)(1) | 23 |  |
 | RA-04 | All but the highest; all if 3 or fewer | Any buyer, on GeM | 2026-03-25 | GeM GTC 4.0, version 1.29 | 4(xiii)(u)(2) | 24 |  |
 
-## 4. Known limits
+## 4. Obsolete and guidance documents
+
+The owner decided on 23 December 2026 that the UP Procurement Manual (Goods) 2016 is obsolete. It is kept only to suggest good practice.
+
+- **Two new fields** on every row of `data/terms.json` and `data/rules.json`: `strength` (binding or advisory) and `source_status` (in_force or obsolete). Loading fails if either is missing, or if an obsolete document is marked binding.
+- **Suggestions only.** An advisory row gives a comment of severity "suggestion", with this label: "Suggestion – based on UP Procurement Manual 2016 (obsolete), for guidance only. Not a binding rule." It never warns, never blocks the publish copy, and never sets a figure, a range or the RA count.
+- **A binding rule always wins.** An advisory row is hidden if following it could break a binding row on the same point. If the two cannot be compared, it is hidden too. Notes are free text, so they are hidden whenever a binding row covers that topic.
+- **Any document.** The code names no document. Another obsolete or guidance document needs only data.
+- **"Advisory – no specific rule" stays.** Where only an advisory row exists, the engine still says no rule applies, and adds the suggestion.
+
+These 16 rows apply to UP buyers, outside GeM, for goods. All are not verified, so no para or page is shown to the user.
+
+| Id | Suggestion | Para | Page |
+| --- | --- | --- | --- |
+| EMD-08 | EMD ordinarily from Rs. 1 lakh upwards | 9.2 | 106 |
+| EMD-09 | EMD as a fixed amount: Rs. 1,500 up to Rs. 1 lakh, and Rs. 1,000 more for each further Rs. 1 lakh or part of it. | 9.2 and 9.3 | 106 |
+| EMD-10 | Certified micro and small enterprises, registered co-operatives and government suppliers need not pay EMD. | 9.5 to 9.7 | 106 |
+| EMD-11 | 45 days beyond bid validity | 9.9 | 108 |
+| PBG-12 | PBG only above Rs. 1 lakh | 9.12 | 109 |
+| PBG-13 | PBG of 5% of the contract value | 9.14 | 109 |
+| PBG-14 | The seller submits the PBG within 15 days of award. | 9.15 | 109 |
+| PBG-15 | 30 days beyond all obligations | 9.15 | 109 |
+| PBG-16 | Government suppliers, and registered micro and small enterprises for goods they make, need not give PBG. | 9.16 to 9.19 | 109 |
+| PAY-07 | Pay within 30 days of receipt | 11.22 | 153 |
+| PAY-08 | Pay micro, small and medium enterprises within 15 days of receiving the goods. | 11.22, note | 153 |
+| PAY-09 | Up to 30% (private) | 11.17(3)(a) | 150 |
+| PAY-10 | Up to 40% (government) | 11.17(3)(b) | 150 |
+| PAY-11 | Up to 6 months' payment (maintenance) | 11.17(3)(c) | 151 |
+| PAY-12 | An advance is best covered by a bank guarantee or similar safeguard. | 11.18 | 151 |
+| RA-05 | RA needs a detailed description of what is bought; a competitive market of qualified bidders; criteria that can be measured in money | 8.9, annexure para 1 | 98 |
+
+Nine deliberate mistakes were tried in separate copies. Eight were caught at first. The ninth, an advisory row setting the RA count, was missed, so a test was added and it is now caught.
+
+**Points to note**
+
+- The 15 rules in `data/rules.json` are marked binding so that they work as before. They rest on the spec, not on a government document.
+- PBG-10 and PBG-11, the expired 3% orders, are marked binding and in force, but their end date of 31 March 2023 keeps them out of later bids.
+- **Sandarbh** lists this manual as a current source, with nothing to say it is obsolete. Its `docs/KNOWLEDGE_SOURCES.md` ranks it last among the procurement sources. Nothing in Sandarbh was changed. The owner will decide that separately.
+- **Spec:** its comment format has only High, Medium and Advisory. "Suggestion" is new and is not in the spec yet.
+
+## 5. Known limits
 
 | Case | Result |
 | --- | --- |
-| UP purchases outside GeM | No rules yet for EMD, PBG, payment or RA. The UP Procurement Manual 2016 would be the source |
+| UP purchases outside GeM | No binding rules for EMD, PBG, payment or RA. Suggestions only, for goods |
 | Advance payment in UP | No rule yet. The limits loaded are central |
 | Bids dated before a rule's "from" date | The rule is not used, even if an older edition said the same. For GTC rules that means bids before 25 March 2026 |
 | PBG amount | Worked out on the estimated value. The final base is the contract value |
@@ -83,7 +124,8 @@ Check each row on the official document, then change `verified` to `true` in `da
 | Works contracts | Not covered |
 | Values inside a draft RFP | Not read from the text. They come from the project file |
 
-## 5. Questions for the owner
+## 6. Questions for the owner
 
 1. **Spec example.** The spec shows "GFR 2017 Rule 170; options 2-5%" for EMD. On GeM the range is 0.5% to 5%. Should the example say it is for a bid outside GeM?
-2. **UP outside GeM.** Should the UP Procurement Manual 2016 rules be added next?
+2. **"Suggestion" in the spec.** Should it be added to the comment format?
+3. **UP Micro and Small Enterprises Purchase Policy 2020.** It is a separate order. Is it still in force, and is it binding? See `docs/tasks/TASK-004-up-outside-gem.md`.
