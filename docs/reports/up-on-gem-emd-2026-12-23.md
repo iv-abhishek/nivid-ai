@@ -1,6 +1,6 @@
 # UP on GeM: EMD from small enterprises and startups, 23 December 2026 (TASK-004b)
 
-The four follow-ups the owner approved are done. All 118 tests pass on the Mac, and clippy is clean with `--all-targets`. The CI result is on the pull request.
+The four follow-ups the owner approved are done. All 118 tests pass on the Mac, and clippy is clean with `--all-targets`. CI runs on the pull request; check there before merging.
 
 **None of the 4 new rows is verified.** Fill in [docs/verify/TASK-004b.md](../verify/TASK-004b.md).
 
@@ -30,7 +30,7 @@ ATC-17: GTC 1.29 exempts recognised startups from EMD for every buyer on GeM. "E
 
 ## Files changed
 
-- `data/terms.json`: 4 rows and 2 `to_check` notes. The engine code did not change.
+- `data/terms.json`: 4 rows and 3 `to_check` notes. The engine code did not change.
 - `engine/tests/outside_gem.rs`, `.github/workflows/ci.yml`, `docs/`.
 
 ## Known limits
@@ -41,3 +41,13 @@ ATC-17: GTC 1.29 exempts recognised startups from EMD for every buyer on GeM. "E
 ## For the owner's check on registration
 
 GTC 1.29, para 4(xiii)(m)(i), page 21, lets a State buyer exempt only small enterprises from its own State, if the ATC says so. Otherwise eligible ones from all States are exempt. UP's para 43 says "registered as per the rules" and names no State.
+
+## Review
+
+An independent review found no fault in the rows, code or tests. It asked for the list below.
+
+## Decisions for the owner
+
+1. **Keep ATC-17?** It was not requested. Recommended: okay.
+2. **The startup turnover condition.** The GTC says a startup's turnover must be within the limit of its certificate or the DPIIT scheme. Should the message of ATC-17 say so? Recommended: okay.
+3. **The four rows** in the verification sheet: okay or not okay, one by one.
