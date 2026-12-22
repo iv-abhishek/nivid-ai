@@ -29,15 +29,18 @@ All are for UP buyers, outside GeM, level 4, binding, in force, for goods and se
 | --- | --- | --- |
 | EMD from small enterprises | Note under EMD: micro and small enterprises are exempt. Warn if the draft asks them for EMD | 2020 policy, para 4.2.2, p. 3 |
 | Tender fee from small enterprises | Warn if the draft asks them to pay for tender papers | 2020 policy, para 4.2.1, p. 3 |
-| Price matching | Note: if L1 is not a micro or small enterprise, one quoting within 15% of L1 may match L1 and supply up to 25% of the tender value | 2020 policy, para 4.1.1, p. 3 |
+| Price matching | Note: if L1 is not a micro or small enterprise, one quoting within 15% of L1 may match L1 and supply up to 25% of the tender value. The tender must say that quality standards are not relaxed | 2020 policy, paras 4.1.1 and 4.1.2, p. 3 |
 | Yearly target | Note: at least 25% of yearly purchase from micro and small enterprises; within it 3% from women, 4% from SC/ST and 5% from green enterprises | 2020 policy, paras 2.1 and 2.1.1, pp. 1-2 |
 | Buying outside GeM | Warn if no approval is recorded. It is allowed only when unavoidable, after consulting the MSME department or GeM, with approval of the competent level | UP GeM order 57/18-2-2024-97(L.U.)/2016, 26 November 2024, para 13, p. 5 |
+
+**Added after the review:** EMD-13, an advisory row. The 2016 manual also exempts registered co-operatives and government suppliers from EMD. That advice was in the same row as small enterprises, so the new binding note would have hidden it.
 
 ## Behaviour to keep
 
 - The draft's requests are entered by the department in `atc_asks`, as in TASK-003. Outside GeM the message says "draft", not "ATC".
 - A note says nothing about a percentage. If only notes cover EMD, the engine still says "Advisory – no specific rule" for the percentage.
 - The approval is recorded in `approvals`, as for EMD and RA.
+- A binding note hides older advice only on its own point.
 - No document, state or buyer name in the code.
 
 ## Tests that must pass

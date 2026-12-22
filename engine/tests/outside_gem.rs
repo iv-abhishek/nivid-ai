@@ -63,6 +63,8 @@ fn t01_t02_asking_small_enterprises_for_emd_or_a_tender_fee_warns() {
         let f = check(&d, asks(&[item]));
         let w = warnings(&f);
         assert_eq!(w.len(), 1, "{item}");
+        let services = check(&d, Choices { supply: Some(Supply::Services), ..asks(&[item]) });
+        assert_eq!(warnings(&services).len(), 1, "{item} for services");
         assert_eq!(w[0].level, Some(4));
         assert!(w[0].source.as_ref().unwrap().contains("2020"), "{:?}", w[0].source);
         assert!(!w[0].detail.contains("ATC") && !w[0].message.contains("ATC"), "outside GeM there is no ATC: {}", w[0].detail);
@@ -106,11 +108,29 @@ fn t06_other_buyers_and_the_gem_route_do_not_see_these_rows() {
 #[test]
 fn t07_the_emd_exemption_is_shown_once() {
     let d = data();
-    let notes = securities(&d, &project(choices())).unwrap().remove(0).notes;
     let exempt = |s: &str| s.to_lowercase().contains("small enterprises") && s.contains("EMD");
-    let in_notes = notes.iter().filter(|n| exempt(n)).count();
-    let in_findings = check(&d, choices()).iter().filter(|x| exempt(&x.message)).count();
-    assert_eq!((in_notes, in_findings), (1, 0));
+    for supply in [Supply::Goods, Supply::Services] {
+        let c = Choices { supply: Some(supply), ..choices() };
+        let notes = securities(&d, &project(c.clone())).unwrap().remove(0).notes;
+        let in_notes = notes.iter().filter(|n| exempt(n)).count();
+        let in_findings = check(&d, c).iter().filter(|x| exempt(&x.message)).count();
+        assert_eq!((in_notes, in_findings), (1, 0), "{supply:?}");
+    }
+}
+
+/// A binding note hides older advice on its own point only.
+#[test]
+fn advice_on_other_points_is_still_shown() {
+    let f = check(&data(), choices());
+    let advice: Vec<&str> = f.iter().filter(|x| x.level == Some(5) && x.rule.starts_with("EMD")).map(|x| x.message.as_str()).collect();
+    assert!(advice.iter().any(|m| m.contains("fixed amount")), "{advice:?}");
+    assert!(advice.iter().any(|m| m.contains("co-operatives")), "{advice:?}");
+}
+
+#[test]
+fn on_gem_the_draft_is_called_the_atc() {
+    let c = Choices { atc_asks: vec![EMD.into()], ..Choices::new("central", Channel::Gem, Method::Bid, "2026-12-23") };
+    assert!(check(&data(), c).iter().any(|x| x.detail.contains("draft ATC")));
 }
 
 #[test]
@@ -186,9 +206,10 @@ fn t13_a_row_is_not_used_before_it_starts() {
     let d = data();
     let on = |date: &str| {
         let c = Choices { bid_date: date.into(), approvals: vec![], ..asks(&[EMD, FEE]) };
-        check(&d, c).iter().filter(|x| x.level == Some(4)).count()
+        let notes = securities(&d, &project(c.clone())).unwrap().remove(0).notes.len();
+        notes + check(&d, c).iter().filter(|x| x.level == Some(4)).count()
     };
     assert_eq!(on("2020-03-18"), 0);
-    assert_eq!(on("2020-03-19"), 4, "the 2020 policy, not yet the 2024 order");
-    assert_eq!(on("2024-11-26"), 5);
+    assert_eq!(on("2020-03-19"), 5, "the 2020 policy, not yet the 2024 order");
+    assert_eq!(on("2024-11-26"), 6);
 }

@@ -141,6 +141,9 @@ pub struct Row {
     pub verified: bool,
     pub severity: String,
     pub message: String,
+    /// What a note is about, so that notes on different points can stand side by side.
+    #[serde(default)]
+    pub point: Option<String>,
     /// Neutral wording for a buyer to whom this row is only guidance.
     #[serde(default)]
     pub guidance: Option<String>,

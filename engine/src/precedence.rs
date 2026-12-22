@@ -180,7 +180,9 @@ fn gives_way(a: &Row, b: &Row, value_cr: f64) -> bool {
     let security = matches!(a.topic, Topic::Emd | Topic::Pbg) && !matches!(b.check, Check::Note);
     match (&a.check, &b.check) {
         (Check::Validity { days, months, beyond }, Check::Validity { days: d, months: m, beyond: y }) => beyond == y && (days, months) != (d, m),
-        // Free text cannot be compared.
+        // Two notes that name different points do not touch each other.
+        (Check::Note, Check::Note) if a.point.is_some() && b.point.is_some() => a.point == b.point,
+        // Other free text cannot be compared.
         (Check::Note, _) => true,
         _ if security && not_due(a, value_cr) != not_due(b, value_cr) => true,
         (Check::RaConditions { conditions }, Check::RaConditions { conditions: known }) => conditions.iter().any(|c| known.iter().all(|k| k.id != c.id)),
