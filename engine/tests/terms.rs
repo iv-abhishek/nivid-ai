@@ -359,6 +359,22 @@ fn findings_say_when_the_rule_is_not_verified() {
     assert!(f[0].reference.as_ref().unwrap().contains("page 18"));
 }
 
+#[test]
+fn the_stricter_of_two_ranges_wins() {
+    let d = load_with("two-ranges", |t| {
+        let rows = t["rows"].as_array_mut().unwrap();
+        let mut second = rows.iter().find(|r| r["id"] == "EMD-02").unwrap().clone();
+        second["id"] = json!("SECOND");
+        second["min_pct"] = json!(2);
+        second["max_pct"] = json!(4);
+        rows.push(second);
+    })
+    .unwrap();
+    let s = security(&d, &project(1.0, choices("central", Channel::Gem)), Topic::Emd);
+    assert_eq!((s.min_pct, s.max_pct), (Some(2.0), Some(4.0)));
+    assert_eq!(found(&d, 1.0, emd("central", Channel::Gem, 1.0)), ["SECOND"]);
+}
+
 /// A new state is only data.
 #[test]
 fn another_state_needs_no_code() {

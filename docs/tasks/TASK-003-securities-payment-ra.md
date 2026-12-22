@@ -1,6 +1,6 @@
 # TASK-003 — EMD, PBG, payment and RA rules (Phase 1)
 
-**Status:** draft for the owner's review. Nothing is built yet.
+**Status:** approved and built on 23 December 2026. Waiting for the owner's review. See `docs/reports/securities-payment-ra-2026-12-23.md`.
 
 **Goal:** the engine works out EMD and PBG for any purchase, checks payment terms and RA choices, and shows the dated source for each. The department chooses the percentage; the engine shows the allowed range.
 
