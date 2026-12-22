@@ -10,5 +10,5 @@ Updated by the report-writer agent at the end of every step.
 | TASK-004 UP outside GeM | merged, waiting for owner (verification) | [#2](https://github.com/iv-abhishek/nivid-ai/pull/2) | 2026-12-23 |
 | TASK-004b UP on GeM follow-ups | merged, waiting for owner (verification) | [#3](https://github.com/iv-abhishek/nivid-ai/pull/3) | 2026-12-23 |
 | TASK-005 Department profile | merged | [#4](https://github.com/iv-abhishek/nivid-ai/pull/4) | 2026-12-23 |
-| TASK-006 Intake, type and route | draft, waiting for approval | task/006-intake-draft | 2026-12-23 |
+| TASK-006 Intake, type and route | draft, waiting for approval | [#6](https://github.com/iv-abhishek/nivid-ai/pull/6) | 2026-12-23 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
