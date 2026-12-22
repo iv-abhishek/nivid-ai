@@ -1,6 +1,6 @@
 # TASK-006 — Intake, procurement type and route
 
-**Status: draft, 23.12.2026. Choices 3 to 5 decided by the planning chat. Waiting for the owner on choices 1 and 2. Nothing is built.**
+**Status: draft, 23.12.2026. Choice 2 decided by the owner, choices 3 to 5 by the planning chat. Waiting for the owner on choice 1. Nothing is built.**
 
 **Goal:** from a few plain answers, the engine suggests the procurement type, shows which purchase routes are allowed and why, and lists the documents needed.
 
@@ -29,6 +29,7 @@ Questions, choices and help text are data in `data/intake.json`. A question is a
 - **Limits are data:** each limit is a dated row in `data/terms.json` with level, strength, source, para and page, and `verified` = false. The six levels, the entity type and the adopting order work as they do now.
 - **Not enough answers:** the engine names the missing answer. It does not guess.
 - **"Not checked" on GeM:** the engine asks the user to check GeM first, and shows no route outside GeM.
+- **Is GeM mandatory?** Each rule set has `gem_mandatory`, with its source. It is true for UP, from UP's order of 26.11.2024. It is never assumed for another State: with no value, the engine says that it does not know. Where it is true, the GeM route comes first, and a route outside GeM is an exception that needs the recorded approval.
 - **No binding rule:** the engine says "Advisory – no specific rule" and shows any suggestions below it.
 - **Splitting:** if this purchase falls in a lower route than the total yearly demand would, the engine warns.
 - **Tier T0:** set from the chosen route. Today it is a yes/no field that the user fills in.
@@ -102,6 +103,8 @@ For the rule rows. The rules-curator adds them, the source-checker confirms each
 | 22 | Old project files | Same results as today |
 | 23 | L1 value band, with a high quantity | Both are shown: L1 suggested, a bid as the more competitive option with its reason |
 | 24 | Services or consultancy outside GeM, with no rows | "Advisory – no specific rule" |
+| 25 | UP buyer | GeM is suggested first. Outside GeM is an exception, with the ROUTE-01 warning |
+| 26 | A rule set with no `gem_mandatory` value | The engine says it is not known, and assumes nothing |
 
 ## Not in this task
 
@@ -122,7 +125,9 @@ For the rule rows. The rules-curator adds them, the source-checker confirms each
 **For the owner**
 
 1. **Rule rows:** may this task add the limits above to `data/terms.json`, unverified? Recommended: yes.
-2. **UP outside GeM:** the GFR routes would be suggestions only, because UP has not adopted GFR there. The engine would then give no binding route. Recommended: yes, until you name an order.
+**Decided by the owner, 23.12.2026**
+
+2. **UP outside GeM:** GeM is suggested first. Outside GeM is shown only as an exception, with the approval warning (ROUTE-01). The GFR routes there are suggestions only.
 
 **Decided by the planning chat, 23.12.2026**
 
