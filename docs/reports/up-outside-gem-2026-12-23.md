@@ -31,7 +31,7 @@ It is a signed government order under section 11 of the MSMED Act 2006. It ends 
 | MSE-03 | If L1 is not a micro or small enterprise: those within 15% of L1 may match it and supply up to 25% of the tender value, shared in proportion. The tender must say quality standards are not relaxed | UP Micro and Small Enterprises Purchase Policy 2020 | 4.1.1 and 4.1.2 | 3 |
 | MSE-04 | 25% of yearly purchase from micro and small enterprises; within it 3% women, 4% SC/ST, 5% green | UP Micro and Small Enterprises Purchase Policy 2020 | 2.1, and 2.1.1 on page 2 | 1 |
 | ROUTE-01 | Buying outside GeM only when it cannot be avoided, after consulting the MSME department or GeM, with approval of the competent level | UP GeM order 57/18-2-2024-97(L.U.)/2016 | 13 | 5 |
-| EMD-13 | Suggestion: registered co-operatives and government suppliers need not pay EMD | UP Procurement Manual 2016 | 9.5 to 9.7 | 106 |
+| EMD-13 | Suggestion: certified industrial co-operatives in the State (certified items), registered Khadi and Village Industries co-operatives in the State, and government institutions or State PSUs that make and supply goods need not pay EMD | UP Procurement Manual 2016 | 9.5, and 9.7 on page 107 | 106 |
 
 ## Test results
 
@@ -47,7 +47,7 @@ It is a signed government order under section 11 of the MSMED Act 2006. It ends 
 ## Source check and review
 
 - **Source check:** a separate agent compared the first six rows with the page images. Document, para and figures all match. It added page 2 for the yearly target, the quality condition in para 4.1.2, and who the competent level is.
-- **Independent review:** it found that the new exemption note hid other EMD advice, that three tests missed cases, and that one citation was short. All are fixed.
+- **Independent review:** it found that the new exemption note hid other EMD advice, that three tests missed cases, and that one citation was short. A second review found a wrong para and page on EMD-13. All are fixed. EMD-10, from TASK-003, had the same fault and is corrected in its sheet too.
 
 ## Known limits
 

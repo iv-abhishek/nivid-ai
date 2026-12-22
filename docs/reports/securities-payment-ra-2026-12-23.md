@@ -88,7 +88,7 @@ These 16 rows apply to UP buyers, outside GeM, for goods. All are not verified, 
 | --- | --- | --- | --- |
 | EMD-08 | EMD ordinarily from Rs. 1 lakh upwards | 9.2 | 106 |
 | EMD-09 | EMD as a fixed amount: Rs. 1,500 up to Rs. 1 lakh, and Rs. 1,000 more for each further Rs. 1 lakh or part of it. | 9.2 and 9.3 | 106 |
-| EMD-10 | Certified micro and small enterprises, registered co-operatives and government suppliers need not pay EMD. | 9.5 to 9.7 | 106 |
+| EMD-10 | Micro and small enterprises need not pay EMD if they are certified in the State, for certified items, or registered with NSIC with a competency certificate. | 9.5, and 9.6 on page 107 | 106 |
 | EMD-11 | 45 days beyond bid validity | 9.9 | 108 |
 | PBG-12 | PBG only above Rs. 1 lakh | 9.12 | 109 |
 | PBG-13 | PBG of 5% of the contract value | 9.14 | 109 |

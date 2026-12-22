@@ -60,7 +60,7 @@ Write **okay** or **not okay** in the last column. If a figure, para or page is 
 | RA-05 | UP Procurement Manual 2016 | 2016-04-01 | 8.9, annexure para 1 | 98 | RA needs a detailed description of what is bought; a competitive market of qualified bidders; criteria that can be measured in money |  |
 | EMD-08 | UP Procurement Manual 2016 | 2016-04-01 | 9.2 | 106 | None below Rs. 1 lakh |  |
 | EMD-09 | UP Procurement Manual 2016 | 2016-04-01 | 9.2 and 9.3 | 106 | EMD as a fixed amount: Rs. 1,500 up to Rs. 1 lakh, and Rs. 1,000 more for each further Rs. 1 lakh or part of it. |  |
-| EMD-10 | UP Procurement Manual 2016 | 2016-04-01 | 9.5 to 9.7 | 106 | Certified micro and small enterprises, registered co-operatives and government suppliers need not pay EMD. |  |
+| EMD-10 | UP Procurement Manual 2016 | 2016-04-01 | 9.5, and 9.6 on page 107 | 106 | Micro and small enterprises need not pay EMD if they are certified in the State, for certified items, or registered with NSIC with a competency certificate. |  |
 | EMD-11 | UP Procurement Manual 2016 | 2016-04-01 | 9.9 | 108 | 45 days beyond the bid validity |  |
 | PBG-12 | UP Procurement Manual 2016 | 2016-04-01 | 9.12 | 109 | None up to Rs. 1 lakh |  |
 | PBG-13 | UP Procurement Manual 2016 | 2016-04-01 | 9.14 | 109 | 5% |  |
