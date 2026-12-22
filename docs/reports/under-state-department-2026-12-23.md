@@ -25,7 +25,7 @@ An adopting order recorded in the profile still works as before.
 
 - GFR could bind when a project file ticked the box but named no department. It is now refused.
 - The tests missed 3 of 12 planted mistakes. Tests were added for them.
-- In 192 comparisons with the version before, nothing changed when the new fields were not used.
+- In 192 comparisons of the first version with the one before, results for projects did not change when the new fields were not used. The only difference, in 12 profile checks, was the new line that lists the State department as missing. After the fixes, 24 more project comparisons showed no difference.
 
 ## Files changed
 
@@ -37,6 +37,7 @@ An adopting order recorded in the profile still works as before.
 
 - The order does not define "institutions under them" on the pages read (1 and 2). The engine relies on what the profile says and cannot check it.
 - Para 4(i) on page 2 mentions institutions and autonomous bodies under departments, for registering on GeM. That supports the reading, but it is not a definition.
+- Hindi in the department's name is flagged in a profile, but not in a project file. Nothing prints the name from a project file today.
 
 ## Decision for the owner
 
