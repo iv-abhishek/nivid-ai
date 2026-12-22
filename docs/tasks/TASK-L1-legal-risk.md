@@ -1,6 +1,6 @@
 # TASK-L1 — Legal risk layer
 
-**Status: draft. Nothing is built. It waits for the owner's approval.**
+**Status: draft, updated 23.12.2026 with the owner's decisions from pull request #5. Nothing is built. It waits for the owner's approval.**
 
 **Goal:** for a clause that Nivid suggests or checks, also tell the person preparing the RFP what could go wrong legally, why, what safer wording looks like, and the source. This protects the officers who prepare the RFP.
 
@@ -8,11 +8,19 @@
 
 **Not legal advice.** The layer points to a risk and a source. It does not decide, and it never changes the text.
 
+## Scope
+
+The owner's decision, 23.12.2026: keep it basic. The purpose is to avoid clauses that a court can strike down or that a bidder can challenge. `high` is kept for those. Every other point is `medium` or `advisory` and stays a short comment.
+
 ## The comment
 
-In the file copy only:
+In the file copy only. These are the parts it must have. How they look in Word is decided in TASK-W1:
 
-`Legal risk – <category> – <severity> – <what can go wrong> – Safer wording: <pattern> – Source: <document, section, date> – Not legal advice; high-risk clauses should be vetted by the department's legal cell.`
+- category and severity
+- what can go wrong, in one or two short sentences
+- safer wording
+- source: document, section, date
+- "Not legal advice." For `high`: "Ask your legal cell to vet this clause."
 
 - The source comes only from the data row. The model never writes a citation.
 - Until the owner verifies a row, the source reads "not verified" and shows no document, section or date.
@@ -23,7 +31,7 @@ In the file copy only:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | `LR-01` and so on |
+| `id` | `LEG-01` and so on |
 | `clause_type` | The section id in the master skeleton, such as `disputes` |
 | `trigger` | One of the kinds below |
 | `category` | `challenge`, `vigilance`, `enforceability`, `dispute_forum`, `statutory`, `drafting` |
@@ -55,33 +63,53 @@ All are `verified: false`. "Checked" says what I read on 23.12.2026.
 
 | Id | Risk | Trigger | Severity | Source to verify | Checked |
 | --- | --- | --- | --- | --- | --- |
-| LR-01 | One party alone appoints the sole arbitrator, or the other side must choose from one party's panel | `text` | high | 2024 INSC 857, 08.11.2024, para 169(b) to (e) | Read in the judgment. See note 1 |
-| LR-02 | Arbitration is included as a routine, or for disputes above the norm | `text` | medium | Department of Expenditure OM F.1/2/2024-PPD, 03.06.2024, para 7(i) to (iii) | Read in a copy of the order. See note 2 |
-| LR-03 | Damages have no cap, or no stated rate or base | `text`, `missing` | medium | Indian Contract Act 1872, s. 74 | Not read |
-| LR-04 | Qualification terms or a specification that shut out bidders, with no reasons in the file | `finding` (R001 to R003, R008, ATC-05) | high | Constitution, Article 14; a CVC guideline to be named | Not read. No judgment chosen yet |
-| LR-05 | Blacklisting without notice and hearing | `text` | high | Gorkha Security Services v Govt of NCT of Delhi, 2014 | Summaries only. See note 3 |
-| LR-06 | Wording that is unclear or disagrees with itself | `finding` (R009 to R011, R013, R015) | medium | The rule that unclear words are read against the drafter. Source to be named | Not read |
-| LR-07 | Payment to micro and small enterprises later than 45 days | `figure`, `text` | high | MSMED Act 2006, ss. 15 and 16 | Summaries only. See note 4 |
-| LR-08 | The supplier handles personal data and there is no data clause | `missing`, modules or types with software | medium | Digital Personal Data Protection Act 2023, s. 8, and the 2025 Rules | Summaries only. See note 5 |
-| LR-09 | Staff are supplied and there is no labour law clause | `missing`, manpower module or facility type | high | The labour codes in force from 21.11.2025 | Summaries only. See note 6 |
-| LR-10 | Replies or changes are not sent to every bidder | `text` | high | To be named | Not read |
-| LR-11 | All bids may be rejected without giving a reason | `text` | advisory | To be named. The comment says that the reasons must be in the file | Not read |
-| LR-12 | Liability or indemnity has no limit | `text`, `missing` | medium | Indian Contract Act 1872; central manual, clause to be named | Not read |
-| LR-13 | No governing law or jurisdiction clause | `missing` | advisory | To be named | Not read |
-| LR-14 | Stamp paper has a fixed value | `text` | advisory | The State's stamp law, by rule set | Not read |
+| LEG-01 | One party alone appoints the sole arbitrator, or the other side must choose from one party's panel | `text` | high | 2024 INSC 857, 08.11.2024, para 169(b) to (e) | Read in the judgment. See note 1 |
+| LEG-02 | Arbitration is included as a routine, or for disputes above the norm | `text` | medium | On GeM: GTC 1.29, clause on disputes, page 36, which applies the order below. Elsewhere: Department of Expenditure OM F.1/2/2024-PPD, 03.06.2024, para 7(i) to (iii) | Both read, the order in a copy. See note 2 |
+| LEG-03 | Damages have no cap, or no stated rate or base | `text`, `missing` | high | Indian Contract Act 1872, s. 74 | Not read |
+| LEG-04 | Qualification terms or a specification that shut out bidders, with no reasons in the file | `finding` (R001 to R003, R008, ATC-05) | high | Constitution, Article 14; a CVC guideline to be named | Not read. No judgment chosen yet |
+| LEG-05 | Blacklisting without notice and hearing | `text` | high | Gorkha Security Services v Govt of NCT of Delhi, 2014 | Summaries only. See note 3 |
+| LEG-06 | Wording that is unclear or disagrees with itself | `finding` (R009 to R011, R013, R015) | medium | The rule that unclear words are read against the drafter. Source to be named | Not read |
+| LEG-07 | Payment to micro and small enterprises later than 45 days | `figure`, `text` | high | MSMED Act 2006, ss. 15 and 16 | Summaries only. See note 4 |
+| LEG-08 | The supplier handles personal data and there is no data clause | `missing`, modules or types with software | medium | Digital Personal Data Protection Act 2023, s. 8, and the 2025 Rules | Summaries only. See note 5 |
+| LEG-09 | Staff are supplied and there is no labour law clause | `missing`, manpower module or facility type | medium | The labour codes in force from 21.11.2025 | Summaries only. See note 6 |
+| LEG-10 | Replies or changes are not sent to every bidder | `text` | high | To be named | Not read |
+| LEG-11 | All bids may be rejected without giving a reason | `text` | advisory | To be named. The comment says that the reasons must be in the file | Not read |
+| LEG-12 | Liability or indemnity has no limit | `text`, `missing` | medium | Indian Contract Act 1872; central manual, clause to be named | Not read |
+| LEG-13 | No governing law or jurisdiction clause | `missing`, outside GeM only | advisory | To be named. On GeM the GTC already fixes both | GTC read |
+| LEG-14 | Stamp paper has a fixed value | `text` | advisory | The State's stamp law, by rule set | Not read |
+| LEG-15 | The seat of arbitration and the courts are in different places, or differ from what the GTC says | `text` | high | On GeM: GTC 1.29, clauses on disputes and on laws, page 36. Elsewhere: to be named | GTC read. See note 7 |
 
 **Notes that change the seed list**
 
-1. **LR-01 is narrower than first written.** A public body may keep a panel. It may not force the other side to choose from it. The rule for three-member tribunals applies to appointments made after the judgment. The parties may waive the objection in writing after a dispute has arisen.
-2. **LR-02 is about the value of the dispute, not of the contract.** The norm is disputes below Rs. 10 crore. Above it, a senior officer may approve arbitration with recorded reasons. The order names central bodies and does not mention the States, so it only suggests to a State buyer.
-3. **LR-05:** summaries say the notice must itself state that blacklisting is proposed. The safer wording should include that.
-4. **LR-07:** 45 days is the outer limit even if the contract says more. The clock starts at acceptance. Whether "supplier" covers medium enterprises must be read in the Act.
-5. **LR-08:** the Rules were notified in November 2025 and start in stages. The duties that matter here appear to start about May 2027. The row needs that start date, so before it the comment only advises. The date must come from the Gazette.
-6. **LR-09:** the Minimum Wages Act and the EPF Act were repealed when the labour codes began. A clause that names only the old Acts is out of date. Whether principal-employer liability is worded the same must be read in the codes.
+1. **LEG-01 is narrower than first written.** A public body may keep a panel. It may not force the other side to choose from it. The rule for three-member tribunals applies to appointments made after the judgment. The parties may waive the objection in writing after a dispute has arisen.
+2. **LEG-02 is about the value of the dispute, not of the contract.** The norm is disputes below Rs. 10 crore. Above it, a senior officer may approve arbitration with recorded reasons. The order itself names central bodies and does not mention the States. On GeM, GTC 1.29 applies it to every contract, so there it is a level 1 rule for State buyers too. Outside GeM it only suggests to a State buyer that has not adopted it.
+3. **LEG-05:** summaries say the notice must itself state that blacklisting is proposed. The safer wording should include that.
+4. **LEG-07:** 45 days is the outer limit even if the contract says more. The clock starts at acceptance. Whether "supplier" covers medium enterprises must be read in the Act.
+5. **LEG-08:** the Rules were notified in November 2025 and start in stages. The duties that matter here appear to start about May 2027. The row needs that start date, so before it the comment only advises. The date must come from the Gazette.
+6. **LEG-09:** the Minimum Wages Act and the EPF Act were repealed when the labour codes began. A clause that names only the old Acts is out of date. Whether principal-employer liability is worded the same must be read in the codes.
+7. **LEG-15:** on GeM, disputes go to the courts where the buyer's principal place of business is, and the contract is treated as made at the buyer's registered address. See "Seat and courts" below.
 
 ## Legal vetting list
 
-A page in the file copy. It lists every `high` legal comment, with clause, page, risk and an empty column for the legal cell. If there is none, the page says so.
+The owner's decision, 23.12.2026: a page in the file copy only, and only when there is at least one `high` legal comment. It is not automatic for T4 or T5. It lists each `high` comment, with clause, page, risk and an empty column for the legal cell.
+
+## Seat and courts
+
+The owner's decision, 23.12.2026. The default city comes from the profile. It is stored in `data/legal_defaults.json`, with the source "Owner's decision, 23.12.2026".
+
+| Order | Buyer | City |
+| --- | --- | --- |
+| 1 | District level | The district headquarters |
+| 2 | State level | The State capital, held as data for each State |
+| 3 | Central | New Delhi |
+| 4 | Any other case, such as a State body based outside the capital | The city of its head office, as a suggestion to confirm |
+
+- The same city goes into the arbitration clause and the jurisdiction clause. The arbitration clause says "seat", not only "venue".
+- The user can change it. If the two clauses then differ, LEG-15 fires.
+- If arbitration is not included, only the jurisdiction clause is filled.
+- **The profile needs new fields:** `issuing_level` (district, State, central), `state`, `district` and `head_office_city`. Today it has only a free-text address, and the engine must not guess from that. A missing field is listed as missing.
+- **GeM ranks higher.** This default is a product choice, not a rule. On GeM it is used only if it is the place the GTC names. If it is not, the draft shows the GTC's place and says why. Decision 1 below asks the owner about this.
+
 
 ## Steps
 
@@ -100,7 +128,7 @@ The Word comments and the vetting page wait for the Word output task. Until then
 | --- | --- | --- |
 | 1 | Each row, with text or figures that should trigger it | One legal comment |
 | 2 | Each row, with safe wording | No comment |
-| 3 | A clause that lets both sides appoint, or a panel the other side may ignore | LR-01 stays silent |
+| 3 | A clause that lets both sides appoint, or a panel the other side may ignore | LEG-01 stays silent |
 | 4 | OEM turnover above the warning limit | The rule warning and the "record reasons" legal comment |
 | 5 | A row with no source, category, severity or level | Loading fails |
 | 6 | A row that starts after the bid date, or has ended | Not used |
@@ -109,18 +137,29 @@ The Word comments and the vetting page wait for the Word output task. Until then
 | 9 | A guidance row that disagrees with a binding row | Not shown |
 | 10 | No row applies | No legal comment |
 | 11 | A `missing` row on part of a document | No comment |
-| 12 | A goods bid with no manpower | LR-09 stays silent |
+| 12 | A goods bid with no manpower | LEG-09 stays silent |
 | 13 | A legal comment of high severity | On the vetting list, and the publish copy is not blocked |
-| 14 | The publish copy | No legal comment and no vetting page |
-| 15 | No `legal_risks.json` rows for the buyer | `compute`, `terms` and `check-text` give the same results as today |
+| 14 | No `high` legal comment, in a T5 RFP | No vetting list |
+| 15 | The publish copy | No legal comment and no vetting page |
+| 16 | No `legal_risks.json` rows for the buyer | `compute`, `terms` and `check-text` give the same results as today |
+| 17 | A district buyer | Its district headquarters, in both clauses |
+| 18 | A State buyer based in the capital | The State capital |
+| 19 | A central body based in New Delhi | New Delhi |
+| 20 | A State body based outside the capital | Its head-office city, as a suggestion |
+| 21 | A seat and courts in different cities | LEG-15 |
+| 22 | Arbitration not included | Only the jurisdiction clause is filled |
+| 23 | Level, State or city missing | Listed as missing. No city is guessed |
+| 24 | On GeM, a central body based outside New Delhi | As decided in decision 1 |
+| 25 | The arbitration order, for a State buyer | Binding on GeM. A suggestion outside it |
 
 ## Decisions for the owner
 
-1. **When is legal vetting asked for?** Recommended: any `high` legal comment, at any value, and every T5 RFP.
-2. **Where does the vetting list go?** Recommended: a page in the file copy only.
-3. **New sources:** may the tool hold Acts, judgments and CVC guidelines as rows? The project's sources so far are GeM terms, GFR and government orders. Recommended: yes, each row unverified until you check it.
-4. **Spec:** the comment list has no "Legal risk" type. Recommended: add it, with the format above.
-5. **Who verifies the legal rows?** Recommended: a lawyer or the department's legal cell checks them, and you mark them verified.
+1. **Central bodies based outside New Delhi, on GeM.** Your default is New Delhi. GTC 1.29 gives jurisdiction to the courts where the buyer's principal place of business is. Recommended: follow the GTC on GeM, and use New Delhi only when the body is based there. The same check applies to district and State buyers.
+2. **New sources:** may the tool hold Acts, judgments and CVC guidelines as rows? So far it holds GeM terms, GFR and government orders. Recommended: yes, each row unverified until you check it.
+3. **Spec:** the comment list has no "Legal risk" type. Recommended: add it, together with the TASK-W1 changes.
+4. **Who checks the legal rows?** Recommended: a lawyer or a legal cell checks them, and you mark them verified.
+
+**Decided, 23.12.2026:** the vetting list needs at least one `high` comment, and goes in the file copy only. The seat and courts follow the table above.
 
 ## For the planning chat
 
