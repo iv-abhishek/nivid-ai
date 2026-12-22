@@ -6,6 +6,7 @@ use crate::Finding;
 use crate::strength::Strength;
 use crate::terms::{Channel, Check, Choices, EPS, Row, Source, TermTable, Topic, not_due, range_text};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -63,6 +64,51 @@ pub struct Precedence {
     pub state: Vec<Step>,
 }
 
+/// A kind of buyer. The one that follows its rule set is bound as its government is.
+#[derive(Debug, Clone, Deserialize)]
+pub struct EntityType {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub follows_rule_set: bool,
+}
+
+/// Where the data says whether a kind of buyer has adopted the central rules.
+#[derive(Debug, Clone, Deserialize)]
+pub struct EntitySource {
+    pub document: String,
+    pub date: String,
+    #[serde(default)]
+    pub para: Option<String>,
+    #[serde(default)]
+    pub page: Option<u32>,
+}
+
+/// Whether a kind of buyer under one rule set has adopted the central rules.
+#[derive(Debug, Clone, Deserialize)]
+pub struct EntitySetting {
+    pub adopts_gfr: bool,
+    #[serde(default)]
+    pub adopts_gfr_channel: Option<Channel>,
+    pub source: EntitySource,
+}
+
+/// An order by which one body adopts the central rules, as the body records it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Adoption {
+    pub document: String,
+    /// YYYY-MM-DD. The order counts for bids from this date.
+    pub date: String,
+    #[serde(default)]
+    pub para: Option<String>,
+    #[serde(default)]
+    pub page: Option<u32>,
+    /// The only route the order covers. None: both.
+    #[serde(default)]
+    pub channel: Option<Channel>,
+}
+
 /// Whose rules apply.
 #[derive(Debug, Clone, Deserialize)]
 pub struct RuleSet {
@@ -76,11 +122,23 @@ pub struct RuleSet {
     pub adopts_gfr_channel: Option<Channel>,
     #[serde(default)]
     pub adopts_gfr_source: Option<Source>,
+    /// By entity type id, for the types that do not follow the rule set.
+    #[serde(default)]
+    pub entities: BTreeMap<String, EntitySetting>,
 }
 
 impl RuleSet {
-    fn has_adopted(&self, channel: Channel) -> bool {
-        self.adopts_gfr == Some(true) && self.adopts_gfr_channel.is_none_or(|c| c == channel)
+    /// Whether the central rules bind this buyer, on this route and date.
+    /// A type that is not in the data means a buyer that follows its rule set.
+    fn has_adopted(&self, t: &TermTable, c: &Choices) -> bool {
+        let covers = |route: Option<Channel>| route.is_none_or(|r| r == c.channel);
+        match c.entity_type.as_deref().and_then(|id| t.entity_type(id)).filter(|e| !e.follows_rule_set) {
+            None => self.government == Government::Central || (self.adopts_gfr == Some(true) && covers(self.adopts_gfr_channel)),
+            Some(kind) => {
+                let recorded = c.gfr_adoption.as_ref().is_some_and(|a| covers(a.channel) && c.bid_date >= a.date);
+                recorded || self.entities.get(&kind.id).is_some_and(|e| e.adopts_gfr && covers(e.adopts_gfr_channel))
+            }
+        }
     }
 }
 
@@ -97,6 +155,18 @@ pub struct Conflict {
 
 /// Checks that belong to the levels, when the table is loaded.
 pub(crate) fn check_table(t: &TermTable) -> Result<(), String> {
+    let mut ids = BTreeSet::new();
+    if !t.entity_types.iter().all(|e| ids.insert(&e.id)) {
+        return Err("terms.json: an entity type id is used twice".into());
+    }
+    if t.entity_types.iter().filter(|e| e.follows_rule_set).count() != 1 {
+        return Err("terms.json: exactly one entity type must follow its rule set".into());
+    }
+    for s in &t.rule_sets {
+        if let Some(id) = s.entities.keys().find(|id| t.entity_type(id).is_none_or(|e| e.follows_rule_set)) {
+            return Err(format!("terms.json {}: entities cannot name {id}", s.id));
+        }
+    }
     for s in t.rule_sets.iter().filter(|s| s.government == Government::State) {
         if s.adopts_gfr.is_none() || s.adopts_gfr_source.is_none() {
             return Err(format!("terms.json {}: a state needs adopts_gfr and adopts_gfr_source", s.id));
@@ -232,7 +302,7 @@ pub(crate) fn resolve<'a>(t: &TermTable, c: &'a Choices, value_cr: f64, rows: &[
     let mut groups: Vec<(bool, &Level, Vec<&'a Row>)> = Vec::new();
     for step in order {
         let Some(level) = t.level(step.level).filter(|l| l.channel.is_none_or(|x| x == c.channel)) else { continue };
-        let decides = step.force == Force::Binding || (step.force == Force::IfAdopted && set.has_adopted(c.channel));
+        let decides = step.force == Force::Binding || (step.force == Force::IfAdopted && set.has_adopted(t, c));
         let mut mine: Vec<&Row> = rows.iter().copied().filter(|r| r.level == step.level).collect();
         mine.sort_by_key(|r| r.layer);
         for part in mine.chunk_by(|a, b| a.layer == b.layer) {

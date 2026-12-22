@@ -12,9 +12,11 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 mod precedence;
+mod profile;
 mod strength;
 mod terms;
-pub use precedence::{Conflict, Force, Government, Layer, Level, Precedence, RuleSet};
+pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, Government, Layer, Level, Precedence, RuleSet};
+pub use profile::*;
 pub use strength::*;
 pub use terms::*;
 
@@ -148,6 +150,11 @@ struct TypeFile {
     excluded_tags: BTreeMap<String, Vec<String>>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+struct ProfileFile {
+    logo_max_kb: u64,
+}
+
 /// A kind of clause that does not belong to a procurement type.
 #[derive(Debug, Clone)]
 struct ExcludedClause {
@@ -164,6 +171,8 @@ pub struct Data {
     pub rules: Vec<Rule>,
     /// EMD, PBG, payment and RA rules.
     pub terms: TermTable,
+    /// The largest logo a department profile may use, in units of 1024 bytes.
+    pub logo_max_kb: u64,
     /// Procurement type id -> clauses that do not belong to it (empty if none).
     excluded: BTreeMap<String, Vec<ExcludedClause>>,
 }
@@ -225,7 +234,8 @@ impl Data {
                 return Err(format!("rules.json {}: the strength does not fit the level", rule.id));
             }
         }
-        Ok(Data { tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, excluded })
+        let profile: ProfileFile = serde_json::from_str(&read("profile.json")?).map_err(|e| format!("profile.json: {e}"))?;
+        Ok(Data { tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {
