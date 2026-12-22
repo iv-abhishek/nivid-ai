@@ -95,7 +95,11 @@ The owner's decision, 23.12.2026: a page in the file copy only, and only when th
 
 ## Seat and courts
 
-The owner's decision, 23.12.2026. The default city comes from the profile. It is stored in `data/legal_defaults.json`, with the source "Owner's decision, 23.12.2026".
+The owner's decisions, 23.12.2026.
+
+**On GeM, GeM's own terms decide.** The courts are those at the buyer's principal place of business, and arbitration follows the GTC (version 1.29, clauses on disputes and on laws). The draft fills in no other city.
+
+**Outside GeM, and wherever the GTC leaves it open,** the table below gives the default. The default city comes from the profile. It is stored in `data/legal_defaults.json`, with the source "Owner's decision, 23.12.2026".
 
 | Order | Buyer | City |
 | --- | --- | --- |
@@ -108,7 +112,8 @@ The owner's decision, 23.12.2026. The default city comes from the profile. It is
 - The user can change it. If the two clauses then differ, LEG-15 fires.
 - If arbitration is not included, only the jurisdiction clause is filled.
 - **The profile needs new fields:** `issuing_level` (district, State, central), `state`, `district` and `head_office_city`. Today it has only a free-text address, and the engine must not guess from that. A missing field is listed as missing.
-- **GeM ranks higher.** This default is a product choice, not a rule. On GeM it is used only if it is the place the GTC names. If it is not, the draft shows the GTC's place and says why. Decision 1 below asks the owner about this.
+- **The table is a product choice, not a rule.** It never replaces what the GTC names.
+- **The principal place of business** is also a profile field (`principal_place`). If it is missing, it is listed as missing. The engine does not assume that it is the head office.
 
 
 ## Steps
@@ -142,19 +147,19 @@ The Word comments and the vetting page wait for the Word output task. Until then
 | 14 | No `high` legal comment, in a T5 RFP | No vetting list |
 | 15 | The publish copy | No legal comment and no vetting page |
 | 16 | No `legal_risks.json` rows for the buyer | `compute`, `terms` and `check-text` give the same results as today |
-| 17 | A district buyer | Its district headquarters, in both clauses |
-| 18 | A State buyer based in the capital | The State capital |
-| 19 | A central body based in New Delhi | New Delhi |
-| 20 | A State body based outside the capital | Its head-office city, as a suggestion |
+| 17 | Outside GeM, a district buyer | Its district headquarters, in both clauses |
+| 18 | Outside GeM, a State buyer based in the capital | The State capital |
+| 19 | Outside GeM, a central body based in New Delhi | New Delhi |
+| 20 | Outside GeM, a State body based outside the capital | Its head-office city, as a suggestion |
 | 21 | A seat and courts in different cities | LEG-15 |
 | 22 | Arbitration not included | Only the jurisdiction clause is filled |
 | 23 | Level, State or city missing | Listed as missing. No city is guessed |
-| 24 | On GeM, a central body based outside New Delhi | As decided in decision 1 |
+| 24 | On GeM, any buyer, such as a central body based outside New Delhi | The courts at its principal place of business. New Delhi is not filled in |
 | 25 | The arbitration order, for a State buyer | Binding on GeM. A suggestion outside it |
 
 ## Decisions for the owner
 
-1. **Central bodies based outside New Delhi, on GeM.** Your default is New Delhi. GTC 1.29 gives jurisdiction to the courts where the buyer's principal place of business is. Recommended: follow the GTC on GeM, and use New Delhi only when the body is based there. The same check applies to district and State buyers.
+1. **Courts on GeM:** decided, 23.12.2026. Follow GeM's terms on GeM, and the owner's order of cities elsewhere.
 2. **New sources:** may the tool hold Acts, judgments and CVC guidelines as rows? So far it holds GeM terms, GFR and government orders. Recommended: yes, each row unverified until you check it.
 3. **Spec:** the comment list has no "Legal risk" type. Recommended: add it, together with the TASK-W1 changes.
 4. **Who checks the legal rows?** Recommended: a lawyer or a legal cell checks them, and you mark them verified.
