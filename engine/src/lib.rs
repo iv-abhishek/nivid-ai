@@ -49,7 +49,11 @@ pub struct Formula {
     pub id: String,
     pub label: String,
     pub base: String,
-    pub ratio: f64,
+    /// None: no default, the ratio is set while the RFP is prepared.
+    pub ratio: Option<f64>,
+    /// The usual choices, shown when the ratio has no default.
+    #[serde(default)]
+    pub allowed_ratios: Vec<f64>,
     #[serde(default)]
     pub source: Option<String>,
 }
@@ -189,12 +193,12 @@ impl Data {
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Project {
     pub value_cr: f64,
-    /// Main bid quantity (labs, classrooms, units).
+    /// Main bid quantity (units, sites, people, vehicles).
     pub quantity: f64,
-    /// Quantity per OEM item, e.g. {"desktop": 3500, "ifp": 500}.
+    /// Quantity per OEM item, e.g. {"office chair": 200}.
     #[serde(default)]
     pub items: BTreeMap<String, f64>,
-    /// Department overrides of formula ratios, by formula id.
+    /// Ratios set for this RFP, by formula id. They replace any default.
     #[serde(default)]
     pub ratio_overrides: BTreeMap<String, f64>,
     /// True for purchases within the direct / L1 limits (tier T0).
@@ -229,7 +233,7 @@ pub fn tier<'a>(data: &'a Data, p: &Project) -> &'a Tier {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Figure {
     pub id: String,
-    /// For OEM item formulas, the item name ("desktop", "ifp").
+    /// For OEM item formulas, the item name.
     pub item: Option<String>,
     pub label: String,
     pub unit: Unit,
@@ -271,10 +275,19 @@ fn round_step_down(x: f64, steps: &[Step], margin: f64) -> f64 {
     two_places(if !on_step && next - x <= x * margin { next } else { low })
 }
 
+/// Formulas whose ratio still has to be set for this RFP. They give no figure until then.
+pub fn undecided<'a>(data: &'a Data, p: &Project) -> Vec<&'a Formula> {
+    data.formulas.iter().filter(|f| ratio_for(f, p).is_none()).collect()
+}
+
+fn ratio_for(f: &Formula, p: &Project) -> Option<f64> {
+    p.ratio_overrides.get(&f.id).copied().or(f.ratio)
+}
+
 pub fn compute(data: &Data, p: &Project) -> Vec<Figure> {
     let mut out = Vec::new();
     for f in &data.formulas {
-        let ratio = *p.ratio_overrides.get(&f.id).unwrap_or(&f.ratio);
+        let Some(ratio) = ratio_for(f, p) else { continue };
         match f.base.as_str() {
             "value" => {
                 let raw = p.value_cr * ratio;
