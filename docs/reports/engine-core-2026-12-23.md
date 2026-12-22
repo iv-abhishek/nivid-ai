@@ -1,0 +1,77 @@
+# Engine core, 23 December 2026 (TASK-002)
+
+The engine now works out the tier and every PQ figure, and checks figures and text. All 16 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No ratio, limit or rounding rule was changed.
+
+## 1. Test results
+
+| Test file | Tests | Result | Covers |
+| --- | --- | --- | --- |
+| `engine/tests/golden.rs` | 3 | pass | 39 figures from the four December 2026 bids, 13 tier checks, findings raised on the golden bids |
+| `engine/tests/rules.rs` | 13 | pass | R002, R003, R004, R009 to R013, clean text, bad rule data |
+
+Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
+
+## 2. Figures that differ from the owner's table
+
+30 of 39 figures match exactly. These 9 differ, all within the allowed tolerance.
+
+| Bid | Figure | Exact | Engine | Owner | Difference |
+|---|---|---|---|---|---|
+| ICT Type-A | bidder_exp_val_3 | 12.800 | 13 | 12.5 | +4.0% |
+| ICT Type-B | bidder_exp_qty_3 | 62.800 | 65 | 60 | +8.3% |
+| ICT Type-B | oem_turnover | 28.260 | 28.5 | 28 | +1.8% |
+| Smart Class | bidder_turnover | 13.290 | 13.5 | 13 | +3.8% |
+| Smart Class | bidder_exp_qty_2 | 1107.500 | 1110 | 1100 | +0.9% |
+| Smart Class | bidder_exp_qty_3 | 886.000 | 890 | 900 | -1.1% |
+| Smart Class | bidder_exp_val_1 | 21.264 | 21.5 | 21 | +2.4% |
+| Smart Class | bidder_exp_val_2 | 13.290 | 13.5 | 13 | +3.8% |
+| Smart Class | oem_supply_qty_cum:ifp | 1772.000 | 1770 | 1700 | +4.1% |
+
+- Tolerance: 5% for crore values and 10% for quantities under 200, as the task says. The task gives no limit for larger quantities, so the tests use 5%.
+- **Assumed desktop counts:** 3,500 (Type-A), 625 (Type-B) and 938 (Type-C) were worked back from the OEM supply figure. Those three supply figures match because of that, so they prove nothing yet.
+- IFP and TV counts are taken as the bid quantity.
+
+## 3. Fixed in the draft
+
+| Problem | Fix |
+| --- | --- |
+| Every text check crashed. The R010 pattern used a feature the Rust regex library does not have. | R010 is now a `repeated_word` check. This is the only change in `data/`. |
+| A figure at an approved limit could be reported as over it. Type-B at 4 times is Rs. 28.26 Cr, rounds to Rs. 28.5 Cr, and raised R002. The owner's own Type-C figure (Rs. 48 Cr) did too. | A figure may equal the limit after normal rounding. The next step up is still flagged. |
+| A bad pattern in `rules.json` crashed during a check. | It is now refused when the data loads, with the rule number. |
+
+## 4. Seed data against the spec
+
+Nothing here was changed.
+
+| Item | Spec | Seed data or engine |
+| --- | --- | --- |
+| Wrong-type clauses (R014) | Warn, for example EPF/ESIC in goods | The rule is listed, but the engine does not run it and gives no message |
+| EMD, PBG, payment, RA | From the rule table | No formulas or rules yet |
+| Other checks in the first set | Annexure numbers and cross-references, single-OEM or discontinued specs, MII class | No rules yet |
+| Rule dates | Each rule has an effective date and a reference clause | One date per file. Most rules have no reference |
+| OEM turnover | 2 or 4 times, the department's choice | Defaults to 4 times, so R003 appears unless it is changed |
+| OEM limits | One place | Also in `formulas.json` (`allowed_ratios`, `reason_required_above`, `warn_above_ratio`), which the engine does not read |
+| Tier pages | T0 one page. T5 no page count | T0 1 to 2 pages. T5 30 to 120 pages |
+| Types and modules | 7 types, 8 modules | Match |
+| Default ratios and tier cut-offs | As in the spec | Match |
+
+## 5. Known limits of the checks
+
+Each one was tried on the built engine.
+
+| Input | Result |
+| --- | --- |
+| A normal list line ending "; or", followed by the next item | Wrongly flagged by R011 |
+| "Annexure XX" as a Roman numeral | Wrongly flagged by R009 |
+| "and b)" on the line after the quantity test | Missed by R013, which reads one line at a time |
+| Chinese or Russian text | Missed by R012, which knows Indian scripts and Urdu only |
+| Bid value below zero | The engine stops with an error |
+| A mistyped ratio, such as `oem_turnover=two` | Ignored without a message, and the default is used |
+
+## 6. Questions for the owner
+
+1. **Rounding of crore values.** The owner's figures mostly round down. This rule matches all 20 crore figures in the table, against 15 now: "keep a figure already on a step; otherwise round down, unless the next step is within 0.5%". It is fitted to these four bids only, and it was not tried on quantities. Keep the current rounding, or change it?
+2. **Desktop counts.** What are the real counts for Type-A, Type-B and Type-C?
+3. **Smart Class OEM supply.** The table has 1,700. 80% of 2,215 is 1,772. Is 1,700 deliberate?
+4. **OEM turnover default.** Should it be 2 times, or no default so the department must choose?
+5. **Next task.** Should the fixes in section 5 and rule R014 come before new modules?
