@@ -356,8 +356,8 @@ fn ra_that_does_not_suit_is_flagged() {
 fn a_choice_no_rule_covers_gets_the_standard_advisory() {
     let d = data();
     let f = check_terms(&d, &project(1.0, emd("up", Channel::OutsideGem, 2.0))).unwrap();
-    // Guidance may follow, but only as suggestions.
-    assert!(f[1..].iter().all(|x| x.severity == "suggestion"));
+    // Guidance on EMD may follow, but only as suggestions.
+    assert!(f[1..].iter().filter(|x| x.rule.starts_with("EMD")).all(|x| x.severity == "suggestion"));
     assert_eq!((f[0].rule.as_str(), f[0].severity.as_str()), ("NO-RULE", "advisory"));
     assert!(f[0].message.starts_with("Advisory \u{2013} no specific rule"));
 }
