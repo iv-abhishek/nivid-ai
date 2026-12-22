@@ -246,6 +246,8 @@ fn insert_blanks_outside_forms_are_flagged() {
 
 #[test]
 fn other_leftover_notes_are_flagged_even_inside_forms() {
-    assert_eq!(text_rules("Annexure-B\nBid Form\nEMD of Rs. XX lakh"), ["R009"]);
+    assert_eq!(text_rules("Annexure-B\nBid Form\nBank: TBD"), ["R009"]);
+    // The bidder fills this in (TASK-007, F2).
+    assert!(text_rules("Annexure-B\nBid Form\nEMD of Rs. XX lakh").is_empty());
     assert_eq!(text_rules("Annexure-B\nBid Form\nDate (should be removed)"), ["R009"]);
 }
