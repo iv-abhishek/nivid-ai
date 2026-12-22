@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::LazyLock;
 
 // ---------- data files ----------
 
@@ -69,6 +70,9 @@ pub struct Rule {
     pub limit: Option<f64>,
     #[serde(default)]
     pub pattern: Option<String>,
+    /// `pattern`, compiled when the data is loaded.
+    #[serde(skip)]
+    regex: Option<Regex>,
     pub severity: String,
     pub message: String,
     #[serde(default)]
@@ -100,7 +104,14 @@ impl Data {
         let t: TierFile = serde_json::from_str(&read("tiers.json")?).map_err(|e| e.to_string())?;
         let f: FormulaFile =
             serde_json::from_str(&read("formulas.json")?).map_err(|e| e.to_string())?;
-        let r: RuleFile = serde_json::from_str(&read("rules.json")?).map_err(|e| e.to_string())?;
+        let mut r: RuleFile =
+            serde_json::from_str(&read("rules.json")?).map_err(|e| e.to_string())?;
+        for rule in &mut r.rules {
+            if let Some(p) = &rule.pattern {
+                let re = Regex::new(p).map_err(|e| format!("rules.json {}: {e}", rule.id))?;
+                rule.regex = Some(re);
+            }
+        }
         Ok(Data { tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules })
     }
 
@@ -131,10 +142,10 @@ pub struct Project {
 // ---------- tier ----------
 
 pub fn tier<'a>(data: &'a Data, p: &Project) -> &'a Tier {
-    if p.small_purchase {
-        if let Some(t) = data.tiers.iter().find(|t| t.route_based) {
-            return t;
-        }
+    if p.small_purchase
+        && let Some(t) = data.tiers.iter().find(|t| t.route_based)
+    {
+        return t;
     }
     data.tiers
         .iter()
@@ -142,7 +153,7 @@ pub fn tier<'a>(data: &'a Data, p: &Project) -> &'a Tier {
         .find(|t| {
             let lo = t.min_cr.unwrap_or(0.0);
             let above_lo = if lo == 0.0 { p.value_cr >= 0.0 } else { p.value_cr > lo };
-            above_lo && t.max_cr.map_or(true, |hi| p.value_cr <= hi)
+            above_lo && t.max_cr.is_none_or(|hi| p.value_cr <= hi)
         })
         .expect("tiers.json must cover every value")
 }
@@ -170,7 +181,7 @@ pub enum Unit {
 fn round_step(x: f64, steps: &[Step]) -> f64 {
     let step = steps
         .iter()
-        .find(|s| s.below.map_or(true, |b| x < b))
+        .find(|s| s.below.is_none_or(|b| x < b))
         .map(|s| s.step)
         .unwrap_or(1.0);
     let r = (x / step).round() * step;
@@ -254,10 +265,10 @@ fn finding(r: &Rule, detail: String) -> Finding {
 /// Checks a set of PQ figures as they appear in a draft (computed or typed by the user).
 /// `figures` maps formula id to the value in the draft; base values come from the project.
 pub fn check_figures(data: &Data, p: &Project, figures: &BTreeMap<String, f64>) -> Vec<Finding> {
-    let base_of = |id: &str| -> Option<f64> {
+    let base_of = |id: &str| -> Option<(f64, &[Step])> {
         data.formula(id).map(|f| match f.base.as_str() {
-            "value" => p.value_cr,
-            _ => p.quantity,
+            "value" => (p.value_cr, data.rounding.value_cr.as_slice()),
+            _ => (p.quantity, data.rounding.quantity.as_slice()),
         })
     };
     let mut out = Vec::new();
@@ -265,22 +276,20 @@ pub fn check_figures(data: &Data, p: &Project, figures: &BTreeMap<String, f64>) 
         match r.check.as_str() {
             "ratio_above" | "ratio_above_needs_reason" => {
                 let (Some(t), Some(limit)) = (&r.target, r.limit) else { continue };
-                let (Some(v), Some(base)) = (figures.get(t), base_of(t)) else { continue };
-                if base > 0.0 {
-                    let ratio = v / base;
-                    let hit = if r.check == "ratio_above" { ratio > limit + 1e-9 } else { ratio > limit + 1e-9 };
-                    if hit {
-                        out.push(finding(r, format!("{t} = {v} is {:.2} times the base of {base}", ratio)));
-                    }
+                let (Some(v), Some((base, steps))) = (figures.get(t), base_of(t)) else { continue };
+                // The limit itself may round up, so a figure equal to the rounded limit is allowed.
+                let exact = base * limit;
+                let allowed = exact.max(round_step(exact, steps));
+                if base > 0.0 && *v > allowed + 1e-9 {
+                    out.push(finding(r, format!("{t} = {v} is {:.2} times the base of {base}", v / base)));
                 }
             }
             "cumulative_below_single" => {
-                if let [cum, single] = r.targets.as_slice() {
-                    if let (Some(c), Some(s)) = (figures.get(cum), figures.get(single)) {
-                        if c < s {
-                            out.push(finding(r, format!("{cum} = {c} is below {single} = {s}")));
-                        }
-                    }
+                if let [cum, single] = r.targets.as_slice()
+                    && let (Some(c), Some(s)) = (figures.get(cum), figures.get(single))
+                    && c < s
+                {
+                    out.push(finding(r, format!("{cum} = {c} is below {single} = {s}")));
                 }
             }
             "work_orders_descending" => {
@@ -302,14 +311,17 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
     for r in &data.rules {
         match r.check.as_str() {
             "text_pattern" => {
-                let Some(pat) = &r.pattern else { continue };
-                let re = Regex::new(pat).expect("valid rule pattern");
+                let Some(re) = &r.regex else { continue };
                 for line in text.lines() {
                     if let Some(m) = re.find(line) {
-                        if r.id == "R010" && !is_true_repeat(m.as_str()) {
-                            continue;
-                        }
                         out.push(finding(r, snippet(line, m.start())));
+                    }
+                }
+            }
+            "repeated_word" => {
+                for line in text.lines() {
+                    if let Some(at) = repeated_word(line) {
+                        out.push(finding(r, snippet(line, at)));
                     }
                 }
             }
@@ -321,9 +333,8 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
                 }
             }
             "and_or_between_tests" => {
-                let re = Regex::new(r"(?is)quantit\w*.{0,400}?\b(and)\b\s*\(?b\)").unwrap();
                 for line in text.lines() {
-                    if let Some(m) = re.find(line) {
+                    if let Some(m) = AND_BEFORE_B.find(line) {
                         out.push(finding(r, snippet(line, m.start())));
                     }
                 }
@@ -334,10 +345,20 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
     out
 }
 
-fn is_true_repeat(s: &str) -> bool {
-    let w: Vec<&str> = s.split_whitespace().collect();
-    // Ignore numbers and common legitimate repeats in tables.
-    w.len() == 2 && w[0].eq_ignore_ascii_case(w[1]) && w[0].chars().all(|c| c.is_alphabetic()) && w[0].len() > 1
+static AND_BEFORE_B: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)quantit\w*.{0,400}?\b(and)\b\s*\(?b\)").expect("valid pattern"));
+static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w+").expect("valid pattern"));
+
+/// Start of the first word written twice in a row, such as "any any".
+/// Numbers and single letters are ignored: they repeat in tables.
+fn repeated_word(line: &str) -> Option<usize> {
+    let words: Vec<_> = WORD.find_iter(line).collect();
+    words.windows(2).find_map(|w| {
+        let (a, b) = (w[0], w[1]);
+        let only_space_between = line[a.end()..b.start()].chars().all(char::is_whitespace);
+        let is_word = a.len() > 1 && a.as_str().chars().all(char::is_alphabetic);
+        (only_space_between && is_word && a.as_str().eq_ignore_ascii_case(b.as_str())).then_some(a.start())
+    })
 }
 
 fn is_indic(c: char) -> bool {
