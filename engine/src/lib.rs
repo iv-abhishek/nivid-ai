@@ -405,6 +405,17 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
                     }
                 }
             }
+            "blank_outside_form" => {
+                let Some(re) = &r.regex else { continue };
+                let lines: Vec<&str> = text.lines().collect();
+                let mut in_form = false;
+                for (i, line) in lines.iter().enumerate() {
+                    in_form = starts_form(&lines, i).unwrap_or(in_form);
+                    if !in_form && let Some(m) = re.find(line) {
+                        out.push(finding(r, snippet(line, m.start())));
+                    }
+                }
+            }
             "hanging_or" => {
                 let Some(re) = &r.regex else { continue };
                 let lines: Vec<&str> = text.lines().collect();
@@ -469,6 +480,56 @@ fn first_hit(line: &str, re: &Regex, except: Option<&Regex>) -> Option<usize> {
     re.find_iter(line)
         .find(|m| !skip.iter().any(|s| s.start() <= m.start() && m.end() <= s.end()))
         .map(|m| m.start())
+}
+
+/// A new part of the document: "Annexure-C", "Section II", "Form No. 5". It is at
+/// the start of a line, or after a page header, which leaves a wide gap.
+static PART_HEADING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|\s{2})\s*(?:annexure|annex|appendix|section|chapter|schedule|part|form|format)\b[\s.:\u{2013}\u{2014}-]*(?:no\.?\s*)?(?:[ivxlc]+|[a-z]|\d+)\b",
+    )
+    .expect("valid pattern")
+});
+
+/// Headings of forms that the bidder fills in.
+static FORM_HEADING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?i:fill in this form)",
+        r"|(?:^|\s{2})\s*(?:FORM|Form|FORMAT|Format|PROFORMA|Proforma)\s*(?:No\b|NO\b|[\u{2013}-]|for\b|FOR\b|of\b|OF\b|\d)",
+        r"|(?:^|\s{2})INTEGRITY PACT\s*(?:$|\s{2})",
+        r"|^\s*(?:[A-Z][\w'\u{2019}/&-]*\s+){1,8}(?:Form|FORM|Format|FORMAT)\s*$",
+    ))
+    .expect("valid pattern")
+});
+
+/// An annexure whose title names a form, such as "Annexure-D  Bank Guarantee".
+static FORM_ANNEXURE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:^|\s{2})\s*(?:annexure|annex|appendix|schedule)\b(.{0,60}?)\b(?:form|format|proforma|bank guarantee|surety bond|undertaking|affidavit|declaration|certificate|integrity pact|authori[sz]ation|power of attorney)\b",
+    )
+    .expect("valid pattern")
+});
+static SENTENCE_WORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(?:shall|should|must|will|may|is|are)\b").expect("valid pattern"));
+
+/// Some(true) if a form for the bidder starts at line `at`, Some(false) if another
+/// part of the document starts there, None if the current part goes on.
+fn starts_form(lines: &[&str], at: usize) -> Option<bool> {
+    const HEADING_CHARS: usize = 250;
+    let mut head: String = lines[at].chars().take(HEADING_CHARS).collect();
+    let is_part = PART_HEADING.is_match(&head);
+    // The title is often on the line under "Annexure-IV".
+    if is_part
+        && head.trim().chars().count() < 40
+        && let Some(title) = lines[at + 1..].iter().find(|l| !l.trim().is_empty())
+    {
+        head = format!("{}  {}", head.trim_end(), title.chars().take(HEADING_CHARS).collect::<String>());
+    }
+    let annexure = FORM_ANNEXURE.captures(&head).is_some_and(|c| !SENTENCE_WORD.is_match(&c[1]));
+    if annexure || FORM_HEADING.is_match(&head) {
+        return Some(true);
+    }
+    is_part.then_some(false)
 }
 
 static LIST_MARKER: LazyLock<Regex> = LazyLock::new(|| {

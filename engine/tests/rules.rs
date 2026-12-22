@@ -209,3 +209,43 @@ fn clauses_that_fit_the_type_are_not_flagged() {
 fn unknown_type_is_an_error() {
     assert!(check_clause_types(&data(), "good", "EPF").unwrap_err().contains("good"));
 }
+
+#[test]
+fn insert_blanks_are_allowed_inside_bidder_forms() {
+    for text in [
+        "Tender No.:  ANNEXURE-C  BIDDER INFORMATION FORM  Date : [insert date of Bid Submission]",
+        "Buyer added Forms   Page 11  Form No. 5  Dear Sir,  WE [insert: name of manufacturer]",
+        "ANNEXURE - 13  INSURANCE SURETY BOND TOWARDS BID SECURITY  Bond No. [Insert Bond Number]",
+        "Page 22 of 26  Format-3(b): Bank Guarantee  valid up to [Insert Date]",
+        // One paragraph per line, with the title under the annexure number.
+        "Annexure-IV\nPerformance Bank Guarantee\nTo the Director\nWe, [insert name of bank], agree.",
+        "Bid Form\nDate: [insert date]",
+        // The form runs on over the next page.
+        "ANNEXURE - 14  SURETY BOND  No. 1\n\nIssued vide Staff Authority No. [Insert POA Number]",
+    ] {
+        assert!(text_rules(text).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn insert_blanks_outside_forms_are_flagged() {
+    for text in [
+        "The Pre-Bid Conference shall be held on [Insert Date] at [Insert Time].",
+        "with a minimum coverage of [insert amount and currency].",
+        "Annexure-A\nScope of Work\nThe agency shall cover [insert number] districts.",
+        // A form ends where the next section starts.
+        "Annexure-B\nBid Form\nDate: 1\nSection-II: Instructions\nThe bid opens on [insert date].",
+        // Naming a form in a sentence does not start one.
+        "Annexure-C shall be submitted with the bank guarantee.\nThe bid opens on [insert date].",
+        "The bidder shall fill the Bid Form.\nThe bid opens on [insert date].",
+        "Performance Bank Guarantee\nThe amount shall be [insert amount].",
+    ] {
+        assert_eq!(text_rules(text), ["R015"], "{text}");
+    }
+}
+
+#[test]
+fn other_leftover_notes_are_flagged_even_inside_forms() {
+    assert_eq!(text_rules("Annexure-B\nBid Form\nEMD of Rs. XX lakh"), ["R009"]);
+    assert_eq!(text_rules("Annexure-B\nBid Form\nDate (should be removed)"), ["R009"]);
+}

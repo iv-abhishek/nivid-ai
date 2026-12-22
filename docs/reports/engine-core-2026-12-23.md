@@ -1,13 +1,13 @@
 # Engine core, 23 December 2026 (TASK-002)
 
-The engine now works out the tier and every PQ figure, and checks figures and text. All 25 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No ratio or limit was changed. Default rounding is unchanged; rounding down is an option that is off by default (section 6).
+The engine now works out the tier and every PQ figure, and checks figures and text. All 28 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No ratio or limit was changed. Default rounding is unchanged; rounding down is an option that is off by default (section 6).
 
 ## 1. Test results
 
 | Test file | Tests | Result | Covers |
 | --- | --- | --- | --- |
 | `engine/tests/golden.rs` | 5 | pass | 39 figures from the four December 2026 bids, 13 tier checks, findings raised on the golden bids, optional round-down |
-| `engine/tests/rules.rs` | 20 | pass | R002, R003, R004, R009 to R014, clean text, bad rule data |
+| `engine/tests/rules.rs` | 23 | pass | R002, R003, R004, R009 to R015, clean text, bad rule data |
 
 Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
 
@@ -41,8 +41,11 @@ Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
 | "Annexure XX", "Form XX" and the list numbers "xx)" and "XX." were flagged as leftover notes (R009). | They are now ignored. "Rs. XX", "GEM_XX" and "XX.09.2026" are still flagged. |
 | A normal list line ending "; or" was flagged (R011). | It is flagged only if no matching list item, or rest of the sentence, follows. A table cell ending "; or" is still flagged. |
 | The wrong-type clause check (R014) did nothing. | It now works on draft text, for example `check-text --type goods draft.txt`. Without a type, the tool says the check was skipped. |
+| "[insert ...]" blanks inside bidder forms were flagged. | They now have their own rule, R015, which allows them inside a form (owner's decision). Elsewhere they are still high severity. "Rs. XX" and other notes are flagged everywhere. |
 
-Changes in `data/`: R009, R010 and R011 in `rules.json`; the new `tag_patterns` in `procurement_types.json`; and `round_down_margin` in `formulas.json`, used only by the optional round-down.
+A form starts at a heading such as "Annexure-D Bid Form", "Form No. 5", "Format-3" or "Integrity Pact", and ends at the next annexure, section or chapter heading.
+
+Changes in `data/`: the new R015, R009, R010 and R011 in `rules.json`; the new `tag_patterns` in `procurement_types.json`; and `round_down_margin` in `formulas.json`, used only by the optional round-down.
 
 ### Trial on real text
 
@@ -50,11 +53,12 @@ The previous and new versions were run on 240 ATC files from GeM Intelligence (1
 
 | Rule | Goods before | Goods now | Services before | Services now |
 | --- | --- | --- | --- | --- |
-| R009 leftover note | 27 | 21 | 51 | 38 |
+| R009 leftover note | 27 | 6 | 51 | 29 |
+| R015 "[insert ...]" outside a form | in R009 | 1 | in R009 | 5 |
 | R011 hanging "or" | 4 | 4 | 7 | 3 |
 | R014 wrong-type clause | 0 | 27 (15 files) | 0 | 24 (11 files) |
 
-A sample of the findings was read by hand. This is not a measured accuracy.
+All six R015 findings were read by hand. Five are blanks the department left. One is a false alarm: a bidder's "Work Experience" annexure whose title does not say it is a form. For the other rules only a sample was read. This is not a measured accuracy.
 
 ## 4. Seed data against the spec
 
@@ -78,7 +82,8 @@ Seen in the tests, the trial or a direct run of the engine.
 
 | Input | Result |
 | --- | --- |
-| Bidder forms with "[insert date]" and similar blanks | Flagged by R009, although the bidder is meant to fill them |
+| "[insert ...]" in a bidder annexure whose title has no word such as form, format, undertaking or certificate | Wrongly flagged by R015 |
+| "[insert ...]" after a bidder form, with no new annexure, section or chapter heading in between | Missed by R015, which thinks the form is still going on |
 | Codes such as "INVxxxxxxx" or "3XXX series" | Flagged by R009 |
 | A list with no numbers or bullets, where the next item starts with a capital letter | Still flagged by R011 |
 | "EPF is not required" | Flagged by R014, which looks for the term, not its meaning |
@@ -93,4 +98,4 @@ Seen in the tests, the trial or a direct run of the engine.
 2. **Desktop counts.** What are the real counts for Type-A, Type-B and Type-C?
 3. **Smart Class OEM supply.** The table has 1,700. 80% of 2,215 is 1,772. Is 1,700 deliberate?
 4. **OEM turnover default.** Should it be 2 times, or no default so the department must choose?
-5. **Next task.** The owner chose the false alarms and R014 first; both are done. Should "[insert ...]" blanks inside bidder forms be allowed?
+5. **Next task.** The owner chose the false alarms and R014 first; both are done. "[insert ...]" blanks inside bidder forms are now allowed, as the owner decided.

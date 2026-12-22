@@ -10,11 +10,12 @@
     {"id": "R006", "check": "work_orders_descending", "targets": ["bidder_exp_qty_1", "bidder_exp_qty_2", "bidder_exp_qty_3"], "severity": "medium", "message": "Work-order quantities should fall from one to two to three orders."},
     {"id": "R007", "check": "work_orders_descending", "targets": ["bidder_exp_val_1", "bidder_exp_val_2", "bidder_exp_val_3"], "severity": "medium", "message": "Work-order values should fall from one to two to three orders."},
     {"id": "R008", "check": "ratio_above", "target": "bidder_exp_qty_cum", "limit": 0.8, "severity": "medium", "message": "Experience quantity asked is above 80% of the bid quantity."},
-    {"id": "R009", "check": "text_pattern", "pattern": "(?i)\\(should be removed\\)|\\bTBD\\b|\\[insert|xx+\\b", "except": "\\b(?i:annexure|annex|appendix|schedule|section|chapter|part|clause|article|form)[ -]+XXX?\\b|(?:^|\\s)\\(?xxx?\\)|(?:^|[a-z]{3}[.;:]\\s{2,})\\s*(?i:xxx?)\\.\\s", "severity": "high", "message": "Leftover working note found in the document."},
+    {"id": "R009", "check": "text_pattern", "pattern": "(?i)\\(should be removed\\)|\\bTBD\\b|xx+\\b", "except": "\\b(?i:annexure|annex|appendix|schedule|section|chapter|part|clause|article|form)[ -]+XXX?\\b|(?:^|\\s)\\(?xxx?\\)|(?:^|[a-z]{3}[.;:]\\s{2,})\\s*(?i:xxx?)\\.\\s", "severity": "high", "message": "Leftover working note found in the document."},
     {"id": "R010", "check": "repeated_word", "severity": "advisory", "message": "Repeated word."},
     {"id": "R011", "check": "hanging_or", "pattern": "(?i);\\s*or\\s*(\\||$)", "severity": "medium", "message": "A list ends with a hanging 'or'."},
     {"id": "R012", "check": "non_english", "severity": "high", "blocks_publish": true, "message": "Non-English text found. Bid documents must be in English to keep competition open."},
     {"id": "R013", "check": "and_or_between_tests", "severity": "advisory", "decision": true, "message": "Quantity and value tests are joined by 'and', so a bidder must meet both. Confirm whether either one should be enough."},
-    {"id": "R014", "check": "excluded_tag_for_type", "severity": "medium", "message": "Clause does not belong to this procurement type."}
+    {"id": "R014", "check": "excluded_tag_for_type", "severity": "medium", "message": "Clause does not belong to this procurement type."},
+    {"id": "R015", "check": "blank_outside_form", "pattern": "(?i)\\[\\s*insert\\b", "severity": "high", "message": "An [insert ...] blank was left in the document, outside a form for the bidder."}
   ]
 }
