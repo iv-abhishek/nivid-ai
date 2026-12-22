@@ -67,6 +67,15 @@ fn a_row_without_a_date_source_or_page_is_refused() {
     assert!(range.is_err(), "a range from 50% down was accepted");
 }
 
+/// GTC rows must all come from one version, so an update cannot be half done.
+#[test]
+fn gtc_rows_use_one_version() {
+    let d = data();
+    let versions: std::collections::BTreeSet<_> =
+        d.terms.rows.iter().filter(|r| r.source.document.contains("GTC")).map(|r| (&r.source.document, &r.source.date, &r.effective_from)).collect();
+    assert_eq!(versions.len(), 1, "{versions:?}");
+}
+
 #[test]
 fn a_row_counts_only_within_its_dates() {
     let d = data();
@@ -135,6 +144,9 @@ fn small_purchases_have_no_emd_or_pbg() {
     assert_eq!(status(0.05, choices("up", Channel::Gem), Topic::Pbg), Status::NotDue);
     let l1 = Choices { method: Method::L1, ..choices("central", Channel::Gem) };
     assert_eq!(status(0.08, l1, Topic::Pbg), Status::NotDue);
+    // Added in GTC 1.29.
+    let push_button = Choices { method: Method::PushButton, ..choices("central", Channel::Gem) };
+    assert_eq!(status(0.08, push_button, Topic::Pbg), Status::NotDue);
 }
 
 #[test]
@@ -177,7 +189,7 @@ fn unverified_rows_are_marked_and_give_no_citation() {
     .unwrap();
     let emd = security(&owner_checked, &p, Topic::Emd);
     assert!(emd.verified);
-    assert!(emd.references.iter().any(|r| r.contains("para 4(xiii)(m), page 18") && r.contains("2025-11-06")), "{:?}", emd.references);
+    assert!(emd.references.iter().any(|r| r.contains("version 1.29") && r.contains("para 4(xiii)(m), page 20") && r.contains("2026-03-25")), "{:?}", emd.references);
 }
 
 #[test]
@@ -356,7 +368,7 @@ fn findings_say_when_the_rule_is_not_verified() {
     let checked = load_with("verified-finding", |t| t["rows"].as_array_mut().unwrap().iter_mut().for_each(|r| r["verified"] = json!(true))).unwrap();
     let f = check_terms(&checked, &p).unwrap();
     assert_eq!(f[0].verified, Some(true));
-    assert!(f[0].reference.as_ref().unwrap().contains("page 18"));
+    assert!(f[0].reference.as_ref().unwrap().contains("page 21"));
 }
 
 #[test]

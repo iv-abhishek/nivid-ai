@@ -26,6 +26,7 @@ pub enum Channel {
 pub enum Method {
     Direct,
     L1,
+    PushButton,
     Bid,
 }
 

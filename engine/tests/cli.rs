@@ -24,7 +24,7 @@ fn terms_prints_figures_findings_and_the_not_verified_mark() {
     for want in ["Rs. 64.00 lakh", "allowed 0.5% to 5%", "not verified", "PBG-03", "4 of 7"] {
         assert!(text.contains(want), "'{want}' is missing from:\n{text}");
     }
-    assert!(!text.contains("page 18"), "no citation for an unverified rule:\n{text}");
+    assert!(!text.contains("page "), "no citation for an unverified rule:\n{text}");
 }
 
 #[test]
