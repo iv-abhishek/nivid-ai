@@ -1,6 +1,6 @@
 # TASK-008 — Templates by tier
 
-**Status: draft, 23.12.2026. Nothing is built. It waits for the owner's approval. It is built after pull request #9 (TASK-R1) is merged.**
+**Status: draft, 23.12.2026, with the owner's four decisions. Nothing is built. The build waits for the merge of pull request #9 (TASK-R1) and the planning chat's answers below.**
 
 **Goal:** from a project, its tier, type and modules, the engine puts together a structured draft of the bid document: the right sections, in order, with every blank filled or listed as missing.
 
@@ -99,12 +99,12 @@ Modules add up to 24 more sections. All 123 together hold 160 different slots.
 - Legal comments (TASK-L1). The court and seat stay missing slots until its defaults are built.
 - Encrypted storage. Use test projects only.
 
-## Decisions for the owner
+## Decided by the owner
 
 1. **Clauses you have not verified:** decided, 23.12.2026. They may appear in a draft, marked "not verified". They block the publish copy.
 2. **Points that GeM's terms already cover:** decided, 23.12.2026. On GeM, the draft points to GeM's terms. It adds a clause only where the department wants something tighter or different.
-3. **Tiers in the skeleton:** accept them as a start, and correct them when page counts are known? Recommended: yes.
-4. **New data files** for sections, slots and clauses, as above. Recommended: okay. No clause is marked verified.
+3. **Tiers in the skeleton:** decided, 23.12.2026. Accepted as a start. They are corrected when page counts are known.
+4. **New data files** for sections, slots and clauses: decided, 23.12.2026. Okay. No clause is marked verified.
 
 ## For the planning chat
 
