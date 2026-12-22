@@ -49,8 +49,8 @@ fn any_item_name_works() {
 #[test]
 fn engine_and_data_name_no_department_or_bid() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut files = vec![root.join("src/lib.rs"), root.join("src/main.rs")];
-    files.extend(std::fs::read_dir(root.join("../data")).unwrap().map(|f| f.unwrap().path()));
+    let list = |dir: &str| std::fs::read_dir(root.join(dir)).unwrap().map(|f| f.unwrap().path());
+    let files: Vec<_> = list("src").chain(list("../data")).collect();
     for file in files.iter().filter(|f| f.is_file()) {
         let text = std::fs::read_to_string(file).unwrap().to_lowercase();
         for word in ["madhyamik", "csauat", "basic education", "smart class", "desktop", "ifp"] {

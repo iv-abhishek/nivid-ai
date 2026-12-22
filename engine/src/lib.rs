@@ -11,6 +11,9 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
+mod terms;
+pub use terms::*;
+
 // ---------- data files ----------
 
 #[derive(Debug, Clone, Deserialize)]
@@ -133,6 +136,8 @@ pub struct Data {
     pub rounding: Rounding,
     pub formulas: Vec<Formula>,
     pub rules: Vec<Rule>,
+    /// EMD, PBG, payment and RA rules.
+    pub terms: TermTable,
     /// Procurement type id -> clauses that do not belong to it (empty if none).
     excluded: BTreeMap<String, Vec<ExcludedClause>>,
 }
@@ -179,7 +184,8 @@ impl Data {
                 });
             }
         }
-        Ok(Data { tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, excluded })
+        let terms = TermTable::parse(&read("terms.json")?)?;
+        Ok(Data { tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, excluded })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {
