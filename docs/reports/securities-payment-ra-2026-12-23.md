@@ -138,7 +138,7 @@ The owner set this order on 23 December 2026. It is all data in `data/terms.json
 
 - **GTC 1.29, clause 5 (page 27)** confirms the order inside level 1: "Terms and Conditions stipulated in ATC will supersede those in GTC and STC in case of any conflicting provisions."
 - **Manual for Procurement of Goods 2024, Preface, para 1 (PDF page 7):** "In case of inconsistencies between this Manual and prevailing law or GFR, the extant law and GFR shall prevail. However, the provisions of this Manual shall prevail in case of discrepancies with the clarifications/ OMs issued till June 2024 by the Ministry."
-- **This differs from the levels on one point.** The manual puts itself above the Ministry's OMs issued up to June 2024. The levels put all central orders above it. No row is affected today, because no manual row is loaded.
+- **This differs from the levels on one point.** The manual puts itself above the Ministry's OMs issued up to June 2024. The levels put all central orders above it. The owner decided on 23 December 2026 to keep the levels as they are, so central orders of any date rank above the manual. No row is affected today, because no manual row is loaded.
 - **UP has adopted GFR, but the order covers GeM purchases only.** UP GeM order of 26 November 2024, para 1 (page 2), says purchases from GeM must follow GFR 2017, the central manuals and the GTC. This was read on the page image. So `adopts_gfr` is true for UP on GeM. Outside GeM, GFR shows as a suggestion.
 
 ### Items an ATC must not break
@@ -187,5 +187,4 @@ Twelve deliberate mistakes were tried in separate copies. The tests caught all t
 
 1. **Spec example.** The spec shows "GFR 2017 Rule 170; options 2-5%" for EMD. On GeM the range is 0.5% to 5%. Should the example say it is for a bid outside GeM?
 2. **UP Micro and Small Enterprises Purchase Policy 2020.** It is a separate order. Is it still in force, and is it binding? See `docs/tasks/TASK-004-up-outside-gem.md`.
-3. **Manual against older OMs.** Should the 2024 manual rank above the Ministry's OMs issued up to June 2024, as its own preface says?
-4. **UP outside GeM.** Has UP adopted GFR for purchases outside GeM through any other order?
+3. **UP outside GeM.** Has UP adopted GFR for purchases outside GeM through any other order?
