@@ -5,6 +5,8 @@
 - 2020 policy: [official PDF](https://msme.up.gov.in/doc/Policies/PurchasePolicy2020.pdf), order 7/2020/151/18-2-2020-63(LU)/2012
 - 2024 GeM order: in Sandarbh, `core-rules-up-gem-go-2024-11-26/original.pdf`
 
+**To check for EMD-12 and MSE-01:** Does the exemption apply only to enterprises registered in UP, or with a specific registration?
+
 | Id | Document | Version | Para | Page | Value | Owner: okay / not okay |
 | --- | --- | --- | --- | --- | --- | --- |
 | EMD-12 | UP Micro and Small Enterprises Purchase Policy 2020 | 2020-03-19 | 4.2.2 | 3 | Micro and small enterprises are exempt from EMD |  |

@@ -213,3 +213,64 @@ fn t13_a_row_is_not_used_before_it_starts() {
     assert_eq!(on("2020-03-19"), 5, "the 2020 policy, not yet the 2024 order");
     assert_eq!(on("2024-11-26"), 6);
 }
+
+// ---------- UP on GeM (TASK-004b) ----------
+
+const STARTUPS: &str = "emd_from_startups";
+
+fn on_gem(set: &str, date: &str, items: &[&str]) -> Vec<Finding> {
+    let c = Choices { atc_asks: items.iter().map(|s| s.to_string()).collect(), ..Choices::new(set, Channel::Gem, Method::Bid, date) };
+    check(&data(), c)
+}
+
+fn emd_asks(f: &[Finding]) -> Vec<&Finding> {
+    warnings(f).into_iter().filter(|x| x.detail.contains("asks for EMD from")).collect()
+}
+
+fn state_asks(f: &[Finding]) -> Vec<&Finding> {
+    emd_asks(f).into_iter().filter(|x| x.level == Some(4)).collect()
+}
+
+/// GeM lets State buyers ask small enterprises. This state's own order does not.
+#[test]
+fn on_gem_a_state_that_exempts_small_enterprises_and_startups_warns() {
+    for item in [EMD, STARTUPS] {
+        let f = on_gem("up", "2026-12-23", &[item]);
+        let w = state_asks(&f);
+        assert_eq!(w.len(), 1, "{item}");
+        assert_eq!(w[0].severity, "high");
+        assert!(w[0].source.as_ref().unwrap().contains("57/18-2-2024-97"), "{:?}", w[0].source);
+        assert!(w[0].detail.contains("draft ATC"), "{}", w[0].detail);
+        assert_eq!(w[0].reference, None, "no citation before the owner verifies the row");
+    }
+    assert_eq!(state_asks(&on_gem("up", "2026-12-23", &[EMD, STARTUPS])).len(), 2);
+    assert!(emd_asks(&on_gem("up", "2026-12-23", &[])).is_empty());
+}
+
+#[test]
+fn the_citation_names_the_para_once_verified() {
+    let d = load_with("cited", |t| t["rows"].as_array_mut().unwrap().iter_mut().for_each(|r| r["verified"] = json!(true)));
+    let c = Choices { atc_asks: vec![EMD.into(), STARTUPS.into()], ..Choices::new("up", Channel::Gem, Method::Bid, "2026-12-23") };
+    let f = check(&d, c);
+    let w = state_asks(&f);
+    assert_eq!(w.len(), 2);
+    assert!(w.iter().all(|x| x.reference.as_ref().unwrap().contains("43")), "{w:?}");
+}
+
+#[test]
+fn the_state_order_does_not_reach_other_buyers_or_earlier_bids() {
+    assert!(emd_asks(&on_gem("up", "2024-11-25", &[EMD, STARTUPS])).is_empty(), "before the order");
+    assert_eq!(state_asks(&on_gem("up", "2024-11-26", &[EMD, STARTUPS])).len(), 2, "from the order's date");
+    for item in [EMD, STARTUPS] {
+        let levels: Vec<_> = emd_asks(&on_gem("central", "2026-12-23", &[item])).iter().map(|x| x.level).collect();
+        assert_eq!(levels, [Some(1)], "a central buyer sees GeM's own rule only: {item}");
+    }
+}
+
+/// GeM's own note says that State buyers may ask. The state's note must stand beside it.
+#[test]
+fn on_gem_the_state_exemption_is_shown_with_the_emd_figure() {
+    let notes = |set: &str| securities(&data(), &project(Choices::new(set, Channel::Gem, Method::Bid, "2026-12-23"))).unwrap().remove(0).notes;
+    let exempt = |set: &str| notes(set).iter().filter(|n| n.contains("startups") && n.contains("exempt")).count();
+    assert_eq!((exempt("up"), exempt("central")), (1, 0));
+}
