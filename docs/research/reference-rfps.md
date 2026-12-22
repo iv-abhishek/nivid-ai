@@ -7,7 +7,7 @@ Date: 2026-12-23. Read-only research. No rule, engine code or source file was ch
 - Eight of the 12 RFPs (S1 to S8) come from one base text, so their mistakes repeat. The other four (O1 to O4) are separate families.
 - The [master skeleton](../../data/templates/master-skeleton.json) has 123 sections. 17 of them need a rule that we do not have.
 - Today's text checks catch repeated words and other scripts well. They catch none of the wrong cross-references or figures that do not agree. R013 missed its target in all eight S files.
-- The most useful new checks compare one part of the document with another: warranty against PBG, data sheet against body, annexure list against text.
+- The most useful new checks compare one part of the document with another: warranty against PBG, eligibility against forms, annexure list against text.
 
 ## How to read this
 
@@ -32,7 +32,7 @@ Tiers for S5 to S8 use unit cost times quantity. Section references are to the R
 
 **Limits of the study**
 
-- The text was read from the Word files by script. Automatic paragraph numbers are not in it.
+- The text was read from the Word files by script. Automatic numbers, merged cells and pictures were lost. Findings that something is blank or missing were checked again in the Word files where a review doubted them, not everywhere.
 - Two helper agents' readings of O2, O3 and O4 and one of O1 were used. The main claims were checked against the text; the smaller ones were not all checked.
 - No statement here is legal advice, and no rule row was verified.
 
@@ -69,7 +69,7 @@ O3 is 2,888 words with no heading styles, so it is not split.
 
 **What the sizes show**
 
-- S6 is a T4 bid of 124 pages. The spec says 10 to 20 pages for T4. It carries the same contract text as the T5 bids.
+- S6 is a T4 bid, and its parts add up to 117 pages. The spec says 10 to 20 pages for T4. It carries the same contract text as the T5 bids.
 - Part 3 is within 8 words of the same length in all eight S files. It is boilerplate, and it can come from the clause library.
 - O4 is a T5 goods bid in about 15,000 words. It is the best model for a goods RFP that stays short.
 
@@ -100,10 +100,9 @@ Where a section has a row, the row may cover only part of it. The tiers are a pr
 | The same: 11 of 17, and 12 of 17 | S3, S4 | nothing |
 | The same: one annexure each | O1 (pre-bid format), O3 (price schedule) | nothing |
 | Body sends the bidder to a Schedule B (locations) that is not in the file | S1 to S8 | nothing |
-| Termination clause cites paragraphs (1) to (11); only nine were found, and the payment clause cites number (10) | S1; the clause wording is the same in S2 to S8 | nothing |
+| The termination list numbers its own opening and closing text as if they were events, so it runs (1) to (11) with nine events | S1 to S8 | nothing. The references to it are right |
 | ATC note cites a page number of another document | S1 to S8 | nothing |
 | The assignment clause talks about replacing the bidder, not about assignment | S1 to S8 | nothing |
-| Figure caption with no figure found (may be lost in reading) | O1 | nothing |
 
 O2 and O4 refer to every annexure they have.
 
@@ -111,16 +110,16 @@ O2 and O4 refer to every annexure they have.
 
 | Finding | Where | Caught by |
 |---|---|---|
-| PBG is said to last until the project ends, and also only until 18 months before the five-year warranty ends | S1, S2, S5 to S8 | nothing. PBG-07 has the right limit, but needs the figures |
+| PBG is said to last until the project ends, and also only until 18 months before the five-year warranty ends | S1, S2, S5 to S8 | nothing. PBG-07 (unverified) covers this, but needs the figures |
 | Hardware maintenance is three years, but the warranty is five | S2, S8 | nothing |
 | Some items carry a one or three-year warranty, but the project says five | S3, S4 (router) | nothing |
-| EMD guarantee runs from the bid validity in the clause, and from the bid due date in the form | S1 to S8 | nothing |
-| EMD guarantee runs 60 days beyond bid validity; GeM's figure is 45 | S1 to S8 | EMD-05, if the figure is in the project file |
+| EMD guarantee runs from the end of bid validity in the clause, but only 60 days from the bid due date in the form. Bids stay valid far longer, so a guarantee in that form would lapse first | S1 to S8 | nothing |
+| The financial form asks for older years than the eligibility clause | S2, S3, S4, S5, S8 | nothing |
+| EMD guarantee runs 60 days beyond bid validity; our row says 45 | S1 to S8 | EMD-05 (unverified), if the figure is in the project file |
 | First training is due in 45 days from installation in one place and 90 days from contract in another | S1, S2, S5 to S8 | nothing |
 | One clause speaks of one engineer for two districts. The staff table has one for each division (S1, S2) or none (S5 to S8) | S1, S2, S5 to S8 | nothing |
 | Service centres at division level in the body, at district level in the annexure | S1 to S8 | nothing |
 | Bidders attend the financial opening in one clause, and need not attend in another | S1 to S8 | nothing |
-| PBG is blank in the data sheet, but the body gives a figure | S1, S5, S6, S7 | nothing |
 | Card readers outnumber what the listed controllers can serve; the file itself notes it | O2 | nothing |
 | Two different site counts, with a note that the buyer must confirm | O1 | nothing |
 | Operator months cover one year; operations run for five | O1 | nothing |
@@ -157,13 +156,14 @@ These need the owner. They are pointers, not conclusions.
 | OEM turnover is between two and four times the bid value | S3, O2, O4 | R003 |
 | Bidder must meet the quantity **and** the value test | S1 to S8 | R013, which misses it (see 3.5) |
 | Micro and small enterprises must pay EMD | O2 | ATC-02, MSE-05, EMD-07. All are unverified |
-| Paper copy of the power of attorney is asked for | S1 to S8 | ATC-07, if it decides qualification |
+| Paper copy of the power of attorney is asked for | S1 to S8, O2 | ATC-07, if it decides qualification. O2 says a missing copy can lead to rejection |
+| Bids may be in Hindi or English | O2 | none. The bid document itself is in English |
 | Samples are sent for testing, and the text does not clearly say this is after award | S1 to S8 | ATC-10. O4 states it clearly |
 | A named product certification, and a demand that the panel OEM owns the software source code | O3 | ATC-05, to be checked |
-| GeM's general terms are placed above the ATC | O1 | none. GeM puts the ATC first |
+| GeM's general terms are placed above the ATC | O1 | none. The spec puts the ATC first |
 | Delay damages are 0.1% of the performance security per week, capped at that security, which is very low | S1 to S8 | none. O1 to O3 use 0.5% per week, up to 10% of the contract value |
-| Payment depends on money arriving from the department | S1 to S8, O2, O4 | PAY-08 for small enterprises outside GeM |
-| The buyer may end the contract "for any reason whatsoever", and the payment clause for that case cites a paragraph that was not found | S1 to S8 | none. See TASK-L1 |
+| Payment depends on money arriving from the department | S1 to S8, O2, O3, O4 | PAY-08 for small enterprises outside GeM |
+| The buyer may end the contract "for any reason" | S1 to S8, O2 | none. See TASK-L1 |
 
 No RFP asks for a tender fee. None of the 12 has an integrity pact.
 
@@ -184,11 +184,11 @@ S1 and S2 are one pair, S3 and S4 the other.
 | What differs | S1, S2 | S3, S4 | Is it a problem? |
 |---|---|---|---|
 | Items, quantities, bid value, class levels | differ | differ | Project input |
-| Bidder turnover and experience | ratio of the value | ratio of the value | Project input. All four use 80, 50 and 40% |
+| Bidder turnover and experience | ratio of the value | ratio of the value | Project input. Experience uses 80, 50 and 40% in all four. Turnover is about 40% of the value in S1 and about 50% in the others |
 | OEM turnover | S1 below the bid value, S2 about twice | S3 about twice, S4 about twice | Department ratio. S3 uses one round figure for three OEMs, so it does not follow a ratio |
 | Time to go-live | about three months | six months | Project input |
 | Payment on delivery | 65% | 75% | Project input |
-| Recurring services and project unit | none | internet, content, training, staff unit | Module |
+| Recurring services | learning software licence only | the same, plus internet, training and a project unit | Module |
 | Site survey, governance, data protection | none | present | Module |
 | Price schedule in the RFP | none | present, with an L1 basis | Should be in all T5 bids |
 | Split of the order for local suppliers | none | present | Rule-checked, no row yet |
@@ -202,18 +202,18 @@ S3 and S4 fixed several faults of the base text. They are the better source for 
 
 ## 5. Proposed new rules
 
-For the owner to accept or refuse. None is added. The first six would have caught the most.
+For the owner to accept or refuse. None is added. N1, N3 and N4 would have caught the most serious faults.
 
 | No. | Check | Would catch | Kind |
 |---|---|---|---|
 | N1 | Every annexure and schedule is mentioned in the body, and every mention exists | S1 to S8, O1, O3 | Document check |
-| N2 | Each figure in the data sheet equals the body (EMD, PBG, validity, warranty, delivery) | S1 to S8 | Document check |
+| N2 | Each figure in the data sheet equals the body (EMD, PBG, validity, warranty, delivery) | none of the 12 as read; a safeguard | Document check |
 | N3 | PBG lasts beyond the longest warranty; every item warranty equals the project's | S1 to S8 | Uses PBG-07 |
 | N4 | The same event has one time limit everywhere (training, go-live, service centres) | S1, S2, S5 to S8 | Document check |
 | N5 | Blanks and drafting notes outside forms: underscores, "to confirm", "to be filled in" | O1, O2, O3, O4 | Extends R009, R015 |
 | N6 | Rupee symbol; use "Rs." | S1 to S8, O2 | House style |
-| N7 | A year inside a form that is older than the bid | S1 to S8 | Document check |
-| N8 | List numbers have no gap, and a cited clause or paragraph exists | S1, S3 | Document check |
+| N7 | A year inside a form that is older than the bid, or differs from the eligibility clause | S1 to S8 | Document check |
+| N8 | List numbers have no gap, and a cited clause exists | S1, S3 | Document check |
 | N9 | An item or OEM in the text that is not in the project | S3, S7 | Document check |
 | N10 | Score bands meet with no gap | O1 | Document check |
 | N11 | Order of precedence follows GeM: ATC, then STC, then GTC | O1 | Needs a source row |
@@ -228,6 +228,17 @@ For the owner to accept or refuse. None is added. The first six would have caugh
 | F2 | R009 skips forms, as R015 already does |
 | F3 | R011 waits until the Word reader supplies the automatic numbers |
 | F4 | R014 allows key personnel in turnkey bids that have the manpower or operations module |
+
+## 6. Decisions for the owner
+
+| No. | Decision | Recommendation |
+|---|---|---|
+| 1 | Which new checks N1 to N13 to build | N1, N3, N4 and N5 first |
+| 2 | Fixes F1 to F4 | Yes. F3 waits for the Word reader |
+| 3 | Tiers in the skeleton | Accept as a start, and correct them when templates are built |
+| 4 | Sources for N11, N12 and the 17 sections with no row | Let the rules agent propose rows, all unverified |
+| 5 | Which [clause candidates](clause-candidates.md) to draft first | CC-01, 04, 06, 08, 12, 15, 17, 18, 28 and 29 |
+| 6 | The points in section 3.4 | Read them. They are limits, so the choice is yours |
 
 ## Appendix: section trees
 
@@ -365,7 +376,7 @@ Names, ratings and site words are replaced. `[name]` marks a removed name.
   - 3.2 Coverage and sizing
   - 3.3 Component A – Integrated Command and Control Centre
   - 3.4 Component B – site-level integration and upgrade
-  - 3.5 Body-worn cameras for special invigilators
+  - 3.5 Body-worn cameras for on-site staff
   - 3.6 Component C – AI video analytics
   - 3.7 Component D – Video management, streaming and storage
   - 3.8 Component E – event monitoring application

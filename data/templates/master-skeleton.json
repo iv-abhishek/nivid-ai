@@ -9,6 +9,7 @@
     "project_input": "Filled from the project.",
     "rule_checked": "A term with legal or GeM limits."
   },
+  "_rules": "Rows for purchases on GeM. Rows that apply only outside GeM are left out. No listed row is verified.",
   "_rule_status": {
     "has_rows": "At least one row in terms.json or rules.json touches it. The row may cover only part of the section.",
     "no_rule_yet": "Should be checked, but no row exists.",
@@ -488,11 +489,10 @@
           ],
           "slots": [],
           "rules": [
-            "ATC-03",
-            "MSE-02"
+            "ATC-03"
           ],
           "rule_status": "has_rows",
-          "note": "On GeM the fee is nil and cannot be added through the ATC."
+          "note": "On GeM our unverified row says the fee is nil and the ATC cannot add one."
         },
         {
           "id": "emd",
@@ -531,14 +531,13 @@
             "EMD-02",
             "EMD-05",
             "EMD-07",
-            "EMD-12",
             "EMD-14",
             "ATC-01",
             "ATC-02",
             "ATC-17",
-            "MSE-01",
             "MSE-05",
-            "MSE-06"
+            "MSE-06",
+            "EMD-04"
           ],
           "rule_status": "has_rows"
         },
@@ -645,7 +644,16 @@
           ],
           "modules": [],
           "seen_in": [
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
             "O1",
+            "O2",
             "O4"
           ],
           "slots": [
@@ -750,6 +758,7 @@
             "S8",
             "O1",
             "O2",
+            "O3",
             "O4"
           ],
           "slots": [
@@ -1071,9 +1080,6 @@
             "startup_relaxation"
           ],
           "rules": [
-            "MSE-01",
-            "MSE-03",
-            "MSE-04",
             "MSE-05",
             "MSE-06",
             "ATC-02",
@@ -1257,7 +1263,8 @@
             "S5",
             "S6",
             "S7",
-            "S8"
+            "S8",
+            "O4"
           ],
           "slots": [
             "matching_rule"
@@ -1560,6 +1567,7 @@
             "S8",
             "O1",
             "O2",
+            "O3",
             "O4"
           ],
           "slots": [
@@ -1965,7 +1973,13 @@
             "PBG-02",
             "PBG-05",
             "PBG-07",
-            "PBG-09"
+            "PBG-09",
+            "PBG-03",
+            "PBG-04",
+            "PBG-06",
+            "PBG-08",
+            "PBG-10",
+            "PBG-11"
           ],
           "rule_status": "has_rows"
         },
@@ -1991,6 +2005,7 @@
             "S8",
             "O1",
             "O2",
+            "O3",
             "O4"
           ],
           "slots": [
@@ -2164,7 +2179,8 @@
             "fm_termination_days"
           ],
           "rules": [],
-          "rule_status": "not_needed"
+          "rule_status": "not_needed",
+          "note": "O3 leaves this to the GTC in one line."
         },
         {
           "id": "disputes",
@@ -2196,7 +2212,8 @@
             "seat"
           ],
           "rules": [],
-          "rule_status": "no_rule_yet"
+          "rule_status": "no_rule_yet",
+          "note": "O3 leaves this to the GTC in one line."
         },
         {
           "id": "jurisdiction",
@@ -2276,7 +2293,8 @@
             "termination_events"
           ],
           "rules": [],
-          "rule_status": "not_needed"
+          "rule_status": "not_needed",
+          "note": "O3 leaves this to the GTC in one line."
         },
         {
           "id": "assignment",
@@ -2466,6 +2484,7 @@
             "S6",
             "S7",
             "S8",
+            "O1",
             "O2",
             "O4"
           ],
@@ -2632,6 +2651,7 @@
             "S8",
             "O1",
             "O2",
+            "O3",
             "O4"
           ],
           "slots": [
@@ -2742,14 +2762,14 @@
             "S8",
             "O1",
             "O2",
+            "O3",
             "O4"
           ],
           "slots": [
             "payment_days"
           ],
           "rules": [
-            "PAY-01",
-            "PAY-08"
+            "PAY-01"
           ],
           "rule_status": "has_rows"
         }
@@ -2838,8 +2858,14 @@
             "recurring"
           ],
           "seen_in": [
+            "S1",
+            "S2",
             "S3",
             "S4",
+            "S5",
+            "S6",
+            "S7",
+            "S8",
             "O1"
           ],
           "slots": [

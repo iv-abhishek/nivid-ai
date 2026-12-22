@@ -13,11 +13,11 @@ Date: 2026-12-23. These are proposals. **All have `verified: false`.** Nothing i
 | CC-01 | Code of integrity | S1, Part 1 | none | None seen | false |
 | CC-02 | Fraud and corrupt practices | O2, 9.6 | none | Use one term for the security throughout | false |
 | CC-03 | Conflict of interest | O2, 9.7 | bidders_per_oem | S files disagree: "two or more" in S1 to S4, "more than two" in S5 to S8 | false |
-| CC-04 | Force majeure | O2, 12.3 | fm_notice_days, fm_termination_days | Match the days in the termination clause | false |
+| CC-04 | Force majeure | O1, 10.9 | fm_notice_days, fm_termination_days | O2, 12.3 has fuller wording but no notice days | false |
 | CC-05 | Settlement of disputes, then arbitration | O2, 12.4 and 12.5 | dispute_steps, seat, language | Each side names one arbitrator and those two choose the third. Whether to arbitrate at all is for TASK-L1 | false |
 | CC-06 | Governing law and jurisdiction | O1, 10.20 | court_place | Missing in S1 to S8 as a clause | false |
 | CC-07 | Extension of time | O2, 12.6 | extension_authority | None seen | false |
-| CC-08 | Termination for default | O2, 12.7 | cure_period_days, termination_events | S1 to S8 cite paragraphs that were not found | false |
+| CC-08 | Termination for default | O2, 12.7 | cure_period_days, termination_events | Number only the events, not the opening and closing text | false |
 | CC-09 | Termination for convenience | O1, 10.11 | notice_days | None seen | false |
 | CC-10 | Payment on termination | O2, 12.8 | none | Cite the paragraphs by name, not by number | false |
 | CC-11 | Risk purchase | O4, 14.10 | none | State the notice before purchase | false |
@@ -54,12 +54,12 @@ Date: 2026-12-23. These are proposals. **All have `verified: false`.** Nothing i
 | Id | Clause | Why | verified |
 |---|---|---|---|
 | CC-38 | Integrity pact | None of the 12 has one. Whether and above what value it is required must come from a verified order | false |
-| CC-39 | Notice and hearing before blacklisting | The files punish, but none was found to set out the steps. To be confirmed in TASK-L1 | false |
+| CC-39 | Notice and hearing before blacklisting | S1 to S8 mention a hearing. None sets out the notice, time limit, order or appeal | false |
 | CC-41 | Reasons recorded when all bids are rejected | The files allow rejection without giving a reason | false |
 
 ## Do not reuse from S1 to S8
 
-- The termination paragraph references and the page number in the ATC note.
+- The page number in the ATC note.
 - "Assignment".
 - The EMD and PBG forms, until the old year and the validity wording are fixed.
 - The sentence that ends the PBG before the warranty.
