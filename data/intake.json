@@ -1,0 +1,54 @@
+{
+  "_about": "Questions, type rules, routes and document lists for the intake. These come from this product's spec, not from a government rule. The purchase limits are in terms.json. A question is asked only while its answer is still needed: kinds and routes say for which kinds of need and suggested routes; for_route marks the answers without which no route is shown. Routes are in order: the first one that is allowed and has suggest is suggested.",
+  "version": "2026-12-23",
+  "source": "product",
+  "questions": [
+    {"id": "what", "text": "What do you need?", "help": "A short description in your own words."},
+    {"id": "kind", "text": "What kind of need is it?", "help": "Choose the main part.", "for_route": true},
+    {"id": "rule_set", "text": "Whose purchase rules apply?", "help": "The department profile fills this in.", "for_route": true},
+    {"id": "entity_type", "text": "What kind of buyer is it?", "help": "The department profile fills this in. It decides which rules bind."},
+    {"id": "date", "text": "On what date will the purchase or bid start?", "help": "Only rules in force on this date are used. Write it as YYYY-MM-DD.", "for_route": true},
+    {"id": "quantity", "text": "How many do you need?", "for_route": true},
+    {"id": "value_cr", "text": "What is the estimated value, in Rs. crore, with all taxes?", "help": "Rs. 1 lakh is 0.01 crore.", "for_route": true},
+    {"id": "on_gem", "text": "Is it available on GeM?", "help": "Look on GeM first. If you have not looked yet, say so.", "choices": [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}, {"id": "not_checked", "label": "Not checked yet"}], "for_route": true},
+    {"id": "item_class", "text": "Is it an automobile?", "kinds": ["goods"], "choices": [{"id": "automobile", "label": "Yes, an automobile"}, {"id": "other", "label": "No"}]},
+    {"id": "frequency", "text": "Is this a one-time or a repeated need?", "choices": [{"id": "once", "label": "One time"}, {"id": "repeated", "label": "Repeated"}]},
+    {"id": "parts", "text": "What else is needed with the goods?", "help": "Choose all that apply, or none.", "kinds": ["goods", "mix"], "routes": ["bid", "limited_tender", "advertised_tender"], "choices": [{"id": "installation", "label": "Installation"}, {"id": "upkeep", "label": "Upkeep and maintenance"}, {"id": "training", "label": "Training"}]},
+    {"id": "sanctioned", "text": "Is the purchase already sanctioned?", "routes": ["bid", "limited_tender", "advertised_tender", "single_source", "rate_contract", "eoi"]},
+    {"id": "ra", "text": "Will the bid include a reverse auction?", "routes": ["bid"]},
+    {"id": "one_make", "text": "Will only one make do?", "help": "Say yes only if no other make can meet the need. It needs a certificate and approval.", "routes": ["l1", "bid", "purchase_committee", "limited_tender", "advertised_tender"]},
+    {"id": "yearly_value_cr", "text": "What is the total demand for the year, in Rs. crore?", "help": "Used only to warn about splitting a demand.", "routes": ["direct", "l1", "push_button", "no_quotation", "purchase_committee", "limited_tender"]}
+  ],
+  "kinds": [
+    {"id": "goods", "label": "Goods", "supply": "goods"},
+    {"id": "service", "label": "Service", "supply": "services"},
+    {"id": "software", "label": "Software, licences or cloud"},
+    {"id": "manpower", "label": "Manpower or facility management", "supply": "services"},
+    {"id": "consultancy", "label": "Consultancy", "supply": "services"},
+    {"id": "mix", "label": "Goods and services together"},
+    {"id": "works", "label": "Works or construction", "not_covered": "Works contracts are not covered. Use your department's works rules."}
+  ],
+  "type_rules": [
+    {"type": "goods", "kinds": ["goods"], "reason": "The main need is goods."},
+    {"type": "turnkey", "kinds": ["goods"], "parts": ["installation", "upkeep"], "reason": "The goods also need installation or upkeep."},
+    {"type": "turnkey", "kinds": ["mix"], "reason": "Goods and services are needed together."},
+    {"type": "software", "kinds": ["software"], "reason": "The main need is software, licences or cloud."},
+    {"type": "facility", "kinds": ["manpower"], "reason": "The main need is manpower or facility management."},
+    {"type": "services", "kinds": ["service"], "reason": "The main need is a service."},
+    {"type": "consultancy", "kinds": ["consultancy"], "reason": "The main need is advice or project management."},
+    {"type": "rate_contract", "kinds": ["goods", "service", "software", "manpower", "mix"], "frequency": "repeated", "reason": "The need is repeated."}
+  ],
+  "routes": [
+    {"id": "direct", "label": "Direct purchase on GeM", "channel": "gem", "method": "direct", "suggest": true, "small": true, "documents": [{"id": "requirement_note", "label": "Requirement note"}, {"id": "specification", "label": "Specification"}]},
+    {"id": "l1", "label": "L1 purchase on GeM", "channel": "gem", "method": "l1", "suggest": true, "small": true, "documents": [{"id": "requirement_note", "label": "Requirement note"}, {"id": "specification", "label": "Specification"}, {"id": "comparison", "label": "Price comparison sheet"}]},
+    {"id": "push_button", "label": "Push Button Procurement on GeM", "channel": "gem", "method": "push_button", "documents": [{"id": "requirement_note", "label": "Requirement note"}, {"id": "specification", "label": "Specification"}]},
+    {"id": "bid", "label": "Bid or bid with RA on GeM", "channel": "gem", "method": "bid", "suggest": true, "competitive": "More sellers can compete, which can bring a better price.", "documents": [{"id": "concept_note", "label": "Concept note", "if_not_sanctioned": true}, {"id": "proposal", "label": "Proposal for sanction", "if_not_sanctioned": true}, {"id": "boq", "label": "BoQ"}, {"id": "specification", "label": "Specification"}, {"id": "bid_document", "label": "Bid document for the tier"}]},
+    {"id": "no_quotation", "label": "Purchase without quotation", "channel": "outside_gem", "method": "direct", "suggest": true, "small": true, "documents": [{"id": "requirement_note", "label": "Requirement note"}, {"id": "specification", "label": "Specification"}, {"id": "certificate", "label": "Purchase certificate"}]},
+    {"id": "purchase_committee", "label": "Purchase by a purchase committee", "channel": "outside_gem", "method": "direct", "suggest": true, "small": true, "documents": [{"id": "requirement_note", "label": "Requirement note"}, {"id": "specification", "label": "Specification"}, {"id": "committee_certificate", "label": "Purchase committee certificate"}]},
+    {"id": "limited_tender", "label": "Limited tender", "channel": "outside_gem", "method": "bid", "suggest": true, "competitive": "More sellers can compete, which can bring a better price.", "documents": [{"id": "concept_note", "label": "Concept note", "if_not_sanctioned": true}, {"id": "proposal", "label": "Proposal for sanction", "if_not_sanctioned": true}, {"id": "boq", "label": "BoQ"}, {"id": "specification", "label": "Specification"}, {"id": "bid_document", "label": "Bid document for the tier"}]},
+    {"id": "advertised_tender", "label": "Advertised tender", "channel": "outside_gem", "method": "bid", "suggest": true, "competitive": "More sellers can compete, which can bring a better price.", "documents": [{"id": "concept_note", "label": "Concept note", "if_not_sanctioned": true}, {"id": "proposal", "label": "Proposal for sanction", "if_not_sanctioned": true}, {"id": "boq", "label": "BoQ"}, {"id": "specification", "label": "Specification"}, {"id": "bid_document", "label": "Bid document for the tier"}]},
+    {"id": "single_source", "label": "Single source or one make (PAC)", "method": "direct", "one_make": true, "documents": [{"id": "concept_note", "label": "Concept note", "if_not_sanctioned": true}, {"id": "proposal", "label": "Proposal for sanction", "if_not_sanctioned": true}, {"id": "specification", "label": "Specification"}, {"id": "pac", "label": "Proprietary Article Certificate"}]},
+    {"id": "rate_contract", "label": "Rate contract", "method": "bid", "documents": [{"id": "concept_note", "label": "Concept note", "if_not_sanctioned": true}, {"id": "proposal", "label": "Proposal for sanction", "if_not_sanctioned": true}, {"id": "boq", "label": "BoQ"}, {"id": "specification", "label": "Specification"}, {"id": "bid_document", "label": "Bid document for the tier"}]},
+    {"id": "eoi", "label": "Expression of interest", "method": "bid", "documents": [{"id": "concept_note", "label": "Concept note", "if_not_sanctioned": true}, {"id": "proposal", "label": "Proposal for sanction", "if_not_sanctioned": true}]}
+  ]
+}

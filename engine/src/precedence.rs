@@ -4,7 +4,7 @@
 
 use crate::Finding;
 use crate::strength::Strength;
-use crate::terms::{Channel, Check, Choices, EPS, Row, Source, TermTable, Topic, not_due, range_text};
+use crate::terms::{Channel, Check, Choices, EPS, Row, Source, TermTable, Topic, is_date, not_due, range_text};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,6 +91,10 @@ pub struct EntitySetting {
     #[serde(default)]
     pub adopts_gfr_channel: Option<Channel>,
     pub source: EntitySource,
+    /// The State order that covers such a body when it is under a State department.
+    /// It then follows what the State has adopted, for bids from the date of the order.
+    #[serde(default)]
+    pub under_department: Option<EntitySource>,
 }
 
 /// An order by which one body adopts the central rules, as the body records it.
@@ -109,6 +113,22 @@ pub struct Adoption {
     pub channel: Option<Channel>,
 }
 
+/// Whether buyers must use the portal, and where it says so.
+#[derive(Debug, Clone, Deserialize)]
+pub struct GemMandatory {
+    pub value: bool,
+    /// Only for a buyer bound by the central rules.
+    #[serde(default)]
+    pub if_adopted: bool,
+    /// Only for what is available on the portal.
+    #[serde(default)]
+    pub if_available: bool,
+    /// The first date it counts. None: no date is given.
+    #[serde(default)]
+    pub effective_from: Option<String>,
+    pub source: Source,
+}
+
 /// Whose rules apply.
 #[derive(Debug, Clone, Deserialize)]
 pub struct RuleSet {
@@ -122,6 +142,9 @@ pub struct RuleSet {
     pub adopts_gfr_channel: Option<Channel>,
     #[serde(default)]
     pub adopts_gfr_source: Option<Source>,
+    /// Whether its buyers must use the portal. None: not known.
+    #[serde(default)]
+    pub gem_mandatory: Option<GemMandatory>,
     /// By entity type id, for the types that do not follow the rule set.
     #[serde(default)]
     pub entities: BTreeMap<String, EntitySetting>,
@@ -132,13 +155,28 @@ impl RuleSet {
     /// A type that is not in the data means a buyer that follows its rule set.
     fn has_adopted(&self, t: &TermTable, c: &Choices) -> bool {
         let covers = |route: Option<Channel>| route.is_none_or(|r| r == c.channel);
+        let state_has = self.adopts_gfr == Some(true) && covers(self.adopts_gfr_channel);
         match c.entity_type.as_deref().and_then(|id| t.entity_type(id)).filter(|e| !e.follows_rule_set) {
-            None => self.government == Government::Central || (self.adopts_gfr == Some(true) && covers(self.adopts_gfr_channel)),
+            None => self.government == Government::Central || state_has,
             Some(kind) => {
                 let recorded = c.gfr_adoption.as_ref().is_some_and(|a| covers(a.channel) && c.bid_date >= a.date);
-                recorded || self.entities.get(&kind.id).is_some_and(|e| e.adopts_gfr && covers(e.adopts_gfr_channel))
+                let ticked = c.under_state_department == Some(true);
+                let under = ticked && self.under_department(&kind.id).is_some_and(|order| c.bid_date >= order.date);
+                recorded || (under && state_has) || self.entities.get(&kind.id).is_some_and(|e| e.adopts_gfr && covers(e.adopts_gfr_channel))
             }
         }
+    }
+
+    /// Whether this buyer must use the portal. None: not known.
+    pub(crate) fn must_use_gem(&self, t: &TermTable, c: &Choices) -> Option<&GemMandatory> {
+        let g = self.gem_mandatory.as_ref()?;
+        let applies = g.effective_from.as_ref().is_none_or(|from| c.bid_date >= *from) && (!g.if_adopted || self.has_adopted(t, c));
+        applies.then_some(g)
+    }
+
+    /// The State order that covers this kind of body when it is under a State department.
+    pub fn under_department(&self, entity: &str) -> Option<&EntitySource> {
+        self.entities.get(entity)?.under_department.as_ref()
     }
 }
 
@@ -166,6 +204,14 @@ pub(crate) fn check_table(t: &TermTable) -> Result<(), String> {
         if let Some(id) = s.entities.keys().find(|id| t.entity_type(id).is_none_or(|e| e.follows_rule_set)) {
             return Err(format!("terms.json {}: entities cannot name {id}", s.id));
         }
+        for order in s.entities.values().filter_map(|e| e.under_department.as_ref()) {
+            if s.government != Government::State || !is_date(&order.date) {
+                return Err(format!("terms.json {}: under_department needs a State and a real date", s.id));
+            }
+        }
+    }
+    if let Some(s) = t.rule_sets.iter().find(|s| s.gem_mandatory.as_ref().and_then(|g| g.effective_from.as_ref()).is_some_and(|d| !is_date(d))) {
+        return Err(format!("terms.json {}: gem_mandatory needs a real date", s.id));
     }
     for s in t.rule_sets.iter().filter(|s| s.government == Government::State) {
         if s.adopts_gfr.is_none() || s.adopts_gfr_source.is_none() {
@@ -233,6 +279,10 @@ fn breaks(a: &Row, b: &Row, value_cr: f64) -> bool {
             payee == to && (over(max_pct, pct) || over(max_months, months))
         }
         (Check::RaRequiredAbove { above_cr }, Check::RaRequiredAbove { above_cr: limit }) => *above_cr > limit + EPS,
+        // A route limit may only narrow the values for which a higher rule opens the route.
+        (Check::RouteLimit(x), Check::RouteLimit(y)) => {
+            x.route == y.route && x.only_for == y.only_for && (x.lowest() < y.lowest() - EPS || x.highest() > y.highest() + EPS)
+        }
         (
             Check::RaSelect { rule, all_up_to, share, drop_highest, .. },
             Check::RaSelect { rule: r, all_up_to: n, share: s, drop_highest: d, .. },

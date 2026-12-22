@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 use nivid_engine::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -52,12 +52,25 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// From an answers file (JSON): what is still missing, the procurement type, routes and documents
+    Intake {
+        file: PathBuf,
+        /// Department profile (JSON) that fills in the buyer
+        #[arg(long)]
+        profile: Option<PathBuf>,
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+    },
     /// Check a document's text (plain text file) for rule findings
     CheckText {
         file: PathBuf,
         /// Procurement type, e.g. goods or services. Needed for the wrong-type clause check
         #[arg(long = "type")]
         kind: Option<String>,
+        /// The project file, to compare its figures with the text and to know the buyer
+        #[arg(long)]
+        project: Option<PathBuf>,
     },
     /// Work with a department profile
     Profile {
@@ -95,6 +108,11 @@ fn mark(verified: bool, references: &[String], rows: &str) -> String {
 
 fn load_profile(data: &Data, file: &Path) -> Profile {
     Profile::load(data, file).unwrap_or_else(|e| fail(&e))
+}
+
+fn load_project(file: &Path) -> Project {
+    let text = std::fs::read_to_string(file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
+    serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())))
 }
 
 /// The project with the profile filled in, and notes if the profile or the project says what kind of buyer it is.
@@ -149,12 +167,57 @@ fn print_security(s: &Security) {
     s.notes.iter().for_each(|n| println!("     - {n}"));
 }
 
+fn print_route(o: &RouteOption, suggested: bool, shown: &mut BTreeSet<String>) {
+    let state = match o.status {
+        RouteStatus::Allowed if suggested => "suggested",
+        RouteStatus::Allowed => "allowed",
+        RouteStatus::Conditional => "only in these cases",
+        RouteStatus::NotAllowed => "not allowed",
+        RouteStatus::AgainstGuidance => "not suggested",
+        RouteStatus::NoRule => "Advisory \u{2013} no specific rule",
+    };
+    let marks = [(o.exception, "exception"), (o.guidance_only, "guidance only")];
+    let marks: String = marks.iter().filter(|(on, _)| *on).map(|(_, m)| format!(", {m}")).collect();
+    println!("\n{}: {state}{marks}", o.label);
+    o.reasons.iter().chain(&o.conditions).chain(&o.more_competitive).for_each(|t| println!("  - {t}"));
+    for f in &o.rules {
+        if shown.insert(f.rule.clone()) {
+            print_finding(f);
+        } else {
+            println!("[{}] {} (shown above)", f.severity, f.rule);
+        }
+    }
+}
+
+fn print_intake(r: &IntakeResult) {
+    if let Some(text) = &r.not_covered {
+        println!("{text}");
+        return;
+    }
+    r.missing.iter().for_each(|m| println!("[missing] {m}"));
+    r.open.iter().filter(|q| !q.for_route).for_each(|q| println!("[to answer] {}", q.text));
+    r.types.iter().for_each(|t| println!("Type: {} ({}). {}", t.label, t.method, t.reason));
+    let mut shown = BTreeSet::new();
+    r.routes.iter().for_each(|o| print_route(o, r.suggested.as_ref() == Some(&o.id), &mut shown));
+    if let Some(t) = &r.tier {
+        println!("\nTier {t}. Documents, in order:");
+    }
+    for d in &r.documents {
+        println!("  - {}{}", d.label, d.note.as_ref().map(|n| format!(" ({n})")).unwrap_or_default());
+    }
+    r.findings.iter().for_each(print_finding);
+    for c in &r.conflicts {
+        println!("[conflict] {} (level {}) and {} (level {}) disagree.", c.row, c.level, c.against, c.against_level);
+    }
+    print_notes(&Some(r.notes.clone()));
+}
+
 fn main() {
     let cli = Cli::parse();
     let data = Data::load(&cli.data).unwrap_or_else(|e| fail(&format!("Cannot load data: {e}")));
     match cli.cmd {
         Cmd::Compute { value, qty, items, ratios, round_down, profile, json } => {
-            let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down, terms: None };
+            let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down, terms: None, ..Project::default() };
             if let Some(id) = p.ratio_overrides.keys().find(|id| data.formula(id).is_none()) {
                 fail(&format!("Unknown formula '{id}' in --ratio"));
             }
@@ -216,11 +279,27 @@ fn main() {
             print_notes(&notes);
             println!("{} finding(s), {} conflict(s)", findings.len(), conflicts.len());
         }
-        Cmd::CheckText { file, kind } => {
+        Cmd::Intake { file, profile, json } => {
+            let text = std::fs::read_to_string(&file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
+            let mut answers: Intake = serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
+            if let Some(p) = profile {
+                answers = load_profile(&data, &p).apply_to_intake(&data, &answers).unwrap_or_else(|e| fail(&e));
+            }
+            let r = intake(&data, &answers).unwrap_or_else(|e| fail(&e));
+            if json {
+                println!("{}", serde_json::to_string(&r).unwrap_or_else(|e| fail(&e.to_string())));
+            } else {
+                print_intake(&r);
+            }
+        }
+        Cmd::CheckText { file, kind, project } => {
             let text = std::fs::read_to_string(&file).expect("readable text file");
+            let project = project.map(|p| load_project(&p));
+            let modules = project.as_ref().and_then(|p| p.modules.as_deref());
             let mut f = check_text(&data, &text);
+            f.extend(check_document(&data, project.as_ref(), &text).unwrap_or_else(|e| fail(&e)));
             match &kind {
-                Some(k) => f.extend(check_clause_types(&data, k, &text).unwrap_or_else(|e| fail(&e))),
+                Some(k) => f.extend(check_clause_types_with(&data, k, modules, &text).unwrap_or_else(|e| fail(&e))),
                 None => eprintln!("Note: no --type given, so wrong-type clauses were not checked."),
             }
             f.iter().for_each(print_finding);
