@@ -496,6 +496,37 @@ pub(crate) fn validity_text(days: Option<u32>, months: Option<u32>, beyond: Beyo
     }
 }
 
+/// How long the PBG must last beyond the obligations, from the row that applies to the buyer.
+pub(crate) struct PbgValidity {
+    pub days: f64,
+    pub text: String,
+    pub document: String,
+    pub reference: Option<String>,
+    pub verified: bool,
+    pub level: u8,
+}
+
+pub(crate) fn pbg_beyond_obligations(data: &Data, p: &Project) -> Result<Option<PbgValidity>, String> {
+    let resolved = applicable(data, p)?;
+    let pbg = || resolved.binding.iter().filter(|r| r.topic == Topic::Pbg);
+    if pbg().any(|r| not_due(r, p.value_cr)) {
+        return Ok(None);
+    }
+    let rows = pbg().filter_map(|r| match r.check {
+        Check::Validity { days, months, beyond: Beyond::Obligations } => Some(PbgValidity {
+            days: days.map_or(f64::from(months.unwrap_or(0)) * 30.0, f64::from),
+            text: validity_text(days, months, Beyond::Obligations, None),
+            document: r.source.document.clone(),
+            reference: citation(r),
+            verified: r.verified,
+            level: r.level,
+        }),
+        _ => None,
+    });
+    // Of two equal rows, the one of the higher level is named.
+    Ok(rows.max_by(|a, b| a.days.total_cmp(&b.days).then(b.level.cmp(&a.level))))
+}
+
 /// The EMD and PBG for the project: amount, allowed range and validity.
 pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
     let resolved = applicable(data, p)?;

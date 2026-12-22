@@ -1,0 +1,44 @@
+{
+  "_about": "Words and patterns for the checks on a whole document (R016 to R021). All are this product's own, not government rules. label: what comes before or just after the value. window: how many characters after the label the value may be. before: how many characters before it. stop: words that end the search. anchors: from when a time limit runs. project: the field of the project file to compare with.",
+  "contents_heading": "(?i)^\\s*(?:table of )?contents\\s*:?\\s*$",
+  "parts": [
+    {"name": "Annexure", "words": "(?i:annexures?|annex)", "body": false, "items": false},
+    {"name": "Appendix", "words": "(?i:appendix|appendices)", "body": false, "items": false},
+    {"name": "Schedule", "words": "Schedules?|SCHEDULES?", "body": true, "items": true}
+  ],
+  "other_document": "^[^.;|]{0,12}?\\b(?:of|to|in|under|with|attached to)\\s+(?:the\\s+|said\\s+|this\\s+)*(?:[\\w&(),/-]+\\s+){0,5}?(?:G\\.?O\\b|O\\.?M\\b|(?i:order|act|rules|guidelines|notification|circular|manual|policy)\\b|GFR|GTC)",
+  "anchors": [
+    {"id": "bid_validity", "pattern": "(?i)\\b(?:bid|tender|offer) validity"},
+    {"id": "bid_date", "pattern": "(?i)\\bbid (?:due|end|opening|submission) date|\\b(?:submission|opening) of (?:the )?(?:bids?|tenders?)|\\bbid submission"},
+    {"id": "contract", "pattern": "(?i)\\bcontract\\b|\\baward\\b|\\bwork order\\b|\\bLOA\\b"},
+    {"id": "delivery", "pattern": "(?i)\\bdeliver(?:y|ed)\\b"},
+    {"id": "installation", "pattern": "(?i)\\binstall(?:ation|ed)\\b"},
+    {"id": "go_live", "pattern": "(?i)\\bgo[- ]?live\\b|\\bcommencement of operation"}
+  ],
+  "limit": "(?i)\\bwithin\\b|\\bnot later than\\b|\\bT\\s*\\+",
+  "figures": [
+    {"name": "EMD amount", "label": "\\bEMD\\b|(?i:\\bearnest money(?: deposit)?)", "kind": "money", "window": 60, "stop": "(?i)turnover|PBG|performance|tender (?:fee|cost)|exempt", "project": "emd_amount"},
+    {"name": "EMD rate", "label": "\\bEMD\\b|(?i:\\bearnest money(?: deposit)?)", "kind": "percent", "window": 40, "stop": "(?i)turnover|PBG|performance|exempt|forfeit|interest", "project": "emd_pct"},
+    {"name": "EMD validity", "label": "(?:\\bEMD\\b|(?i:\\bearnest money))[^.;|]{0,60}?(?i:\\bvalid\\b|\\bin (?:full )?force\\b)", "kind": "duration", "window": 60, "anchored": true},
+    {"name": "PBG rate", "label": "\\be?PBG\\b|(?i:\\bperformance (?:bank )?(?:guarantee|security))", "kind": "percent", "window": 90, "stop": "(?i)\\bEMD\\b|earnest|delay|penalt|damages|deduct|advance|exceed|retention|\\bLD\\b", "project": "pbg_pct"},
+    {"name": "Bid validity", "label": "(?i)\\b(?:bid|tender|offer|proposal) validity(?: period)?|\\boffers?\\b[^.;|]{0,60}?\\bvalid for|\\bbids? shall (?:remain |be )*valid for", "kind": "duration", "window": 45, "stop": "(?i)\\bEMD\\b|guarantee|beyond|expiry|after|within", "project": "bid_validity"},
+    {"name": "Warranty", "label": "(?i)\\b(?:comprehensive )?(?:on-?\\s?site )?warranty\\b|\\bmaintenance support\\b[^.;|]{0,160}?\\bfor a period of", "kind": "duration", "window": 40, "before": 4, "stop": "(?i)within|[,;]|provide|expiry|before|after|beyond|\\+|plus|\\bor\\b", "body_only": true, "project": "warranty"},
+    {"name": "Delivery", "label": "(?i)\\bdelivery period|\\bperiod of delivery|\\bdelivery (?:shall be |to be |must be )?(?:completed|made)", "kind": "duration", "window": 50, "stop": "(?i)notice|at least|in advance", "project": "delivery"}
+  ],
+  "events": [
+    {"name": "First training", "label": "(?i)\\b(?:first|1st|initial|induction) training", "kind": "duration", "window": 130, "stop": "(?i)refresher|second|2nd", "anchored": true, "limit_only": true},
+    {"name": "Refresher training", "label": "(?i)\\brefresher training", "kind": "duration", "window": 130, "anchored": true, "limit_only": true},
+    {"name": "Go-live", "label": "(?i)\\bdelay in go[- ]?live|\\bgo[- ]?live period", "kind": "duration", "window": 100, "stop": "(?i)training", "anchored": true, "limit_only": true},
+    {"name": "Installation", "label": "(?i)\\binstallation(?: and commissioning)? (?:shall be |to be |must be )(?:completed|done)", "kind": "duration", "window": 40, "anchored": true, "limit_only": true},
+    {"name": "Service centres", "label": "(?i)\\bservice cent(?:re|er)s?", "kind": "place", "window": 60, "before": 4}
+  ],
+  "place": "(?i)\\b(division|district|block|tehsil|state)(?:[- ]?(?:level|wise)|al headquarters)\\b",
+  "item_warranty": {"name": "Item warranty", "label": "(?i)\\bwarranty\\b", "kind": "duration", "window": 60, "before": 4, "stop": "(?i)within|expiry|before|after|beyond|\\+|plus|\\bor\\b"},
+  "pbg": {
+    "validity": {"name": "PBG validity", "label": "(?:\\be?PBG\\b|(?i:\\bperformance (?:bank )?(?:guarantee|security)))[^.;]{0,90}?(?i:\\bvalid\\b|\\bin (?:full )?force\\b)", "kind": "duration", "window": 130, "stop": "(?i)bid validity"},
+    "obligations": "(?i)warranty|obligation|contract(?:ual)? period|project|maintenance|\\bO&M\\b",
+    "beyond": "(?i)^\\W*(?:beyond|after|from the (?:end|completion|expiry))\\b",
+    "plus": "(?i)(?:\\bplus|\\+)\\s*$",
+    "before": "(?i)^\\W*(?:before|prior to)\\b"
+  }
+}

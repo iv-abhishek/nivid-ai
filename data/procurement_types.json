@@ -18,6 +18,8 @@
     "oem_criteria": {"label": "OEM criteria", "pattern": "(?i)\\b(OEM|original equipment manufacturer)\\b.{0,80}\\b(turnover|experience)\\b"},
     "warranty": {"label": "Warranty", "pattern": "(?i)\\bwarranty\\b"}
   },
+  "_about_allowed_with": "A clause of excluded_tags that fits after all when the bid has one of these modules of modules.json.",
+  "allowed_with": {"turnkey": {"key_personnel": ["manpower", "om"]}},
   "excluded_tags": {
     "goods": ["epf_esic", "minimum_wages", "key_personnel"],
     "turnkey": ["key_personnel"],
