@@ -186,5 +186,6 @@ Twelve deliberate mistakes were tried in separate copies. The tests caught all t
 ## 7. Questions for the owner
 
 1. **Spec example.** The spec shows "GFR 2017 Rule 170; options 2-5%" for EMD. On GeM the range is 0.5% to 5%. Should the example say it is for a bid outside GeM?
-2. **UP Micro and Small Enterprises Purchase Policy 2020.** It is a separate order. Is it still in force, and is it binding? See `docs/tasks/TASK-004-up-outside-gem.md`.
-3. **UP outside GeM.** Has UP adopted GFR for purchases outside GeM through any other order?
+2. **UP outside GeM.** Has UP adopted GFR for purchases outside GeM through any other order?
+
+The owner decided on 23 December 2026 that the UP Micro and Small Enterprises Purchase Policy 2020 is advisory. It is not loaded yet; it is part of TASK-004.

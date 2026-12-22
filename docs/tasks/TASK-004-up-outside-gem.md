@@ -4,11 +4,13 @@
 
 **Already done in TASK-003:** the manual's EMD, PBG, payment and RA points are loaded as suggestions. They never warn or block.
 
-**Goal:** add the UP orders that are still in force for purchases outside GeM, if the owner confirms them.
+**Goal:** add the points below for UP purchases outside GeM. The 2020 policy only suggests; the 2024 GeM order is binding.
 
 **Not in this task:** services, consultancy and works; clause wording; liquidated damages; new calculations from the 2016 manual.
 
-## Orders to confirm
+## Points to add
+
+The owner decided on 23 December 2026 to treat the 2020 policy as advisory. Its rows are level 5: they suggest, and never warn or block. The 2024 GeM order is a state order, level 4.
 
 Page means the PDF page. All rows start as **not verified**.
 
@@ -29,12 +31,22 @@ Page means the PDF page. All rows start as **not verified**.
 
 Tests come first in each step. Commit and push after each.
 
-1. Add the rows the owner confirms, with their strength.
-2. Add a check that buying outside GeM has a recorded approval.
+1. Add the three 2020 policy points as advisory rows. Show one suggestion, not two, where the 2016 manual already says the same about EMD.
+2. Add the 2024 order's rule as a binding row, with a check that buying outside GeM has a recorded approval. If none is recorded, it warns.
 3. Report, then stop for review.
+
+## Tests
+
+- A small enterprise point from the 2020 policy shows as a suggestion, never a warning, and never blocks the publish copy.
+- It does not show for central buyers or on GeM.
+- The EMD exemption shows once, not twice.
+- UP buyer, outside GeM, no approval recorded: warning. Approval recorded: no warning.
+- Central buyer outside GeM: this UP rule does not apply.
 
 ## Decisions for the owner
 
-1. **Is the 2020 policy still in force, and is it binding?** It refers to the 2016 manual for rate contracts, but it is a separate order.
-2. **Does "agrim dhan" there mean EMD?** Suggested: yes.
-3. **Which document governs UP purchases outside GeM now?** With the manual obsolete, the engine has no binding EMD or PBG rule for them. GFR shows as a suggestion, because the UP order that adopts it covers GeM purchases only.
+1. **Approve this task?** Approving it accepts the points below.
+2. **"Agrim dhan"** in the 2020 policy is read as EMD.
+3. **Status of the 2020 policy.** Nothing found says it was withdrawn, so its rows are marked in force but advisory. Its label will not say "obsolete".
+
+Not needed to start: whether another UP order adopts GFR outside GeM. Until one is named, GFR only suggests there, and the engine has no binding EMD or PBG rule for these purchases.
