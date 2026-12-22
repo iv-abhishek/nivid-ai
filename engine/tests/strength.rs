@@ -274,3 +274,14 @@ fn the_engine_names_no_document() {
         assert!(!text.contains("manual"));
     }
 }
+
+#[test]
+fn a_binding_note_hides_advice_on_the_same_point_or_an_unnamed_one() {
+    let note = |id: &str, strength: &str, point: Option<&str>| {
+        row(id, strength, json!({"kind": "note", "point": point}))
+    };
+    for (n, (a, b, shown)) in [(Some("x"), Some("y"), true), (Some("x"), Some("x"), false), (None, Some("x"), false), (Some("x"), None, false), (None, None, false)].into_iter().enumerate() {
+        let f = findings(&format!("point-{n}"), &[note("A", "advisory", a), note("B", "binding", b)], choices());
+        assert_eq!(ids(&f).contains(&"A"), shown, "{a:?} {b:?}");
+    }
+}

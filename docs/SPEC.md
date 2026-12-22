@@ -181,7 +181,7 @@ Every generated document carries Word comments that explain each important claus
 
 | Comment type | Use | Example |
 | --- | --- | --- |
-| Reference | Source and basis of a clause | EMD Rs. 64 lakh = 2% of Rs. 32 Cr; GFR 2017 Rule 170; options 2–5% |
+| Reference | Source and basis of a clause | EMD Rs. 64 lakh = 2% of Rs. 32 Cr; GFR 2017 Rule 170; options 2–5% (outside GeM). On GeM: 0.5% to 5% |
 | Decision | The department must choose | L1 or QCBS? Allow Class-II MII? |
 | Warning | Likely complaint or non-compliance | OEM turnover 4× bid value; single-OEM spec; missing annexure |
 

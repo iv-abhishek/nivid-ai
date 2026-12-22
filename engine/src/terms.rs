@@ -13,8 +13,12 @@ pub enum Topic {
     Pbg,
     Payment,
     Ra,
-    /// What a draft ATC asks for.
+    /// What the draft asks for.
     Atc,
+    /// The choice of route itself.
+    Route,
+    /// Preference for some kinds of seller.
+    Preference,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -89,7 +93,9 @@ pub enum Check {
     AdvanceGuarantee,
     RaRequiredAbove { above_cr: f64 },
     RaConditions { conditions: Vec<Condition> },
-    /// Something the ATC must not ask for.
+    /// Needs a recorded approval for its topic.
+    ApprovalRequired,
+    /// Something the draft must not ask for.
     Protected { item: String, label: String },
     RaSelect { rule: RaRule, all_up_to: u32, share: Option<f64>, drop_highest: Option<u32>, notes: Vec<String> },
 }
@@ -135,6 +141,9 @@ pub struct Row {
     pub verified: bool,
     pub severity: String,
     pub message: String,
+    /// What a note is about, so that notes on different points can stand side by side.
+    #[serde(default)]
+    pub point: Option<String>,
     /// Neutral wording for a buyer to whom this row is only guidance.
     #[serde(default)]
     pub guidance: Option<String>,
@@ -257,7 +266,7 @@ pub struct Choices {
     pub ra: Option<bool>,
     #[serde(default)]
     pub ra_rule: Option<RaRule>,
-    /// Protected items the draft ATC asks for, by item id.
+    /// Protected items the draft asks for, by item id. On GeM the draft is the ATC.
     #[serde(default)]
     pub atc_asks: Vec<String>,
     /// Answers to the RA conditions, by condition id.
@@ -417,7 +426,8 @@ pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
         }
         let status = match pct {
             _ if none_due => Status::NotDue,
-            _ if rows.is_empty() => Status::NoRule,
+            // A note says nothing about the percentage.
+            _ if rows.iter().all(|r| matches!(r.check, Check::Note)) => Status::NoRule,
             Some(_) => Status::Set,
             None => Status::ToBeSet,
         };
@@ -527,7 +537,7 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
     for (topic, name) in [(Topic::Emd, "EMD"), (Topic::Pbg, "PBG")] {
         let Some(pct) = c.pct(topic) else { continue };
         let mine: Vec<&&Row> = rows.iter().filter(|r| r.topic == topic).collect();
-        if mine.is_empty() {
+        if mine.iter().all(|r| matches!(r.check, Check::Note)) {
             out.push(no_rule(name));
             continue;
         }
@@ -630,11 +640,17 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
     if c.ra == Some(true) && !rows.iter().any(|r| r.topic == Topic::Ra) {
         out.push(no_rule("RA"));
     }
+    let draft = if c.channel == Channel::Gem { "draft ATC" } else { "draft" };
     for r in rows {
-        if let Check::Protected { item, label } = &r.check
-            && c.atc_asks.contains(item)
-        {
-            out.push(row_finding(r, &r.severity, &r.message, format!("The draft ATC asks for {label}.")));
+        match &r.check {
+            Check::Protected { item, label } if c.atc_asks.contains(item) => {
+                out.push(row_finding(r, &r.severity, &r.message, format!("The {draft} asks for {label}.")));
+            }
+            Check::ApprovalRequired if !c.approvals.contains(&r.topic) => {
+                out.push(row_finding(r, &r.severity, &r.message, "No approval is recorded.".into()));
+            }
+            Check::Note if r.topic == Topic::Preference => out.push(row_finding(r, "advisory", &r.message, String::new())),
+            _ => {}
         }
     }
     out.extend(strength::suggestions(&resolved, value));
