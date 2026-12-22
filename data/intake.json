@@ -6,6 +6,7 @@
     {"id": "what", "text": "What do you need?", "help": "A short description in your own words."},
     {"id": "kind", "text": "What kind of need is it?", "help": "Choose the main part.", "for_route": true},
     {"id": "rule_set", "text": "Whose purchase rules apply?", "help": "The department profile fills this in.", "for_route": true},
+    {"id": "entity_type", "text": "What kind of buyer is it?", "help": "The department profile fills this in. It decides which rules bind."},
     {"id": "date", "text": "On what date will the purchase or bid start?", "help": "Only rules in force on this date are used. Write it as YYYY-MM-DD.", "for_route": true},
     {"id": "quantity", "text": "How many do you need?", "for_route": true},
     {"id": "value_cr", "text": "What is the estimated value, in Rs. crore, with all taxes?", "help": "Rs. 1 lakh is 0.01 crore.", "for_route": true},
@@ -13,10 +14,10 @@
     {"id": "item_class", "text": "Is it an automobile?", "kinds": ["goods"], "choices": [{"id": "automobile", "label": "Yes, an automobile"}, {"id": "other", "label": "No"}]},
     {"id": "frequency", "text": "Is this a one-time or a repeated need?", "choices": [{"id": "once", "label": "One time"}, {"id": "repeated", "label": "Repeated"}]},
     {"id": "parts", "text": "What else is needed with the goods?", "help": "Choose all that apply, or none.", "kinds": ["goods", "mix"], "routes": ["bid", "limited_tender", "advertised_tender"], "choices": [{"id": "installation", "label": "Installation"}, {"id": "upkeep", "label": "Upkeep and maintenance"}, {"id": "training", "label": "Training"}]},
-    {"id": "sanctioned", "text": "Is the purchase already sanctioned?", "routes": ["bid", "limited_tender", "advertised_tender"]},
+    {"id": "sanctioned", "text": "Is the purchase already sanctioned?", "routes": ["bid", "limited_tender", "advertised_tender", "single_source", "rate_contract", "eoi"]},
     {"id": "ra", "text": "Will the bid include a reverse auction?", "routes": ["bid"]},
     {"id": "one_make", "text": "Will only one make do?", "help": "Say yes only if no other make can meet the need. It needs a certificate and approval.", "routes": ["l1", "bid", "purchase_committee", "limited_tender", "advertised_tender"]},
-    {"id": "yearly_value_cr", "text": "What is the total demand for the year, in Rs. crore?", "help": "Used only to warn about splitting a demand.", "routes": ["direct", "l1", "no_quotation", "purchase_committee", "limited_tender"]}
+    {"id": "yearly_value_cr", "text": "What is the total demand for the year, in Rs. crore?", "help": "Used only to warn about splitting a demand.", "routes": ["direct", "l1", "push_button", "no_quotation", "purchase_committee", "limited_tender"]}
   ],
   "kinds": [
     {"id": "goods", "label": "Goods", "supply": "goods"},

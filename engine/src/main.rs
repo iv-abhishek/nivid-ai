@@ -165,6 +165,7 @@ fn print_route(o: &RouteOption, suggested: bool, shown: &mut BTreeSet<String>) {
         RouteStatus::Allowed => "allowed",
         RouteStatus::Conditional => "only in these cases",
         RouteStatus::NotAllowed => "not allowed",
+        RouteStatus::AgainstGuidance => "not suggested",
         RouteStatus::NoRule => "Advisory \u{2013} no specific rule",
     };
     let marks = [(o.exception, "exception"), (o.guidance_only, "guidance only")];

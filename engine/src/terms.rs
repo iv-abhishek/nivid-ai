@@ -115,6 +115,9 @@ pub struct RouteLimit {
     pub above_cr: Option<f64>,
     pub from_cr: Option<f64>,
     pub up_to_cr: Option<f64>,
+    /// Must be said where there is no `up_to_cr`, so that a forgotten limit is not read as none.
+    #[serde(default)]
+    pub no_upper_limit: bool,
     /// The only item class this row is for.
     pub only_for: Option<String>,
     /// How many different makes must be compared.
@@ -199,6 +202,14 @@ pub struct TermTable {
 impl TermTable {
     pub(crate) fn parse(text: &str) -> Result<TermTable, String> {
         let table: TermTable = serde_json::from_str(text).map_err(|e| format!("terms.json: {e}"))?;
+        // A misspelt limit would otherwise be left out without a word.
+        let raw: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("terms.json: {e}"))?;
+        for r in raw["rows"].as_array().into_iter().flatten().filter(|r| r["kind"] == "route_limit") {
+            let limits = r.as_object().into_iter().flat_map(|o| o.keys()).filter(|k| k.ends_with("_cr"));
+            if let Some(k) = limits.into_iter().find(|k| !["above_cr", "from_cr", "up_to_cr"].contains(&k.as_str())) {
+                return Err(format!("terms.json {}: unknown limit {k}", r["id"].as_str().unwrap_or("")));
+            }
+        }
         let mut ids = BTreeSet::new();
         for r in &table.rows {
             let bad = |what: &str| Err(format!("terms.json {}: {what}", r.id));
@@ -225,6 +236,7 @@ impl TermTable {
                 Check::Range { min_pct, max_pct, .. } if min_pct.unwrap_or(0.0) > max_pct.unwrap_or(f64::MAX) => {
                     return bad("the range is upside down");
                 }
+                Check::RouteLimit(l) if l.up_to_cr.is_some() == l.no_upper_limit => return bad("a route needs up_to_cr or no_upper_limit"),
                 Check::RouteLimit(l) if l.lowest() > l.highest() => return bad("the route limits are upside down"),
                 Check::Validity { days: None, months: None, .. } => return bad("the validity needs days or months"),
                 Check::AdvanceLimit { max_pct: None, max_months: None, .. } => return bad("the advance needs a limit"),

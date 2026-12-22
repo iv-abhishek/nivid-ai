@@ -2,9 +2,10 @@
 //! It advises and never decides. Questions, type rules, routes and document lists are data in
 //! `intake.json`; the limits are rows in `terms.json`. No limit, route or buyer is named here.
 
+use crate::profile::choice_notes;
 use crate::precedence::{Adoption, Conflict, Resolved, name_levels};
 use crate::terms::{Channel, Check, Choices, EPS, Method, RouteLimit, Row, Supply, TermTable, Topic, applicable, check_terms, is_date, row_finding};
-use crate::{Data, Finding, Project, TypeEntry, finding, is_indic, project_notes, strength, terms, tier};
+use crate::{Data, Finding, Project, TypeEntry, finding, is_indic, strength, terms, tier};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -55,6 +56,7 @@ impl Intake {
             "what" => self.what.as_ref().is_some_and(|w| !w.trim().is_empty()),
             "kind" => self.kind.is_some(),
             "rule_set" => self.rule_set.is_some(),
+            "entity_type" => self.entity_type.is_some(),
             "date" => self.date.is_some(),
             "quantity" => self.quantity.is_some(),
             "value_cr" => self.value_cr.is_some(),
@@ -182,6 +184,7 @@ impl IntakeTable {
             match q.id.as_str() {
                 "kind" => q.choices = kinds.clone(),
                 "rule_set" => q.choices = sets.clone(),
+                "entity_type" => q.choices = terms.entity_types.iter().map(|e| Choice { id: e.id.clone(), label: e.label.clone() }).collect(),
                 _ => {}
             }
         }
@@ -242,7 +245,7 @@ impl IntakeTable {
 
     /// Refuses answers that are not among the choices, and numbers that cannot be right.
     fn refuse(&self, a: &Intake) -> Result<(), String> {
-        let single = [("kind", &a.kind), ("rule_set", &a.rule_set), ("item_class", &a.item_class), ("frequency", &a.frequency)];
+        let single = [("kind", &a.kind), ("rule_set", &a.rule_set), ("entity_type", &a.entity_type), ("item_class", &a.item_class), ("frequency", &a.frequency)];
         let parts = a.parts.iter().flatten().map(|p| ("parts", p));
         let mut given = single.into_iter().filter_map(|(q, x)| Some((q, x.as_ref()?))).chain(parts);
         if let Some((q, x)) = given.find(|(q, x)| !self.choice(q, x)) {
@@ -282,6 +285,8 @@ pub enum RouteStatus {
     /// Only in one of the cases listed in `conditions`.
     Conditional,
     NotAllowed,
+    /// Guidance speaks against it. No binding rule does.
+    AgainstGuidance,
     /// The rule table does not cover it for this buyer and date.
     NoRule,
 }
@@ -336,7 +341,8 @@ pub struct IntakeResult {
 
 /// A value in crore as rupees, grouped in lakh and crore: 0.1 is "Rs. 10,00,000".
 fn rupees(cr: f64) -> String {
-    let digits = format!("{:.0}", cr * 1e7);
+    let paise = (cr * 1e9).round();
+    let digits = format!("{:.0}", (paise / 100.0).floor());
     let (head, tail) = digits.split_at(digits.len().saturating_sub(3));
     let mut groups: Vec<&str> = Vec::new();
     let mut rest = head;
@@ -346,7 +352,9 @@ fn rupees(cr: f64) -> String {
         rest = more;
     }
     groups.push(tail);
-    format!("Rs. {}", groups.join(","))
+    let part = paise % 100.0;
+    let end = if part > 0.0 { format!(".{part:02.0}") } else { String::new() };
+    format!("Rs. {}{end}", groups.join(","))
 }
 
 /// Why a limit does not open its route for this purchase. None: it does.
@@ -448,6 +456,7 @@ impl Purchase<'_> {
         let conditions: Vec<String> = deciding.iter().filter_map(|x| if let Check::RouteConditions { conditions, .. } = &x.check { Some(conditions.clone()) } else { None }).flatten().collect();
         let status = match (deciding.is_empty(), reasons.is_empty(), conditions.is_empty()) {
             (true, ..) => RouteStatus::NoRule,
+            (_, false, _) if guidance_only => RouteStatus::AgainstGuidance,
             (_, false, _) => RouteStatus::NotAllowed,
             (_, _, false) => RouteStatus::Conditional,
             _ => RouteStatus::Allowed,
@@ -549,7 +558,7 @@ fn find_route(data: &Data, a: &Intake, kind: &Kind, value: f64, on_gem: OnGem, o
     let choices = probe.terms.as_ref().ok_or("No buyer")?;
     let must = data.terms.rule_set(&choices.rule_set).and_then(|s| s.must_use_gem(&data.terms, choices));
     buy.mandatory = must.is_some_and(|g| g.value && !(g.if_available && buy.unlisted));
-    out.notes.extend(project_notes(data, &probe).unwrap_or_default());
+    out.notes.extend(choice_notes(data, choices));
     out.notes.push(match must {
         Some(g) if g.value && g.if_available => "This buyer must buy through GeM what is available there.".into(),
         Some(g) if g.value => "This buyer must buy through GeM. Buying outside it is an exception.".into(),
@@ -560,9 +569,16 @@ fn find_route(data: &Data, a: &Intake, kind: &Kind, value: f64, on_gem: OnGem, o
         out.notes.push("Check GeM first. Routes outside GeM are shown only if the item is not there.".into());
     }
 
+    if on_gem == OnGem::Yes {
+        out.notes.push("Routes outside GeM are not shown, because the item is on GeM.".into());
+    }
+
     // For an unlisted item, the portal comes first where a rule offers a bid there.
     let sides: &[Channel] = if on_gem == OnGem::No { &[Channel::Gem, Channel::OutsideGem] } else { &[Channel::Gem] };
     let Plan { mut routes, conflicts, suggested } = buy.plan(sides, value)?;
+    if buy.unlisted {
+        out.notes.push("The other routes on GeM need an item that is listed there.".into());
+    }
     let main = |o: &&RouteOption| data.intake.route(&o.id).is_some_and(|e| e.suggest);
     if routes.iter().filter(main).all(|o| o.guidance_only || o.status == RouteStatus::NoRule) {
         out.notes.push("Advisory \u{2013} no specific rule. No binding rule on the purchase route covers this buyer, date and need.".into());
@@ -580,9 +596,14 @@ fn find_route(data: &Data, a: &Intake, kind: &Kind, value: f64, on_gem: OnGem, o
     out.conflicts = conflicts;
 
     if let Some((option, entry)) = taken.and_then(|n| Some((&routes[n], data.intake.route(&routes[n].id)?))) {
-        if option.status == RouteStatus::NotAllowed {
-            let severity = if option.guidance_only { strength::SUGGESTION } else { "high" };
-            out.findings.push(terms::plain_finding("ROUTE-CHOICE", severity, "The rules do not allow the chosen route.", option.reasons.join(" ")));
+        let choice = |severity: &str, message: &str| terms::plain_finding("ROUTE-CHOICE", severity, message, option.reasons.join(" "));
+        match (option.status, option.rules.iter().find(|f| f.label.is_some())) {
+            (RouteStatus::NotAllowed, _) => out.findings.push(choice("high", "The rules do not allow the chosen route.")),
+            (RouteStatus::AgainstGuidance, Some(f)) => {
+                let base = choice(strength::SUGGESTION, "Guidance suggests another route.");
+                out.findings.push(Finding { label: f.label.clone(), level: f.level, level_label: f.level_label.clone(), source: f.source.clone(), ..base });
+            }
+            _ => {}
         }
         let channel = option.channel.unwrap_or(Channel::Gem);
         let mut p = buy.project(channel, entry.method, value);
@@ -590,7 +611,7 @@ fn find_route(data: &Data, a: &Intake, kind: &Kind, value: f64, on_gem: OnGem, o
         let of_routes = |f: &Finding| data.terms.rows.iter().any(|r| r.id == f.rule && matches!(r.topic, Topic::Route | Topic::Ra));
         out.findings.extend(check_terms(data, &p)?.into_iter().filter(of_routes));
         if let Some(year) = a.yearly_value_cr {
-            out.findings.extend(splitting(&buy, sides, channel, &option.id, year, &p)?);
+            out.findings.extend(splitting(&buy, option, year, &p)?);
         }
         out.documents = documents(entry, a.sanctioned);
         out.tier = Some(tier(data, &p).id.clone());
@@ -601,13 +622,16 @@ fn find_route(data: &Data, a: &Intake, kind: &Kind, value: f64, on_gem: OnGem, o
     Ok(id)
 }
 
-/// A warning if the demand of the whole year would need a higher route than this purchase takes.
-fn splitting(buy: &Purchase, sides: &[Channel], channel: Channel, taken: &str, year: f64, p: &Project) -> Result<Vec<Finding>, String> {
-    let sides: Vec<Channel> = sides.iter().copied().filter(|s| *s == channel).collect();
-    let Plan { routes, suggested, .. } = buy.plan(&sides, year)?;
-    let place = |id: &str| buy.data.intake.routes.iter().position(|r| r.id == id);
-    let Some(higher) = suggested.map(|n| &routes[n]).filter(|o| place(&o.id) > place(taken)) else { return Ok(Vec::new()) };
-    let detail = format!("The demand of the year is {}. Its route would be: {}.", rupees(year), higher.label);
+/// A warning if the route is open for this purchase, but not for the demand of the whole year.
+fn splitting(buy: &Purchase, taken: &RouteOption, year: f64, p: &Project) -> Result<Vec<Finding>, String> {
+    let side = taken.channel.unwrap_or(Channel::Gem);
+    let Plan { routes, suggested, .. } = buy.plan(&[side], year)?;
+    let closed = routes.iter().any(|o| o.id == taken.id && matches!(o.status, RouteStatus::NotAllowed | RouteStatus::AgainstGuidance));
+    if taken.status != RouteStatus::Allowed || !closed {
+        return Ok(Vec::new());
+    }
+    let route = suggested.map(|n| format!(" Its route would be: {}.", routes[n].label)).unwrap_or_default();
+    let detail = format!("The demand of the year is {}, which is above the limit of this route.{route}", rupees(year));
     let r = applicable(buy.data, p)?;
     let about = |x: &&&Row| matches!(x.check, Check::NoSplitting);
     let mut out: Vec<Finding> = r.binding.iter().filter(about).map(|x| row_finding(x, &x.severity, &x.message, detail.clone())).collect();

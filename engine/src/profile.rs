@@ -336,6 +336,11 @@ pub fn project_notes(data: &Data, p: &Project) -> Option<Vec<String>> {
     Some(buyer_notes(data, &Buyer::of(c)))
 }
 
+/// The notes on the buyer of an intake. Unlike for a project, a missing entity type is always named.
+pub(crate) fn choice_notes(data: &Data, c: &Choices) -> Vec<String> {
+    buyer_notes(data, &Buyer::of(c))
+}
+
 /// What a profile or a project says about the kind of buyer.
 struct Buyer<'a> {
     rule_set: &'a str,

@@ -263,7 +263,9 @@ fn c16_c17_types_come_with_reasons() {
     assert_eq!(types(&both), ["goods", "turnkey"]);
     assert!(run(&both).types.iter().all(|t| !t.reason.is_empty() && !t.method.is_empty()));
     assert_eq!(types(&Intake { frequency: Some("repeated".into()), ..goods.clone() }), ["goods", "rate_contract"]);
-    assert_eq!(types(&Intake { kind: Some("consultancy".into()), ..goods }), ["consultancy"]);
+    let advice = Intake { kind: Some("consultancy".into()), ..goods };
+    assert_eq!(types(&advice), ["consultancy"]);
+    assert!(run(&advice).types[0].method.contains("QCBS"));
 }
 
 #[test]
@@ -481,4 +483,139 @@ fn the_command_shows_routes_and_takes_a_profile() {
     let v: Value = serde_json::from_str(&text).unwrap();
     assert!(ok && v["suggested"] == "l1");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---------- found by the independent review ----------
+
+fn splitting(i: &Intake) -> Vec<String> {
+    let r = run(i);
+    r.findings.iter().filter(|f| ["ROUTE-11", "ROUTE-12", "ROUTE-13", "NO-RULE"].contains(&f.rule.as_str())).map(|f| f.rule.clone()).collect()
+}
+
+#[test]
+fn no_splitting_warning_when_the_year_changes_nothing() {
+    let base = need("central", OnGem::Yes, 0.02);
+    for (chosen, year) in [("direct", 0.02), ("direct", 0.03), ("l1", 0.02), ("bid", 5.0)] {
+        let i = Intake { route: Some(chosen.into()), yearly_value_cr: Some(year), ..base.clone() };
+        assert!(splitting(&i).is_empty(), "{chosen} {year}");
+    }
+    let one = Intake { route: Some("l1".into()), one_make: Some(true), yearly_value_cr: Some(0.02), ..base };
+    assert!(splitting(&one).is_empty());
+}
+
+#[test]
+fn push_button_for_part_of_a_larger_demand_warns() {
+    let i = |year| Intake { route: Some("push_button".into()), yearly_value_cr: Some(year), ..need("central", OnGem::Yes, 0.04) };
+    assert_eq!(splitting(&i(0.09)), ["ROUTE-12", "ROUTE-11"]);
+    assert!(splitting(&i(0.05)).is_empty());
+    let asked = run(&Intake { yearly_value_cr: None, ..i(0.09) });
+    assert!(open(&asked).contains(&"yearly_value_cr"));
+}
+
+#[test]
+fn splitting_looks_only_at_the_side_the_purchase_is_on() {
+    // On GeM a bid takes any value, so only the chosen route outside GeM is compared.
+    let i = Intake { route: Some("purchase_committee".into()), yearly_value_cr: Some(0.3), ..need("up", OnGem::No, 0.02) };
+    let f = run(&i).findings.into_iter().find(|f| f.rule == "ROUTE-13").unwrap();
+    assert!(f.severity == "suggestion" && f.detail.contains("Limited tender"), "{}", f.detail);
+}
+
+#[test]
+fn guidance_against_a_route_is_not_worded_as_a_ban() {
+    let i = Intake { route: Some("limited_tender".into()), entity_type: Some("society".into()), ..need("central", OnGem::No, 0.8) };
+    let r = run(&i);
+    assert_eq!(route(&r, "limited_tender").status, RouteStatus::AgainstGuidance);
+    let f = r.findings.iter().find(|f| f.rule == "ROUTE-CHOICE").unwrap();
+    assert!(!f.message.contains("not allow"), "{}", f.message);
+    assert!(f.label.as_ref().unwrap().contains("Not a binding rule") && f.source.is_some());
+}
+
+#[test]
+fn an_unknown_kind_of_buyer_is_asked_for_and_never_assumed_silently() {
+    let r = run(&Intake { entity_type: None, ..need("central", OnGem::Yes, 0.02) });
+    assert!(open(&r).contains(&"entity_type"));
+    assert!(r.notes.iter().any(|n| n.starts_with("No entity type is given")), "{:?}", r.notes);
+    let q = r.open.iter().find(|q| q.id == "entity_type").unwrap();
+    assert_eq!(q.choices.len(), data().terms.entity_types.len());
+    assert!(!run(&need("central", OnGem::Yes, 0.02)).notes.iter().any(|n| n.starts_with("No entity type")));
+}
+
+#[test]
+fn a_misspelt_or_forgotten_limit_is_refused() {
+    type Edit = fn(&mut Value);
+    let edits: [(&str, Edit); 3] = [
+        ("upper", |r| r["upto_cr"] = r.as_object_mut().unwrap().remove("up_to_cr").unwrap()),
+        ("lower", |r| r["abov_cr"] = r.as_object_mut().unwrap().remove("above_cr").unwrap()),
+        ("gone", |r| drop(r.as_object_mut().unwrap().remove("up_to_cr"))),
+    ];
+    for (name, edit) in edits {
+        assert!(load_with(&format!("misspelt-{name}"), "terms.json", |t| edit(row(t, "ROUTE-04"))).unwrap_err().contains("ROUTE-04"), "{name}");
+    }
+}
+
+#[test]
+fn values_a_little_over_a_limit_are_shown_in_full() {
+    let r = run(&need("central", OnGem::Yes, 0.00500002));
+    assert!(route(&r, "direct").reasons[0].contains("Rs. 50,000.20 is above"), "{:?}", route(&r, "direct").reasons);
+}
+
+#[test]
+fn routes_left_out_are_explained() {
+    assert!(run(&need("central", OnGem::Yes, 0.02)).notes.iter().any(|n| n.contains("Routes outside GeM are not shown")));
+    assert!(run(&need("up", OnGem::No, 0.02)).notes.iter().any(|n| n.contains("need an item that is listed")));
+}
+
+#[test]
+fn the_sanction_is_asked_for_wherever_the_documents_depend_on_it() {
+    let r = run(&Intake { one_make: Some(true), route: Some("single_source".into()), ..need("central", OnGem::No, 0.02) });
+    assert!(open(&r).contains(&"sanctioned"));
+}
+
+#[test]
+fn a_recorded_approval_clears_the_route_and_an_exception_is_never_praised() {
+    let i = need("up", OnGem::No, 0.02);
+    let has = |r: &IntakeResult| r.routes.iter().any(|o| o.rules.iter().any(|f| f.rule == "ROUTE-01"));
+    assert!(has(&run(&i)));
+    assert!(!has(&run(&Intake { approvals: vec![Topic::Route], ..i.clone() })));
+    assert!(run(&i).routes.iter().filter(|o| o.exception).all(|o| o.more_competitive.is_none()));
+}
+
+#[test]
+fn small_routes_give_tier_t0_when_suggested_or_chosen() {
+    for (gem, value, id) in [(OnGem::No, 0.004, "no_quotation"), (OnGem::No, 0.02, "purchase_committee"), (OnGem::Yes, 0.02, "l1")] {
+        let i = need("central", gem, value);
+        for chosen in [None, Some(id.to_string())] {
+            let r = run(&Intake { route: chosen, ..i.clone() });
+            assert_eq!(r.tier.as_deref(), Some("T0"), "{id}");
+            assert!(r.project.unwrap().small_purchase);
+        }
+    }
+}
+
+#[test]
+fn gem_is_mandatory_for_up_from_the_date_of_its_order() {
+    let note = |date: &str| run(&Intake { date: Some(date.into()), ..need("up", OnGem::Yes, 0.02) }).notes.join(" ");
+    assert!(note("2024-11-25").contains("not known whether"));
+    assert!(note("2024-11-26").contains("must buy through GeM"));
+}
+
+#[test]
+fn the_profile_fills_in_the_buyer() {
+    let order = Adoption { document: "Rules of the society".into(), date: "2025-01-01".into(), para: None, page: None, channel: None };
+    let p = Profile {
+        name: "Society of Wombats".into(),
+        rule_set: "up".into(),
+        entity_type: Some("society".into()),
+        gfr_adoption: Some(order.clone()),
+        under_state_department: Some(true),
+        state_department: Some("Department of Lanterns".into()),
+        ..Profile::default()
+    };
+    let blank = Intake { rule_set: None, entity_type: None, ..need("up", OnGem::Yes, 0.02) };
+    let i = p.apply_to_intake(&data(), &blank).unwrap();
+    assert_eq!((i.rule_set.as_deref(), i.entity_type.as_deref()), (Some("up"), Some("society")));
+    assert_eq!((i.gfr_adoption.as_ref(), i.under_state_department), (Some(&order), Some(true)));
+    assert_eq!(i.state_department.as_deref(), Some("Department of Lanterns"));
+    let other = Intake { rule_set: Some("central".into()), ..blank };
+    assert!(p.apply_to_intake(&data(), &other).unwrap_err().contains("different rule set"));
 }
