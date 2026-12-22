@@ -67,7 +67,14 @@ struct Measure {
     #[serde(deserialize_with = "pattern")]
     label: Regex,
     kind: Kind,
+    #[serde(default)]
     window: usize,
+    /// Only linking words may stand between the label and the value.
+    #[serde(default)]
+    direct: bool,
+    /// Words just before the label that make it another figure.
+    #[serde(default, deserialize_with = "some_pattern")]
+    not_after: Option<Regex>,
     #[serde(default)]
     before: usize,
     #[serde(default, deserialize_with = "some_pattern")]
@@ -97,6 +104,8 @@ struct Pbg {
     plus: Regex,
     #[serde(deserialize_with = "pattern")]
     before: Regex,
+    #[serde(deserialize_with = "pattern")]
+    from_go_live: Regex,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -109,6 +118,12 @@ pub(crate) struct DocumentTable {
     parts: Vec<PartKind>,
     #[serde(deserialize_with = "pattern")]
     other_document: Regex,
+    #[serde(deserialize_with = "pattern")]
+    buyer_title: Regex,
+    #[serde(deserialize_with = "pattern")]
+    form_title: Regex,
+    #[serde(deserialize_with = "pattern")]
+    gap: Regex,
     anchors: Vec<Anchor>,
     #[serde(deserialize_with = "pattern")]
     limit: Regex,
@@ -129,22 +144,26 @@ type PartId = (usize, String);
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Place {
     pub in_form: bool,
+    /// Inside a form, or an annexure that is not the buyer's own text.
+    pub to_fill_in: bool,
     /// A line of the contents list.
     pub contents: bool,
     title: bool,
+    /// A row of a table that starts with the name of a part.
+    row_title: Option<PartId>,
     part: Option<PartId>,
 }
 
-static PAGE_AT_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\S[\s.\u{2026}]+\d{1,4}\s*$").expect("valid pattern"));
+static PAGE_AT_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\S[\s.\u{2026}]+(?:\d{1,3}|[ivxl]{1,6})\s*$").expect("valid pattern"));
 static CHAPTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?i:section|chapter)[\s-]+(?:[IVXLC]+|\d+)\b").expect("valid pattern"));
 static NUMBER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[\s:.\u{2013}\u{2014}-]*(?:(?i:no)\b\.?\s*)?(\d{1,2}[A-Z]?|[IVX]{1,5}|[A-Z])\b").expect("valid pattern"));
-static NEXT_NUMBER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*(,\s*and\b|,|&|/|and\b|or\b|to\b|[\u{2013}-])\s*(\d{1,2}[A-Z]?|[IVX]{1,5}|[A-Z])\b").expect("valid pattern"));
+    LazyLock::new(|| Regex::new(r"^(?:[\s:\u{2013}\u{2014}-]*|\.)(?:(?i:no)\b\.?\s*)?(\d{1,2}[A-Z]?|[IVX]{1,5}|[A-Z])\b").expect("valid pattern"));
+static SEPARATOR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*(,\s*and\b|,|&|/|and\b|or\b|to\b|[\u{2013}-])\s*").expect("valid pattern"));
 /// A part of a form, such as "Part B: Result".
 static SUB_PART: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?i:part)[\s:-]").expect("valid pattern"));
 static BEFORE_TITLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*(?:(?i:part|section|chapter)\s+\w+\s*[:\u{2013}\u{2014}-]\s*|\d+(?:\.\d+)*\.?\s+)?$").expect("valid pattern")
+    Regex::new(r"^[\s*#\u{2022}\u{201c}\x22|-]*(?:(?i:page)\s+\d+(?:\s+of\s+\d+)?\s+)?(?:(?i:part|section|chapter)\s+\w+\s*[:\u{2013}\u{2014}-]\s*|\d+(?:\.\d+)*\.?\s+)?$").expect("valid pattern")
 });
 
 /// "IV" and "4" are the same number. Single letters other than I, V and X stay letters.
@@ -162,8 +181,19 @@ fn number(s: &str) -> String {
     total.to_string()
 }
 
+/// What a range leaves out: "2" and "3" for 1 to 4, "B" for A to C.
+fn in_between(a: &str, b: &str) -> Vec<String> {
+    match (a.parse::<u32>(), b.parse::<u32>(), a.as_bytes(), b.as_bytes()) {
+        (Ok(a), Ok(b), ..) => (a + 1..b).map(|n| n.to_string()).collect(),
+        (_, _, [a @ b'A'..=b'Z'], [b @ b'A'..=b'Z']) => (a + 1..*b).map(|c| char::from(c).to_string()).collect(),
+        _ => Vec::new(),
+    }
+}
+
 struct Mention {
     ids: Vec<PartId>,
+    /// How many of the ids are certain. "Annexure 4 and 5 copies" names one for certain.
+    certain: usize,
     start: usize,
     end: usize,
 }
@@ -178,76 +208,126 @@ fn mentions(t: &DocumentTable, line: &str) -> Vec<Mention> {
                 continue;
             }
             let Some(c) = NUMBER.captures(&line[m.end()..]) else { continue };
+            // "Annexure XX" is a number still to be filled in, not number 20.
+            if c[1].len() > 1 && c[1].chars().all(|x| x == 'X') {
+                continue;
+            }
             let mut ids = vec![number(&c[1])];
             let mut end = m.end() + c[0].len();
-            let plural = m.as_str().to_lowercase().ends_with('s');
-            while plural && let Some(c) = NEXT_NUMBER.captures(&line[end..]) {
-                let next = number(&c[2]);
-                let range = c[1].eq_ignore_ascii_case("to") || c[1].starts_with(['-', '\u{2013}']);
-                if range && let (Some(Ok(a)), Ok(b)) = (ids.last().map(|x| x.parse::<u32>()), next.parse::<u32>()) {
-                    ids.extend((a + 1..b).map(|n| n.to_string()));
+            // "attached as an annexure A copy is needed" names no annexure.
+            let sure = !(m.as_str().starts_with(char::is_lowercase) && c[1].starts_with(|c: char| c.is_ascii_uppercase()));
+            let mut certain = usize::from(sure);
+            let mut plural = m.as_str().to_lowercase().ends_with('s');
+            while let Some(sep) = SEPARATOR.captures(&line[end..]) {
+                let mut from = end + sep[0].len();
+                if let Some(again) = kind.words.find(&line[from..]).filter(|w| w.start() == 0) {
+                    from += again.end();
+                    plural = true;
+                }
+                let Some(c) = NUMBER.captures(&line[from..]) else { break };
+                let next = number(&c[1]);
+                if sep[1].eq_ignore_ascii_case("to") || sep[1].starts_with(['-', '\u{2013}']) {
+                    ids.extend(ids.last().map_or(Vec::new(), |last| in_between(last, &next)));
                 }
                 ids.push(next);
-                end += c[0].len();
+                certain = if plural { ids.len() } else { certain };
+                end = from + c[0].len();
             }
-            out.push(Mention { ids: ids.into_iter().map(|n| (k, n)).collect(), start: m.start(), end });
+            out.push(Mention { ids: ids.into_iter().map(|n| (k, n)).collect(), certain, start: m.start(), end });
         }
     }
     out
 }
 
-/// The part whose title this line looks like, such as "Annexure 4 - Bid Form".
-fn title(t: &DocumentTable, line: &str) -> Option<PartId> {
+/// Unlike `SENTENCE_WORD`, this knows "May 2026" from "may".
+static VERB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:shall|should|must|will|may|is|are|gives?|has|have)\b").expect("valid pattern"));
+
+/// A line that starts like a heading but reads on as a sentence. A page header that
+/// runs into the text, with a wide gap, is not one.
+fn is_sentence(line: &str) -> bool {
+    VERB.is_match(line) && !line.trim().contains("  ")
+}
+
+/// The part whose title this line looks like, such as "Annexure 4 - Bid Form", and
+/// whether it is only a row of a table.
+fn title(t: &DocumentTable, line: &str) -> Option<(PartId, bool)> {
     let m = mentions(t, line).into_iter().min_by_key(|m| m.start)?;
     let rest = line[m.end..].trim_start();
-    let named = rest.is_empty() || rest.starts_with(|c: char| c.is_uppercase() || ":-.(\u{2013}\u{2014}".contains(c));
-    let short = line.chars().count() <= 200 && !crate::SENTENCE_WORD.is_match(line);
-    (m.ids.len() == 1 && named && short && BEFORE_TITLE.is_match(&line[..m.start])).then(|| m.ids[0].clone())
+    let row = rest.starts_with('|');
+    let named = rest.is_empty() || rest.starts_with(|c: char| c.is_uppercase() || ":-.(|*\"\u{201d}\u{2013}\u{2014}".contains(c));
+    let short = line.chars().count() <= 200 && !VERB.is_match(line);
+    (m.ids.len() == 1 && named && short && BEFORE_TITLE.is_match(&line[..m.start])).then(|| (m.ids[0].clone(), row))
 }
 
 /// Splits a text into the contents list, the parts and the forms for the bidder.
 pub(crate) fn layout(data: &Data, lines: &[&str]) -> Vec<Place> {
     let t = &data.document;
     let mut out = vec![Place::default(); lines.len()];
-    let (mut contents, mut misses) = (false, 0);
+    // A cover line or two may stand between the heading and the first entry.
+    const COVER_LINES: usize = 3;
+    let (mut contents, mut started, mut misses) = (false, false, 0);
+    let lower: Vec<String> = lines.iter().map(|l| l.trim().to_lowercase()).collect();
+    let mut last: std::collections::HashMap<&str, usize> = Default::default();
+    lower.iter().enumerate().for_each(|(i, l)| {
+        last.insert(l, i);
+    });
     for (i, line) in lines.iter().enumerate() {
         if t.contents_heading.is_match(line) {
-            (contents, misses) = (true, 0);
+            (contents, started, misses) = (true, false, 0);
             out[i].contents = true;
         } else if contents && !line.trim().is_empty() {
-            let again = || lines[i + 1..].iter().any(|l| l.trim() == line.trim());
-            let entry = PAGE_AT_END.is_match(line) || again();
+            let numbered = PAGE_AT_END.is_match(line) && !line.contains("__") && !VERB.is_match(line);
+            let entry = numbered || last[lower[i].as_str()] > i;
+            started |= entry;
             misses = if entry { 0 } else { misses + 1 };
-            contents = misses < 2;
+            contents = misses < if started { 2 } else { COVER_LINES + 1 };
             out[i].contents = entry;
         }
     }
     // One title for each part: the fullest one. "Annexure 4" alone in a cell is a mention.
     let mut titles: BTreeMap<PartId, usize> = BTreeMap::new();
-    for (i, line) in lines.iter().enumerate().filter(|(i, _)| !out[*i].contents) {
-        if let Some(id) = title(t, line) {
-            let best = titles.entry(id).or_insert(i);
-            if line.trim().len() > lines[*best].trim().len() {
-                *best = i;
+    for (i, line) in lines.iter().enumerate() {
+        if out[i].contents {
+            continue;
+        }
+        match title(t, line) {
+            Some((id, false)) => {
+                let best = titles.entry(id).or_insert(i);
+                if line.trim().len() > lines[*best].trim().len() {
+                    *best = i;
+                }
             }
+            Some((id, true)) => out[i].row_title = Some(id),
+            None => {}
         }
     }
     titles.values().for_each(|i| out[*i].title = true);
     let at: BTreeMap<usize, PartId> = titles.into_iter().map(|(id, i)| (i, id)).collect();
-    let (mut part, mut in_form) = (None, false);
+    let (mut part, mut in_form, mut to_fill_in) = (None, false, false);
     for (i, line) in lines.iter().enumerate() {
         if !out[i].contents {
-            let goes_on = part.is_some() && !at.contains_key(&i) && SUB_PART.is_match(line);
-            if !goes_on {
-                in_form = starts_form(lines, i).unwrap_or(in_form);
+            let goes_on = is_sentence(line) || (part.is_some() && !at.contains_key(&i) && SUB_PART.is_match(line));
+            let form = if goes_on { None } else { starts_form(lines, i) };
+            // "5. SCOPE OF WORK" ends a form, though it names no part.
+            let heading = !line.chars().any(char::is_lowercase) && line.chars().any(char::is_alphabetic);
+            if heading && !at.contains_key(&i) && !line.contains('|') && t.buyer_title.is_match(line) {
+                (part, in_form, to_fill_in) = (None, false, false);
+            } else {
+                in_form = form.unwrap_or(in_form);
+                to_fill_in = t.form_title.is_match(line) || form.unwrap_or(to_fill_in);
             }
             if let Some(id) = at.get(&i) {
+                // The title may be on the next line.
+                let next = lines[i + 1..].iter().find(|l| !l.trim().is_empty()).copied().unwrap_or("");
+                let whole = if line.trim().chars().count() < 16 { format!("{line} {next}") } else { line.to_string() };
+                to_fill_in = in_form || (!t.parts[id.0].body && !t.buyer_title.is_match(&whole));
                 part = Some(id.clone());
-            } else if CHAPTER.is_match(line) {
+            } else if CHAPTER.is_match(line) && !goes_on {
                 part = None;
             }
         }
         out[i].in_form = in_form && !out[i].contents;
+        out[i].to_fill_in = to_fill_in && !out[i].contents;
         out[i].part = part.clone();
     }
     out
@@ -266,8 +346,8 @@ enum Value {
     Place(String),
 }
 
-/// A month counts as 30 days where a time in months meets one in days.
-const DAYS_IN_MONTH: f64 = 30.0;
+/// The average month, so that three years are 1095 days.
+const DAYS_IN_MONTH: f64 = 365.0 / 12.0;
 
 impl Value {
     fn same(&self, other: &Value) -> bool {
@@ -277,7 +357,7 @@ impl Value {
             (Value::Percent(a), Value::Percent(b)) | (Value::Months(a), Value::Months(b)) => near(*a, *b, 0.0),
             (Value::Days(a, x), Value::Days(b, y)) => x == y && near(*a, *b, 0.0),
             (Value::Days(d, false), Value::Months(m)) | (Value::Months(m), Value::Days(d, false)) => {
-                (m * DAYS_IN_MONTH..=m * 31.0).contains(d)
+                (m * 30.0..=m * 31.0).contains(d)
             }
             _ => self == other,
         }
@@ -293,25 +373,38 @@ impl Value {
 }
 
 static MONEY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:\brs\b\.?|\binr\b|\u{20b9})\s*(\d[\d,]*(?:\.\d+)?)\s*(crores?|cr\b|lakhs?|lacs?)?").expect("valid pattern")
-});
-static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(\d+(?:\.\d+)?)\s*(?:%|per ?cent)").expect("valid pattern"));
-static DURATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"(?i)(?:\(\s*(\d{1,4})\s*\)|\b(\d{1,4})(?:\s*\([a-z][a-z -]*\))?",
-        r"|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|thirty|sixty|ninety))",
-        r"[\s-]*(working\s|business\s|calendar\s)?\s*(day|week|month|year)s?\b",
+        r"(?i)(?:\brs\b\.?|\binr\b|\u{20b9})\s*(\d[\d,]*(?:\.\d+)?)\s*(crores?\b|cr\b|lakhs?\b|lacs?\b|thousand\b|million\b)?",
+        r"(?:\s*(?:and\s+)?(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|thousand)\b)?",
     ))
     .expect("valid pattern")
 });
+static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(\d+(?:\.\d+)?)\s*(?:%|per ?cent)").expect("valid pattern"));
 
+const WORDS: [(&str, f64); 29] = [
+    ("one", 1.0), ("two", 2.0), ("three", 3.0), ("four", 4.0), ("five", 5.0), ("six", 6.0), ("seven", 7.0), ("eight", 8.0), ("nine", 9.0),
+    ("ten", 10.0), ("eleven", 11.0), ("twelve", 12.0), ("thirteen", 13.0), ("fourteen", 14.0), ("fifteen", 15.0), ("sixteen", 16.0),
+    ("seventeen", 17.0), ("eighteen", 18.0), ("nineteen", 19.0), ("twenty", 20.0), ("thirty", 30.0), ("forty", 40.0), ("fifty", 50.0),
+    ("sixty", 60.0), ("seventy", 70.0), ("eighty", 80.0), ("ninety", 90.0), ("hundred", 100.0), ("and", 0.0),
+];
+
+static DURATION: LazyLock<Regex> = LazyLock::new(|| {
+    let word = WORDS.iter().filter(|(w, _)| *w != "and").map(|(w, _)| *w).collect::<Vec<_>>().join("|");
+    let words = format!(r"\b(?:{word})\b(?:[\s-]+(?:and\s+)?(?:{word})\b)*");
+    let unit = r"[\s-]*(working\s|business\s|calendar\s)?\s*(day|week|month|year)s?\b(?:\s*(?:and\s+|,\s*)?(\d{1,2})\s*months?\b)?";
+    Regex::new(&format!(r"(?i)(?:(?:{words}\s*)?\(\s*(\d{{1,4}})\s*\)|\b(\d{{1,4}}(?:\.\d+)?)(?:\s*\([a-z][a-z -]*\))?|({words})){unit}")).expect("valid pattern")
+});
+
+/// "one hundred and eighty" is 180.
 fn in_words(s: &str) -> f64 {
-    const WORDS: [(&str, f64); 15] = [
-        ("one", 1.0), ("two", 2.0), ("three", 3.0), ("four", 4.0), ("five", 5.0), ("six", 6.0), ("seven", 7.0), ("eight", 8.0),
-        ("nine", 9.0), ("ten", 10.0), ("twelve", 12.0), ("fifteen", 15.0), ("thirty", 30.0), ("sixty", 60.0), ("ninety", 90.0),
-    ];
-    WORDS.iter().find(|(w, _)| w.eq_ignore_ascii_case(s)).map_or(0.0, |(_, n)| *n)
+    let value = |w: &str| WORDS.iter().find(|(x, _)| x.eq_ignore_ascii_case(w)).map_or(0.0, |(_, n)| *n);
+    s.split(|c: char| !c.is_alphabetic()).map(value).fold(0.0, |sum, n| if n == 100.0 { f64::max(sum, 1.0) * n } else { sum + n })
 }
+
+/// One end of a range, such as "3% to 5%" or "5-7 years", is not the value.
+static RANGE_BEFORE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\d\s*(?:%|days|weeks|months|years)?\s*(?:-|\u{2013}|\bto\b|\bor\b)\s*$").expect("valid pattern"));
+static RANGE_AFTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*(?:-|\u{2013}|to\b|or\b)\s*\d").expect("valid pattern"));
 
 /// All values of a kind in a text, with where they are.
 fn values(t: &DocumentTable, kind: Kind, s: &str) -> Vec<(Value, usize, usize)> {
@@ -323,16 +416,20 @@ fn values(t: &DocumentTable, kind: Kind, s: &str) -> Vec<(Value, usize, usize)> 
     };
     let read = |c: regex::Captures| {
         let m = c.get(0)?;
-        // The "5" of "2.5 years" is not a number of its own.
-        if s[..m.start()].ends_with(['.', ',']) && s[..m.start() - 1].ends_with(|c: char| c.is_ascii_digit()) {
+        if RANGE_BEFORE.is_match(&s[..m.start()]) || RANGE_AFTER.is_match(&s[m.end()..]) {
             return None;
         }
         let digits = |i: usize| c.get(i).and_then(|x| x.as_str().replace(',', "").parse::<f64>().ok());
         let v = match kind {
             Kind::Money => {
-                let unit = c.get(2).map_or(String::new(), |u| u.as_str().to_lowercase());
-                let in_crore = if unit.starts_with("cr") { 1.0 } else if unit.starts_with('l') { 0.01 } else { 1e-7 };
-                Value::Money(digits(1)? * in_crore)
+                let in_crore = |i: usize| match c.get(i).map_or(String::new(), |u| u.as_str().to_lowercase()) {
+                    u if u.starts_with("cr") => 1.0,
+                    u if u.starts_with('l') => 0.01,
+                    u if u.starts_with('t') => 1e-4,
+                    u if u.starts_with('m') => 0.1,
+                    _ => 1e-7,
+                };
+                Value::Money(digits(1)? * in_crore(2) + digits(3).map_or(0.0, |n| n * in_crore(4)))
             }
             Kind::Percent => Value::Percent(digits(1)?),
             Kind::Place => Value::Place(c.get(1)?.as_str().to_lowercase()),
@@ -343,7 +440,7 @@ fn values(t: &DocumentTable, kind: Kind, s: &str) -> Vec<(Value, usize, usize)> 
                     "day" => Value::Days(n, working),
                     "week" => Value::Days(n * 7.0, false),
                     "month" => Value::Months(n),
-                    _ => Value::Months(n * 12.0),
+                    _ => Value::Months(n * 12.0 + digits(6).unwrap_or(0.0)),
                 }
             }
         };
@@ -356,6 +453,10 @@ static SENTENCE_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[a-z0-9)%]\
 
 fn cut(s: &str, chars: usize) -> &str {
     s.char_indices().nth(chars).map_or(s, |(i, _)| &s[..i])
+}
+
+fn tail(s: &str, chars: usize) -> &str {
+    s.char_indices().rev().nth(chars.saturating_sub(1)).map_or(s, |(i, _)| &s[i..])
 }
 
 /// One value found in the text.
@@ -371,22 +472,33 @@ struct Reading {
 }
 
 fn read(t: &DocumentTable, m: &Measure, line: &str) -> Vec<Reading> {
+    // How far a value itself may reach, and the text kept after it. Long lines stay fast this way.
+    const VALUE: usize = 80;
     const AFTER: usize = 80;
+    // Linking words between a label and its value are few.
+    const DIRECT: usize = 90;
+    let window = if m.direct { DIRECT } else { m.window };
     let mut out: Vec<Reading> = Vec::new();
     let mut seen = BTreeSet::new();
     for label in m.label.find_iter(line) {
+        let lead = tail(&line[..label.start()], VALUE);
+        if m.not_after.as_ref().is_some_and(|n| n.is_match(lead)) {
+            continue;
+        }
+        let shift = label.start() - lead.len();
         let close = |(_, _, end): &(Value, usize, usize)| {
-            let gap = &line[*end..label.start()];
+            let gap = &lead[*end..];
             gap.chars().count() <= m.before && !gap.contains('|')
         };
-        let earlier = if m.before > 0 { values(t, m.kind, &line[..label.start()]).pop().filter(close) } else { None };
+        let earlier = if m.before > 0 { values(t, m.kind, lead).pop().filter(close) } else { None };
+        let earlier = earlier.map(|(v, a, b)| (v, shift + a, shift + b));
         let later = || {
-            let rest = &line[label.end()..];
+            let rest = cut(&line[label.end()..], window + VALUE);
             let (v, a, b) = values(t, m.kind, rest).into_iter().next()?;
             let gap = &rest[..a];
             let ends = SENTENCE_END.is_match(&rest[..rest[a..].chars().next().map_or(a, |c| a + c.len_utf8())]);
-            let stopped = ends || gap.chars().count() > m.window || m.stop.as_ref().is_some_and(|s| s.is_match(gap));
-            (!stopped).then_some((v, label.end() + a, label.end() + b))
+            let blocked = if m.direct { !t.gap.is_match(gap) } else { m.stop.as_ref().is_some_and(|s| s.is_match(gap)) };
+            ((m.direct || !ends) && !blocked && gap.chars().count() <= window).then_some((v, label.end() + a, label.end() + b))
         };
         let Some((value, start, end)) = earlier.or_else(later) else { continue };
         let after = cut(&line[end..], AFTER).split('|').next().unwrap_or("");
@@ -397,9 +509,7 @@ fn read(t: &DocumentTable, m: &Measure, line: &str) -> Vec<Reading> {
             continue;
         }
         if seen.insert(start) {
-            // "One (1) year" is shown as "1 year".
             let written = line[start..end].trim();
-            let written = if written.starts_with('(') { written.replace(['(', ')'], "") } else { written.into() };
             let shown = format!("{written} (\"{}\")", snippet(line, label.start().min(start)));
             let anchor = anchor.filter(|_| m.anchored).map(|(_, id)| id);
             out.push(Reading { value, anchor, shown, between: between.into(), after: after.into() });
@@ -457,7 +567,7 @@ pub fn check_document(data: &Data, project: Option<&Project>, text: &str) -> Res
             "pbg_and_warranty" => pbg_and_warranty(r, data, project, &doc, &mut out)?,
             "time_limits_agree" => out.extend(data.document.events.iter().filter_map(|m| disagreement(r, m, None, doc.readings(m)))),
             "blank_or_note_outside_form" => {
-                for (line, _) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| !p.in_form && !p.contents) {
+                for (line, _) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| !p.to_fill_in && !p.contents) {
                     let hit = r.regex.as_ref().and_then(|re| crate::first_hit(line, re, r.except_regex.as_ref()));
                     out.extend(hit.map(|at| finding(r, snippet(line, at))));
                 }
@@ -486,14 +596,18 @@ fn minor(r: &Rule, detail: String) -> Finding {
 
 fn parts_mentioned(r: &Rule, doc: &Document, out: &mut Vec<Finding>) {
     let titles: BTreeSet<&PartId> = doc.places.iter().filter(|p| p.title).filter_map(|p| p.part.as_ref()).collect();
+    let rows: BTreeSet<&PartId> = doc.places.iter().filter_map(|p| p.row_title.as_ref()).collect();
     let mut named: BTreeSet<PartId> = BTreeSet::new();
     let mut missing: BTreeMap<PartId, String> = BTreeMap::new();
     for (line, place) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| !p.contents && !p.title) {
         for m in mentions(doc.table, line) {
             let other = doc.table.other_document.is_match(&line[m.end..]);
-            for id in m.ids {
+            for (n, id) in m.ids.into_iter().enumerate() {
                 let body = place.part.as_ref().is_none_or(|part| *part != id && doc.table.parts[part.0].body);
-                if !titles.contains(&id) && !other {
+                if !titles.contains(&id) {
+                    if other || n >= m.certain || rows.contains(&id) {
+                        continue;
+                    }
                     missing.entry(id).or_insert_with(|| snippet(line, m.start));
                 } else if body {
                     named.insert(id);
@@ -560,14 +674,14 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
             -time
         } else if (t.pbg.beyond.is_match(&x.after) && relative) || (t.pbg.plus.is_match(&x.between) && t.pbg.obligations.is_match(&x.between)) {
             time
-        } else if let Some(w) = &warranty {
+        } else if let Some(w) = warranty.as_ref().filter(|_| t.gap.is_match(&x.between) || t.pbg.from_go_live.is_match(&x.between)) {
             time - w.days()
         } else {
             continue;
         };
-        if beyond < 0.0 {
+        if beyond < -terms::EPS {
             out.push(finding(r, format!("The PBG ends before the warranty: {}", x.shown)));
-        } else if let Some(row) = row.as_ref().filter(|_| beyond < needed) {
+        } else if let Some(row) = row.as_ref().filter(|_| beyond < needed - terms::EPS) {
             let f = finding(r, format!("The PBG must last {}: {}", row.text, x.shown));
             out.push(Finding { verified: Some(row.verified), reference: row.reference.clone(), source: Some(row.document.clone()), level: Some(row.level), level_label: data.terms.level(row.level).map(|l| l.label.clone()), ..f });
         }

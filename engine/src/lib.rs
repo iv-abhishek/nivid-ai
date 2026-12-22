@@ -575,7 +575,7 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
             "text_pattern" => {
                 let Some(re) = &r.regex else { continue };
                 for (line, place) in lines.iter().zip(&places) {
-                    let blank = |m: &str| place.in_form && r.form_blank_regex.as_ref().is_some_and(|b| b.is_match(m));
+                    let blank = |m: &str| place.to_fill_in && r.form_blank_regex.as_ref().is_some_and(|b| b.is_match(m));
                     if let Some(at) = first_hit_unless(line, re, r.except_regex.as_ref(), blank) {
                         out.push(finding(r, snippet(line, at)));
                     }
@@ -698,7 +698,7 @@ static FORM_HEADING: LazyLock<Regex> = LazyLock::new(|| {
 /// An annexure whose title names a form, such as "Annexure-D  Bank Guarantee".
 static FORM_ANNEXURE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)(?:^|\s{2})\s*(?:annexure|annex|appendix|schedule)\b(.{0,60}?)\b(?:form|format|proforma|bank guarantee|surety bond|undertaking|affidavit|declaration|certificate|integrity pact|authori[sz]ation|power of attorney|letter|profile|check ?list|statement|general information|experience|capacity|compliance sheet|cv|price (?:schedule|break-?up)|inspection|test report|challan|acceptance|job sheet|register)s?\b",
+        r"(?i)(?:^|\s{2})\s*(?:annexure|annex|appendix|schedule)\b(.{0,60}?)\b(?:form|format|proforma|bank guarantee|surety bond|undertaking|affidavit|declaration|certificate|integrity pact|authori[sz]ation|power of attorney)\b",
     )
     .expect("valid pattern")
 });
@@ -756,7 +756,7 @@ fn list_goes_on(lines: &[&str], at: usize) -> bool {
 /// The end of a table cell or of a block of text.
 static CELL_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\||\n\s*\n").expect("valid pattern"));
 static AND_BEFORE_B: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)quantit\w*.{0,400}?\b(and)\b\s*\(?b\)").expect("valid pattern"));
+    LazyLock::new(|| Regex::new(r"(?is)quantit\w*.{0,400}?\b(and)\b\s*\(?b\).{0,250}?(?:\bvalu|\brs\b|\u{20b9}|\bamount|\bcost)").expect("valid pattern"));
 static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w+").expect("valid pattern"));
 
 /// Start of the first word written twice in a row, such as "any any".

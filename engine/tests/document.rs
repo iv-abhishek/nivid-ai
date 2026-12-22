@@ -383,3 +383,229 @@ fn a_form_goes_on_through_its_own_parts() {
     let ends = "Annexure 4: Inspection Checklist\nLot: ______\nSection 5: Scope\nThe number of sites is ______.";
     assert_eq!(only("R020", ends).len(), 1);
 }
+
+// ---------- found by the independent review ----------
+
+fn quiet(rule: &str, texts: &[&str]) {
+    let loud: Vec<_> = texts.iter().flat_map(|t| only(rule, t)).map(|f| f.detail).collect();
+    assert!(loud.is_empty(), "{loud:#?}");
+}
+
+fn one_each(rule: &str, texts: &[&str]) {
+    for t in texts {
+        assert_eq!(only(rule, t).len(), 1, "{t}");
+    }
+}
+
+#[test]
+fn ordinary_sentences_do_not_block_the_publish_copy() {
+    quiet("R020", &[
+        "The tanks to be filled with water before testing.",
+        "Vacancies are to be filled within 15 days.",
+        "The SIM card to be inserted in the device shall be 4G.",
+        "The delivery slots to be confirmed by the consignee before dispatch.",
+        "Installation to be confirmed in writing by the bidder.",
+        "The price is to be filled in by the vendor.",
+        "The form is to be filled in by the authorised signatory of the bidder.",
+        "Test samples are sent to NABL to confirm the grade.",
+        "The bidder shall request the department to confirm receipt of goods.",
+        "Receipt is to be confirmed by the department after inspection.",
+        "The list includes desks, chairs, etc......",
+        "Desks, chairs and so on\u{2026}\u{2026}",
+        "Introduction ............ iv",
+    ]);
+    one_each("R020", &[
+        "Hosting: to be confirmed.",
+        "| To be confirmed\nThe number of sites is open. |",
+        "The network is new. PURCHASER to confirm sizes.",
+        "To confirm: number of sites",
+        "The value is Rs. __ lakh.",
+        "The value is [\u{25cf}].",
+        "The value is _ _ _ _ lakh.",
+        "The agency shall cover \u{2026}\u{2026} districts.",
+    ]);
+}
+
+#[test]
+fn any_annexure_is_a_form_unless_it_is_the_buyers_own() {
+    for title in ["Price Bid", "BOQ", "Bill of Quantities", "Bidder Details", "Indemnity Bond", "Pre-bid Queries", "MAF", "Non-Disclosure Agreement", "Site Survey Sheet"] {
+        quiet("R020", &[&format!("Annexure 7: {title}\nName: ______")]);
+    }
+    quiet("R020", &["Form T-1: Bidder Particulars\nName: ______", "TECH-1: Covering Letter\nName: ______", "CHECKLIST FOR BIDDERS\nName: ______", "LETTER OF BID\nName: ______"]);
+    one_each("R020", &["Annexure 7: Scope of Work\nSites: ______", "Annexure 7: District-wise Quantity\nSites: ______", "Annexure 7: Technical Specifications\nSites: ______"]);
+}
+
+#[test]
+fn a_sentence_neither_starts_nor_ends_a_form() {
+    quiet("R020", &[
+        "Annexure 2: Covering Letter\nSection 5 of the RFP is accepted by us.\nSignature: ______",
+        "Annexure 2: Covering Letter\nSchedule A items are quoted.\nSignature: ______",
+    ]);
+    one_each("R020", &[
+        "Annexure 1 gives the bid form.\nThe EMD is Rs. ______ lakh.",
+        "Annexure 1: Bid Form\nName: ____\n5. SCOPE OF WORK\nThe number of sites is ______.",
+        "Annexure 1: Bid Form\nName: ____\nTERMS OF REFERENCE\nThe number of sites is ______.",
+        "Annexure 1: Bid Form\nName: ____\nChapter 4\nThe number of sites is ______.",
+    ]);
+}
+
+#[test]
+fn a_year_is_not_360_days() {
+    let text = |pbg: &str| format!("{WARRANTY}\nThe PBG shall be valid for {pbg}.");
+    assert_eq!(only("R018", &text("1085 days")).len(), 1);
+    assert!(only("R018", &text("1095 days")).is_empty());
+    for (pbg, n) in [("1150 days", 1), ("1155 days", 0), ("37 months", 1), ("38 months", 0)] {
+        assert_eq!(with("R018", &central(), &text(pbg)).len(), n, "{pbg}");
+    }
+}
+
+#[test]
+fn other_figures_near_a_label_are_not_its_value() {
+    for (right, others) in [
+        ("The comprehensive warranty shall be for 3 years.", vec![
+            "The warranty starts 30 days after delivery.",
+            "Warranty replacement time | 15 days",
+            "Any warranty defects are fixed in 7 days.",
+            "During the warranty the bidder shall visit every 3 months.",
+            "The warranty certificate is given in 10 days.",
+            "Extended warranty of 2 years is optional.",
+            "After the expiry of the warranty of the lamp. It lasts 9 years.",
+        ]),
+        ("PBG | 5%", vec![
+            "The PBG shall be between 3% and 5%.",
+            "The PBG is 3% to 5% in most bids.",
+            "On submission of the PBG, 80% of the payment is released.",
+            "The PBG shall be released after 50% of the work.",
+            "Additional performance security of 10% for very low bids.",
+        ]),
+        ("Bid validity | 180 days", vec!["The bid validity may be extended by 30 days.", "The buyer may extend the bid validity for a further 60 days."]),
+        ("Delivery period | 45 days", vec![
+            "The delivery period may be extended by up to 15 days.",
+            "If the delivery period is exceeded by more than 10 days, damages apply.",
+            "Phase 1 delivery period | 20 days",
+            "Delivery period | 45 days from the contract\nThe delivery shall be completed within 45 days of installation.",
+        ]),
+        ("EMD | Rs. 64 lakh", vec!["The EMD at 2% of the estimated cost of Rs. 32 crore is due.", "The EMD refund fee is Rs. 500.", "Lot 2 EMD | Rs. 5 lakh", "The EMD. Rs. 9 lakh is the fee."]),
+    ] {
+        for o in others {
+            quiet("R017", &[&format!("{right}\n{o}")]);
+        }
+    }
+    one_each("R017", &["EMD | Rs. 64 lakh\nEMD of 3% of the Estimated Bid Value, i.e. Rs. 72 lakh.", "EMD | Rs. 64 lakh\nThe EMD is Rs. 66 lakh."]);
+}
+
+#[test]
+fn values_are_read_in_full() {
+    quiet("R017", &[
+        "Warranty | 1 year 6 months\nThe warranty is 18 months.",
+        "Warranty | 2.5 years\nThe warranty is 30 months.",
+        "EMD | Rs. 1 crore 20 lakh\nThe EMD is Rs. 1.2 crore.",
+        "EMD | Rs. 50 thousand\nThe EMD is Rs. 50,000.",
+        "EMD | Rs. 0.5 million\nThe EMD is Rs. 5 lakh.",
+        "Delivery period | twenty-one days\nThe delivery shall be completed within 3 weeks.",
+        "Warranty | twenty four months\nThe warranty is 2 years.",
+        "Bid validity | one hundred and eighty days\nThe bid validity is 180 days.",
+        "Bid validity | 92 days\nThe bid validity is 3 months.",
+        "Warranty | 5-7 years\nThe warranty is 5 years.",
+        "Contents\nWarranty 9 years 12\nScope 13\nWarranty | 5 years",
+        "Delivery period | 45 days\nSchedule A: Items\nLantern warranty | 1 year\nWarranty | 2 years\nWarranty | 3 years",
+    ]);
+    one_each("R017", &["Delivery period | 15 days\nThe delivery shall be completed within 15 working days.", "Delivery period | 2 weeks\nDelivery period | 10 days"]);
+}
+
+#[test]
+fn only_the_validity_of_the_pbg_is_compared_with_the_warranty() {
+    let text = |pbg: &str| format!("{WARRANTY}\n{pbg}");
+    for pbg in [
+        "A PBG valid for the full contract period shall be given within 15 days of award.",
+        "If the PBG is not valid, it shall be extended within 7 days.",
+        "The PBG shall be valid for the project with a claim period of 12 months.",
+        "The PBG shall be valid for 3 years from the date of contract.",
+        "The PBG shall be valid up to Go-Live + 38 months.",
+    ] {
+        quiet("R018", &[&text(pbg)]);
+    }
+    one_each("R018", &[&text("The PBG shall be valid up to Go-Live + 35 months."), &format!("Comprehensive warranty of 1 year.\n{}", text("The PBG shall be valid for 24 months."))]);
+    let f = with("R018", &central(), &text("The PBG shall be valid for 10 days beyond the warranty period."));
+    assert!(f[0].level.is_some() && f[0].level_label.is_some());
+    let schedule = format!("{WARRANTY}\nSee Schedule A.\nSchedule A: Items\nLantern\nWarranty | repair in 7 days\nOn expiry of the warranty | 10% | paid in 30 days");
+    quiet("R018", &[&schedule]);
+}
+
+#[test]
+fn titles_are_seen_in_the_ways_they_are_written() {
+    for t in ["Annexure 5: Delivery Plan for May 2026", "- Annexure 5: Bid Form", "Page 7 Annexure 5: Form", "**Annexure 5: Bid Form**", "\u{201c}Annexure 5\u{201d}", "| Annexure 5 | Bid Letter |"] {
+        quiet("R016", &[&format!("See Annexure 5.\n{t}\nName:")]);
+    }
+    // "Annexure 5" alone in a cell is a mention, not a second title.
+    quiet("R016", &["Format |\nAnnexure 5\nAnnexure 5: Bid Form\nName:"]);
+    quiet("R016", &["Contents\nTender for lamps\nLamps and posts\nAnnexure 5: Form 9\nScope 2\nScope\nUse Annexure 5.\nAnnexure 5: Form\nName:"]);
+    quiet("R016", &["Annexure 1: Form\nName:\nSection 4\nUse Annexure 1."]);
+}
+
+#[test]
+fn mentions_are_read_in_the_ways_they_are_written() {
+    let titles = "Annexure 1: Form\nAnnexure 2: Form\nAnnexure 3: Form";
+    for m in ["Annexure 1, 2 and 3", "Annexure 1 to 3", "Annexures 1\u{2013}3", "Annexure 1 to Annexure 3"] {
+        quiet("R016", &[&format!("Submit {m}.\n{titles}")]);
+    }
+    quiet("R016", &["Submit Annexures A to C.\nAnnexure A: Form\nAnnexure B: Form\nAnnexure C: Form"]);
+    quiet("R016", &["See the annexure. I agree.", "Follow Schedule III, Companies Act 2013.", "It is attached as an annexure A copy is needed.", "Annexure 1 of the GeM ATC applies."]);
+}
+
+#[test]
+fn the_contents_list_ends_where_the_text_begins() {
+    for head in ["Index", "List of Contents", "Contents"] {
+        quiet("R020", &[&format!("{head}\nTender for lamps\nLamp office\nIntroduction ............ 5\nScope ............ ii")]);
+    }
+    one_each("R020", &["Contents\nScope 2\nEMD 3\nThe number of sites is ____ in 2026"]);
+    quiet("R016", &["Contents\nAnnexure 1: BID FORM\nUse Annexure 1.\nAnnexure 1: Bid Form"]);
+}
+
+#[test]
+fn a_very_long_line_is_read_in_good_time() {
+    let start = std::time::Instant::now();
+    found(&"The EMD and the warranty and the PBG are due and training is held ".repeat(600));
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+}
+
+#[test]
+fn joined_tests_need_a_second_test_on_value() {
+    for t in ["Quantity may vary. a) pack goods and (b) deliver goods.", "Delivery of full quantity: a) unloading and b) stacking at site."] {
+        assert!(text_rules(t).is_empty(), "{t}");
+    }
+}
+
+#[test]
+fn only_the_time_limit_of_the_event_is_read() {
+    let right = "First training | Within 45 days from the contract";
+    quiet("R019", &[
+        &format!("{right}\nThe first training report shall be sent within 7 days."),
+        &format!("{right}\nThe first training material shall be given within 10 days."),
+    ]);
+    one_each("R019", &[
+        "Go-live shall happen within 120 days.\nGo-Live period | 90 days from the contract",
+        "Installation and commissioning | Within 60 days\nInstallation shall be completed within 45 days.",
+    ]);
+    let f = only("R019", "First training | Within 45 days from the contract\nThe first training is within 60 days.");
+    assert!(f[0].detail.contains("45 days") && f[0].detail.contains("60 days"));
+}
+
+#[test]
+fn smaller_points_of_reading() {
+    // A contents entry that wraps does not end the list.
+    quiet("R016", &["Contents\nIntroduction 1\nA title that goes on\nAnnexure 5: A long name for the form 9\nScope 2\nUse Annexure 5.\nAnnexure 5: Form\nName:"]);
+    quiet("R016", &["Use Annexure IV.\nAnnexure 4: Form\nName:"]);
+    one_each("R017", &["Warranty | 2.5 years\nThe warranty is 3 years."]);
+    // A value in the cell before the label belongs to something else.
+    quiet("R017", &["Warranty | 5 years\n| Support 3 years | Warranty terms apply |"]);
+    // From when a warranty runs is not compared, only how long it lasts.
+    quiet("R017", &["Warranty | 3 years from delivery\nThe warranty is 3 years from installation."]);
+    one_each("R018", &[&format!("{WARRANTY}\nThe PBG shall be valid for 24 months after the date of contract.")]);
+    let right = "First training | Within 45 days from the contract";
+    quiet("R019", &[
+        &format!("{right}\nThe first training is held within 20 to 30 days."),
+        &format!("{right}\nThe first training is given at the site. All bills are paid within 9 days."),
+        &format!("{right}\nThe first training {}is held within 9 days.", "at the site of the office ".repeat(6)),
+    ]);
+}
