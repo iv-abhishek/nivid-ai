@@ -357,6 +357,9 @@ pub struct Finding {
     pub reference: Option<String>,
     pub blocks_publish: bool,
     pub decision: bool,
+    /// For rules from `terms.json`: whether the owner has verified the rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verified: Option<bool>,
 }
 
 fn finding(r: &Rule, detail: String) -> Finding {
@@ -368,6 +371,7 @@ fn finding(r: &Rule, detail: String) -> Finding {
         reference: r.reference.clone(),
         blocks_publish: r.blocks_publish,
         decision: r.decision,
+        verified: None,
     }
 }
 

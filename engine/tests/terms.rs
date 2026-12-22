@@ -183,3 +183,215 @@ fn unknown_buyers_and_dates_are_refused() {
     assert!(securities(&d, &project(1.0, negative)).is_err());
     assert!(serde_json::from_value::<Choices>(json!({"rule_set": "up", "channel": "gem", "method": "bid", "bid_date": TODAY, "emd_pc": 2})).is_err());
 }
+
+// ---------- checks ----------
+
+fn found(d: &Data, value_cr: f64, c: Choices) -> Vec<String> {
+    check_terms(d, &project(value_cr, c)).unwrap().into_iter().map(|f| f.rule).collect()
+}
+
+fn emd(set: &str, ch: Channel, pct: f64) -> Choices {
+    Choices { emd_pct: Some(pct), ..choices(set, ch) }
+}
+
+fn pbg(set: &str, pct: f64) -> Choices {
+    Choices { pbg_pct: Some(pct), ..choices(set, Channel::Gem) }
+}
+
+#[test]
+fn emd_outside_the_range_is_flagged() {
+    let d = data();
+    for pct in [0.5, 1.0, 5.0] {
+        assert!(found(&d, 1.0, emd("central", Channel::Gem, pct)).is_empty(), "{pct}% on GeM");
+    }
+    for pct in [0.49, 5.01, 6.0] {
+        assert_eq!(found(&d, 1.0, emd("central", Channel::Gem, pct)), ["EMD-02"], "{pct}% on GeM");
+    }
+    assert_eq!(found(&d, 1.0, emd("central", Channel::OutsideGem, 1.0)), ["EMD-03"]);
+    assert!(found(&d, 1.0, emd("central", Channel::OutsideGem, 2.0)).is_empty());
+}
+
+#[test]
+fn emd_or_pbg_where_none_is_due_is_flagged() {
+    let d = data();
+    assert_eq!(found(&d, 0.04, emd("central", Channel::Gem, 2.0)), ["EMD-01"]);
+    assert_eq!(found(&d, 0.04, pbg("up", 3.0)), ["PBG-04"]);
+    let direct = Choices { method: Method::Direct, ..pbg("central", 3.0) };
+    assert_eq!(found(&d, 0.003, direct), ["PBG-01"]);
+    // Nothing chosen, nothing to flag.
+    assert!(found(&d, 0.04, choices("central", Channel::Gem)).is_empty());
+}
+
+#[test]
+fn a_value_exactly_on_the_line_gets_an_advisory() {
+    let d = data();
+    let f = check_terms(&d, &project(0.05, emd("central", Channel::Gem, 1.0))).unwrap();
+    assert_eq!(f.len(), 1);
+    assert_eq!((f[0].rule.as_str(), f[0].severity.as_str()), ("EMD-01", "advisory"));
+}
+
+#[test]
+fn an_unusual_rate_needs_a_recorded_approval() {
+    let d = data();
+    assert!(found(&d, 0.08, emd("up", Channel::Gem, 1.0)).is_empty());
+    assert_eq!(found(&d, 0.08, emd("up", Channel::Gem, 2.0)), ["EMD-04"]);
+    let approved = Choices { approvals: vec![Topic::Emd], ..emd("up", Channel::Gem, 2.0) };
+    assert!(found(&d, 0.08, approved).is_empty());
+    // Approval does not lift the outer range.
+    let too_high = Choices { approvals: vec![Topic::Emd], ..emd("up", Channel::Gem, 6.0) };
+    assert_eq!(found(&d, 0.08, too_high), ["EMD-02"]);
+}
+
+#[test]
+fn pbg_outside_the_range_is_flagged() {
+    let d = data();
+    for pct in [3.0, 5.0] {
+        assert!(found(&d, 1.0, pbg("central", pct)).is_empty(), "{pct}%");
+    }
+    assert_eq!(found(&d, 1.0, pbg("central", 10.0)), ["PBG-02", "PBG-03"]);
+    assert_eq!(found(&d, 1.0, pbg("central", 2.0)), ["PBG-03"]);
+    assert_eq!(found(&d, 0.08, pbg("up", 10.0)), ["PBG-02", "PBG-05"]);
+}
+
+#[test]
+fn an_expired_order_is_not_used() {
+    let d = data();
+    let on = |date: &str, pct| found(&d, 1.0, Choices { bid_date: date.into(), ..pbg("central", pct) });
+    assert_eq!(on("2022-06-01", 5.0), ["PBG-10"]);
+    assert!(on("2022-06-01", 3.0).is_empty());
+    assert!(on(TODAY, 5.0).is_empty(), "the 3% order has ended");
+}
+
+#[test]
+fn advances_follow_the_payee() {
+    let d = data();
+    let ask = |payee, pct, months, guarantee| {
+        let advance = Some(Advance { payee, pct, months, guarantee });
+        found(&d, 1.0, Choices { advance, ..choices("central", Channel::Gem) })
+    };
+    assert_eq!(ask(Payee::Private, Some(35.0), None, true), ["PAY-03"]);
+    assert!(ask(Payee::Private, Some(30.0), None, true).is_empty());
+    assert!(ask(Payee::Government, Some(35.0), None, true).is_empty());
+    assert_eq!(ask(Payee::Government, Some(41.0), None, true), ["PAY-04"]);
+    assert!(ask(Payee::Maintenance, None, Some(6.0), true).is_empty());
+    assert_eq!(ask(Payee::Maintenance, None, Some(7.0), true), ["PAY-05"]);
+    // A limit in months cannot be checked from a percentage.
+    assert_eq!(ask(Payee::Maintenance, Some(10.0), None, true), ["PAY-05"]);
+    assert_eq!(ask(Payee::Private, Some(10.0), None, false), ["PAY-06"]);
+}
+
+#[test]
+fn milestones_must_add_up() {
+    let d = data();
+    let ask = |m: &[f64]| check_terms(&d, &project(1.0, Choices { milestones: m.to_vec(), ..choices("central", Channel::Gem) })).unwrap();
+    let f = ask(&[40.0, 40.0, 10.0]);
+    assert_eq!(f.len(), 1);
+    assert!(f[0].detail.contains("90%") && f[0].reference.is_none(), "{:?}", f[0]);
+    assert_eq!(ask(&[60.0, 60.0]).len(), 1);
+    assert!(ask(&[40.0, 40.0, 20.0]).is_empty());
+    assert!(ask(&[33.33, 33.33, 33.33]).is_empty(), "thirds are fine");
+    assert!(ask(&[]).is_empty());
+}
+
+#[test]
+fn a_longer_payment_time_gets_an_advisory() {
+    let d = data();
+    let ask = |supply, days| found(&d, 1.0, Choices { supply, payment_days: Some(days), ..choices("central", Channel::Gem) });
+    assert!(ask(Some(Supply::Goods), 10).is_empty());
+    assert_eq!(ask(Some(Supply::Goods), 30), ["PAY-01"]);
+    assert_eq!(ask(Some(Supply::Services), 30), ["PAY-02"]);
+    assert_eq!(ask(None, 30), ["NO-RULE"], "goods or services is not known");
+}
+
+#[test]
+fn ra_is_required_above_the_value_unless_exempted() {
+    let d = data();
+    let ask = |value, ra, approvals: &[Topic]| found(&d, value, Choices { ra, approvals: approvals.to_vec(), ..choices("up", Channel::Gem) });
+    assert_eq!(ask(0.12, Some(false), &[]), ["RA-02"]);
+    assert_eq!(ask(0.12, None, &[]), ["RA-02"], "still to be decided");
+    assert!(ask(0.12, Some(true), &[]).is_empty());
+    assert!(ask(0.12, Some(false), &[Topic::Ra]).is_empty());
+    assert!(ask(0.10, Some(false), &[]).is_empty(), "only above the value");
+    assert!(found(&d, 0.12, Choices { ra: Some(false), ..choices("central", Channel::Gem) }).is_empty());
+}
+
+#[test]
+fn ra_that_does_not_suit_is_flagged() {
+    let d = data();
+    let ask = |ra, suits| {
+        let ra_conditions = [("money_criteria".to_string(), suits)].into();
+        check_terms(&d, &project(1.0, Choices { ra: Some(ra), ra_conditions, ..choices("central", Channel::Gem) }))
+    };
+    let f = ask(true, false).unwrap();
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0].rule, "RA-01");
+    assert!(f[0].detail.contains("measured in money"), "{}", f[0].detail);
+    assert!(ask(true, true).unwrap().is_empty() && ask(false, false).unwrap().is_empty());
+    let unknown = Choices { ra_conditions: [("typo".to_string(), false)].into(), ..choices("central", Channel::Gem) };
+    assert!(check_terms(&d, &project(1.0, unknown)).is_err());
+}
+
+#[test]
+fn a_choice_no_rule_covers_gets_the_standard_advisory() {
+    let d = data();
+    let f = check_terms(&d, &project(1.0, emd("up", Channel::OutsideGem, 2.0))).unwrap();
+    assert_eq!(f.len(), 1);
+    assert_eq!((f[0].rule.as_str(), f[0].severity.as_str()), ("NO-RULE", "advisory"));
+    assert!(f[0].message.starts_with("Advisory \u{2013} no specific rule"));
+}
+
+#[test]
+fn findings_say_when_the_rule_is_not_verified() {
+    let p = project(1.0, emd("central", Channel::Gem, 6.0));
+    let f = check_terms(&data(), &p).unwrap();
+    assert_eq!((f[0].verified, &f[0].reference), (Some(false), &None));
+    let checked = load_with("verified-finding", |t| t["rows"].as_array_mut().unwrap().iter_mut().for_each(|r| r["verified"] = json!(true))).unwrap();
+    let f = check_terms(&checked, &p).unwrap();
+    assert_eq!(f[0].verified, Some(true));
+    assert!(f[0].reference.as_ref().unwrap().contains("page 18"));
+}
+
+/// A new state is only data.
+#[test]
+fn another_state_needs_no_code() {
+    let d = load_with("state", |t| {
+        t["rule_sets"].as_array_mut().unwrap().push(json!({"id": "test-state", "label": "Test State"}));
+        t["rows"].as_array_mut().unwrap().push(json!({
+            "id": "TEST-EMD", "topic": "emd", "kind": "range", "rule_sets": ["test-state"], "channel": "outside_gem",
+            "min_pct": 1, "max_pct": 2, "effective_from": "2026-01-01", "effective_to": null,
+            "source": {"document": "Test order", "date": "2026-01-01", "para": "1", "page": 1},
+            "verified": false, "severity": "high", "message": "Outside the test range."
+        }));
+    })
+    .unwrap();
+    assert!(found(&d, 1.0, emd("test-state", Channel::OutsideGem, 2.0)).is_empty());
+    assert_eq!(found(&d, 1.0, emd("test-state", Channel::OutsideGem, 3.0)), ["TEST-EMD"]);
+    // The GeM rows apply to every buyer on GeM.
+    assert_eq!(found(&d, 1.0, emd("test-state", Channel::Gem, 6.0)), ["EMD-02"]);
+}
+
+// ---------- who goes to RA ----------
+
+#[test]
+fn ra_shortlist_follows_the_chosen_rule() {
+    let d = data();
+    let count = |rule, qualified| {
+        let c = Choices { ra: Some(true), ra_rule: Some(rule), ..choices("central", Channel::Gem) };
+        ra_shortlist(&d, &project(1.0, c), qualified).unwrap().unwrap().bidders
+    };
+    for (qualified, half, h1) in [(0, 0, 0), (1, 1, 1), (2, 2, 2), (3, 3, 3), (4, 2, 3), (5, 3, 4), (7, 4, 6), (10, 5, 9)] {
+        assert_eq!((count(RaRule::Half, qualified), count(RaRule::H1, qualified)), (half, h1), "{qualified} qualified");
+    }
+}
+
+#[test]
+fn ra_shortlist_lists_exceptions_and_needs_a_rule() {
+    let d = data();
+    let c = Choices { ra_rule: Some(RaRule::Half), ..choices("central", Channel::Gem) };
+    let s = ra_shortlist(&d, &project(1.0, c), 7).unwrap().unwrap();
+    assert!(!s.verified && s.reference.is_none());
+    assert!(s.notes.iter().any(|n| n.contains("MSE")) && s.notes.iter().any(|n| n.contains("OEM")));
+    assert!(ra_shortlist(&d, &project(1.0, choices("central", Channel::Gem)), 7).is_err(), "no RA rule chosen");
+    let outside = Choices { ra_rule: Some(RaRule::H1), ..choices("central", Channel::OutsideGem) };
+    assert!(ra_shortlist(&d, &project(1.0, outside), 7).unwrap().is_none(), "the table has no rule outside GeM");
+}

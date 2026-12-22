@@ -1,7 +1,7 @@
 //! EMD, PBG, payment and RA rules. Every limit is a dated row in `data/terms.json`;
 //! this module knows only the kinds of rule, never the values.
 
-use crate::{Data, Project};
+use crate::{Data, Finding, Project};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -72,8 +72,12 @@ pub enum Check {
     NoneBelow { below_cr: f64 },
     NoneUpTo { up_to_cr: f64 },
     Range { min_pct: Option<f64>, max_pct: Option<f64>, recommended_pct: Option<f64> },
-    /// Any other rate needs a recorded approval.
-    UsualRate { pct: f64 },
+    /// Any other rate, or only a higher one, needs a recorded approval.
+    UsualRate {
+        pct: f64,
+        #[serde(default)]
+        only_above: bool,
+    },
     Validity { days: Option<u32>, months: Option<u32>, beyond: Beyond },
     Note,
     PayWithin { days: u32 },
@@ -408,4 +412,202 @@ pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
         }
     };
     Ok(vec![one(Topic::Emd), one(Topic::Pbg)])
+}
+
+// ---------- checks ----------
+
+fn row_finding(r: &Row, severity: &str, message: &str, detail: String) -> Finding {
+    Finding {
+        rule: r.id.clone(),
+        severity: severity.into(),
+        message: message.into(),
+        detail,
+        reference: citation(r),
+        blocks_publish: false,
+        decision: false,
+        verified: Some(r.verified),
+    }
+}
+
+/// A finding that rests on no row of the table, so it never has a citation.
+fn plain_finding(rule: &str, severity: &str, message: &str, detail: String) -> Finding {
+    Finding {
+        rule: rule.into(),
+        severity: severity.into(),
+        message: message.into(),
+        detail,
+        reference: None,
+        blocks_publish: false,
+        decision: false,
+        verified: None,
+    }
+}
+
+fn no_rule(what: &str) -> Finding {
+    plain_finding("NO-RULE", "advisory", "Advisory \u{2013} no specific rule.", format!("The rule table does not cover {what} for this buyer, route and date."))
+}
+
+/// Milestones entered to two decimals, such as 33.33 three times, still count as 100%.
+const MILESTONE_ROUNDING: f64 = 0.01;
+
+fn range_text(min: Option<f64>, max: Option<f64>) -> String {
+    match (min, max) {
+        (Some(lo), Some(hi)) => format!("{lo}% to {hi}%"),
+        (None, Some(hi)) => format!("up to {hi}%"),
+        (Some(lo), None) => format!("{lo}% or more"),
+        (None, None) => "any".into(),
+    }
+}
+
+/// Checks the EMD, PBG, payment and RA choices against the rows that apply.
+pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
+    let (c, rows) = applicable(data, p)?;
+    let known = |id: &String| {
+        data.terms.rows.iter().any(|r| matches!(&r.check, Check::RaConditions { conditions } if conditions.iter().any(|k| k.id == *id)))
+    };
+    if let Some(id) = c.ra_conditions.keys().find(|id| !known(id)) {
+        return Err(format!("Unknown RA condition '{id}'"));
+    }
+    let value = p.value_cr;
+    let mut out = Vec::new();
+
+    for (topic, name) in [(Topic::Emd, "EMD"), (Topic::Pbg, "PBG")] {
+        let Some(pct) = c.pct(topic) else { continue };
+        let mine: Vec<&&Row> = rows.iter().filter(|r| r.topic == topic).collect();
+        if mine.is_empty() {
+            out.push(no_rule(name));
+            continue;
+        }
+        let none_due: Vec<&&&Row> = mine.iter().filter(|r| not_due(r, value)).collect();
+        if !none_due.is_empty() {
+            for r in none_due {
+                out.push(row_finding(r, &r.severity, &r.message, format!("{name} of {pct}% is set for Rs. {value} Cr.")));
+            }
+            continue;
+        }
+        for r in mine {
+            match &r.check {
+                Check::NoneBelow { below_cr } if (value - below_cr).abs() <= EPS => out.push(row_finding(
+                    r,
+                    "advisory",
+                    "The rule does not say what applies at exactly this value.",
+                    format!("It covers values below and above Rs. {below_cr} Cr. Confirm whether {name} is taken."),
+                )),
+                Check::Range { min_pct, max_pct, .. } if min_pct.is_some_and(|lo| pct < lo - EPS) || max_pct.is_some_and(|hi| pct > hi + EPS) => {
+                    out.push(row_finding(r, &r.severity, &r.message, format!("{name} is {pct}%. Allowed: {}.", range_text(*min_pct, *max_pct))));
+                }
+                Check::UsualRate { pct: usual, only_above }
+                    if !c.approvals.contains(&topic) && (pct > usual + EPS || (!only_above && pct < usual - EPS)) =>
+                {
+                    out.push(row_finding(r, &r.severity, &r.message, format!("{name} is {pct}%. The usual rate is {usual}%.")));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if let Some(days) = c.payment_days {
+        let mut covered = false;
+        for r in &rows {
+            let Check::PayWithin { days: limit } = r.check else { continue };
+            covered = true;
+            if days > limit {
+                out.push(row_finding(r, &r.severity, &r.message, format!("Payment is set at {days} days against {limit} days. State it in the ATC.")));
+            }
+        }
+        if !covered {
+            out.push(no_rule(if c.supply.is_none() { "payment time until goods or services is chosen" } else { "payment time" }));
+        }
+    }
+
+    if let Some(a) = &c.advance {
+        let mut covered = false;
+        for r in &rows {
+            match &r.check {
+                Check::AdvanceLimit { payee, max_pct, max_months } if *payee == a.payee => {
+                    covered = true;
+                    for (asked, limit, unit) in [(a.pct, max_pct, "%"), (a.months, max_months, " months' payment")] {
+                        let Some(limit) = limit else { continue };
+                        match asked {
+                            Some(x) if x > limit + EPS => {
+                                out.push(row_finding(r, &r.severity, &r.message, format!("Advance is {x}{unit}. Limit: {limit}{unit}.")));
+                            }
+                            Some(_) => {}
+                            None => out.push(row_finding(
+                                r,
+                                "advisory",
+                                "The advance cannot be checked as entered.",
+                                format!("The limit is {limit}{unit}. Enter the advance in the same way."),
+                            )),
+                        }
+                    }
+                }
+                Check::AdvanceGuarantee if !a.guarantee => {
+                    out.push(row_finding(r, &r.severity, &r.message, "No guarantee is recorded for the advance.".into()));
+                }
+                _ => {}
+            }
+        }
+        if !covered {
+            out.push(no_rule("advance payment"));
+        }
+    }
+
+    let total: f64 = c.milestones.iter().sum();
+    if !c.milestones.is_empty() && (total - 100.0).abs() > MILESTONE_ROUNDING + EPS {
+        out.push(plain_finding("PAY-SUM", "high", "Payment milestones do not add up to 100%.", format!("They add up to {}%.", (total * 100.0).round() / 100.0)));
+    }
+
+    for r in &rows {
+        match &r.check {
+            Check::RaRequiredAbove { above_cr } if value > above_cr + EPS && c.ra != Some(true) && !c.approvals.contains(&Topic::Ra) => {
+                let state = if c.ra.is_none() { "RA is not decided yet" } else { "RA is not chosen" };
+                out.push(row_finding(r, &r.severity, &r.message, format!("{state}, and no approval is recorded. Limit: Rs. {above_cr} Cr.")));
+            }
+            Check::RaConditions { conditions } if c.ra == Some(true) => {
+                let missing: Vec<&str> =
+                    conditions.iter().filter(|k| c.ra_conditions.get(&k.id) == Some(&false)).map(|k| k.label.as_str()).collect();
+                if !missing.is_empty() {
+                    out.push(row_finding(r, &r.severity, &r.message, format!("RA needs {}.", missing.join("; "))));
+                }
+            }
+            _ => {}
+        }
+    }
+    if c.ra == Some(true) && !rows.iter().any(|r| r.topic == Topic::Ra) {
+        out.push(no_rule("RA"));
+    }
+    Ok(out)
+}
+
+// ---------- who goes to RA ----------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Shortlist {
+    pub qualified: u32,
+    /// How many go to RA before the exceptions in `notes`.
+    pub bidders: u32,
+    pub notes: Vec<String>,
+    pub row: String,
+    pub verified: bool,
+    pub reference: Option<String>,
+}
+
+/// How many of the technically qualified bidders go to RA under the chosen rule.
+/// None if the table has no such rule for this buyer, route and date.
+pub fn ra_shortlist(data: &Data, p: &Project, qualified: u32) -> Result<Option<Shortlist>, String> {
+    let (c, rows) = applicable(data, p)?;
+    let chosen = c.ra_rule.ok_or("Choose the RA rule first: half or h1.")?;
+    Ok(rows.iter().find_map(|r| match &r.check {
+        Check::RaSelect { rule, all_up_to, share, drop_highest, notes } if *rule == chosen => {
+            let bidders = if qualified <= *all_up_to {
+                qualified
+            } else {
+                let kept = share.map_or(qualified, |s| (f64::from(qualified) * s - EPS).ceil() as u32);
+                kept.saturating_sub(drop_highest.unwrap_or(0))
+            };
+            Some(Shortlist { qualified, bidders, notes: notes.clone(), row: r.id.clone(), verified: r.verified, reference: citation(r) })
+        }
+        _ => None,
+    }))
 }
