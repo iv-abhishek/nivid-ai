@@ -38,7 +38,7 @@ Modules add up to 24 more sections. All 123 together hold 160 different slots.
 - **Figures** come from the formula engine and the project. A template holds no number of its own.
 - **Rules:** each section lists the rows that apply to it. Only rows that apply to this buyer and route are kept. The existing checks run on the finished draft.
 - **A section with no clause yet** shows its heading and "[Text not written yet]", and is listed.
-- **Unverified clauses** are marked "not verified" in the draft, with no citation.
+- **Unverified clauses** are marked "not verified" in the draft, with no citation. They block the publish copy until the owner verifies them.
 - **Command:** `nivid-engine draft <project> --profile <file>`, as Markdown or `--json`. No Word file yet.
 
 ## Data
@@ -81,7 +81,7 @@ Modules add up to 24 more sections. All 123 together hold 160 different slots.
 | 12 | A slot with no value | `[Missing: …]`, listed, with the question to ask |
 | 13 | EMD, PBG, warranty and delivery | The same everywhere. R017 and R018 find nothing |
 | 14 | A draft with a missing slot or unwritten text | The publish copy is blocked |
-| 15 | A clause that is not verified | Marked, with no citation |
+| 15 | A clause that is not verified, and the same clause verified in a copy of the data | Marked, with no citation, and the publish copy is blocked. Then neither |
 | 16 | An unknown slot, clause, form or module in the data | Loading fails and names it |
 | 17 | The templates and clauses | Contain no figure, buyer, place, brand or RFP name |
 | 18 | A buyer outside GeM | No GeM-only section or row |
@@ -96,7 +96,7 @@ Modules add up to 24 more sections. All 123 together hold 160 different slots.
 
 ## Decisions for the owner
 
-1. **Clauses you have not verified:** may they appear in a draft, marked "not verified", but block the publish copy? Recommended: yes. Rule 3 in `CLAUDE.md` allows verified clauses only, so a published bid should not hold any other.
+1. **Clauses you have not verified:** decided, 23.12.2026. They may appear in a draft, marked "not verified". They block the publish copy.
 2. **Points that GeM's terms already cover,** such as force majeure, disputes and delay damages: on GeM, should the draft point to the GTC and add a clause only where the department wants something tighter or different? Recommended: yes. A second wording can conflict with the GTC, and the draft gets shorter.
 3. **Tiers in the skeleton:** accept them as a start, and correct them when page counts are known? Recommended: yes.
 4. **New data files** for sections, slots and clauses, as above. Recommended: okay. No clause is marked verified.
