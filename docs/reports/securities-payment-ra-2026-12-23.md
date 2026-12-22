@@ -183,9 +183,9 @@ Twelve deliberate mistakes were tried in separate copies. The tests caught all t
 | Works contracts | Not covered |
 | Values inside a draft RFP | Not read from the text. They come from the project file |
 
-## 7. Questions for the owner
+## 7. Owner's decisions, 23 December 2026
 
-1. **Spec example.** The spec shows "GFR 2017 Rule 170; options 2-5%" for EMD. On GeM the range is 0.5% to 5%. Should the example say it is for a bid outside GeM?
-2. **UP outside GeM.** Has UP adopted GFR for purchases outside GeM through any other order?
-
-The owner decided on 23 December 2026 that the UP Micro and Small Enterprises Purchase Policy 2020 is advisory. It is not loaded yet; it is part of TASK-004.
+1. **Spec example.** The EMD "2–5%" example now says "outside GeM", and gives 0.5% to 5% for GeM.
+2. **UP outside GeM.** GFR stays a suggestion there until the owner names an order that adopts it.
+3. **UP small enterprises policy 2020.** It is a government order and nothing found withdraws it, so it is binding, level 4 and in force. It is added in TASK-004.
+4. **Verification.** All 60 rows stay not verified. The owner fills in `docs/verify/TASK-003.md`.

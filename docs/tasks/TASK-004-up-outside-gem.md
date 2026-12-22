@@ -1,52 +1,65 @@
 # TASK-004: UP purchases outside GeM (Phase 1)
 
-**Status:** draft for the owner's review. Nothing is built yet. It was cut down on 23 December 2026, after the owner decided that the UP Procurement Manual (Goods) 2016 is obsolete.
+**Status:** approved by the owner on 23 December 2026, with the changes below. Branch `task/004-up-outside-gem`.
 
-**Already done in TASK-003:** the manual's EMD, PBG, payment and RA points are loaded as suggestions. They never warn or block.
+**Goal:** add UP's own binding rules for purchases outside GeM: the small enterprises policy of 2020, and the approval needed to buy outside GeM.
 
-**Goal:** add the points below for UP purchases outside GeM. The 2020 policy only suggests; the 2024 GeM order is binding.
+**Not in this task:** works; clause wording; the startup scheme of 2026 (no government order found); any change to what applies on GeM.
 
-**Not in this task:** services, consultancy and works; clause wording; liquidated damages; new calculations from the 2016 manual.
+## Owner's decisions, 23 December 2026
 
-## Points to add
+1. "Agrim dhan" means EMD.
+2. The 2020 policy is level 4, binding and in force, if it is a government order that nothing withdraws. It is one (see below).
+3. GFR stays a suggestion for UP outside GeM until the owner names an order that adopts it there.
+4. Every row starts as `verified: false`.
 
-The owner decided on 23 December 2026 to treat the 2020 policy as advisory. Its rows are level 5: they suggest, and never warn or block. The 2024 GeM order is a state order, level 4.
+## Why the 2020 policy is binding
 
-Page means the PDF page. All rows start as **not verified**.
+- It is a government order, number 7/2020/151/18-2-2020-63(LU)/2012 of 19 March 2020, issued under section 11 of the MSMED Act 2006 (p. 1).
+- It ends the 2014 policy and tells departments to comply strictly (p. 5, paras 2 and 3).
+- UP's GeM order of 26 November 2024 still applies it by number (para 15, p. 5).
+- Two web searches on 23 December 2026 found no order that withdraws or replaces it. That is not proof that there is none.
+- One [CSIS article](https://www.csis.org/analysis/encouraging-small-business-procurement-indian-states) says UP announced a 25% policy but did not notify it. The signed order above says otherwise.
 
-| Point | What it says | Source |
-|---|---|---|
-| Buying outside GeM | Only when unavoidable, after consulting the MSME department or GeM, with approval at the proper level | UP GeM order 57/18-2-2024-97(L.U.)/2016, 26 November 2024, para 13, p. 5. The Hindi text was badly extracted |
-| Micro and small enterprises: deposit | Exempt from paying "agrim dhan"; tender papers are free | [UP Micro and Small Enterprises Purchase Policy 2020](https://msme.up.gov.in/doc/Policies/PurchasePolicy2020.pdf), order 7/2020/151/18-2-2020-63(LU)/2012, 19 March 2020, para 4.2, p. 3 |
-| Micro and small enterprises: price matching | If quoted within 15% of L1, they may match L1 and supply up to 25% of the tender value | Same policy, para 4.1.1, p. 3 |
-| Micro and small enterprises: yearly target | At least 25% of a department's yearly purchase | Same policy, para 2.1, p. 1 |
+## Rows to add
 
-## Not loaded, and why
+All are for UP buyers, outside GeM, level 4, binding, in force, for goods and services. Page means the PDF page.
 
-- **Startup scheme 2026.** [News reports](https://startupfeed.in/up-startup-procurement-scheme-rs-50-lakh-orders/) say the UP cabinet approved direct purchase from registered startups up to Rs. 50 lakh on 9 October 2026. No government order was found.
-- **The UP order of 31 May 2021** on relief for small enterprises and startups. It is written around GeM.
-- **Services outside GeM.** A web search found no UP manual for services. That does not prove there is none.
+| Point | What the row does | Source |
+| --- | --- | --- |
+| EMD from small enterprises | Note under EMD: micro and small enterprises are exempt. Warn if the draft asks them for EMD | 2020 policy, para 4.2.2, p. 3 |
+| Tender fee from small enterprises | Warn if the draft asks them to pay for tender papers | 2020 policy, para 4.2.1, p. 3 |
+| Price matching | Note: if L1 is not a micro or small enterprise, one quoting within 15% of L1 may match L1 and supply up to 25% of the tender value | 2020 policy, para 4.1.1, p. 3 |
+| Yearly target | Note: at least 25% of yearly purchase from micro and small enterprises; within it 3% from women, 4% from SC/ST and 5% from green enterprises | 2020 policy, paras 2.1 and 2.1.1, pp. 1-2 |
+| Buying outside GeM | Warn if no approval is recorded. It is allowed only when unavoidable, after consulting the MSME department or GeM, with approval of the competent level | UP GeM order 57/18-2-2024-97(L.U.)/2016, 26 November 2024, para 13, p. 5 |
 
-## Steps
+## Behaviour to keep
 
-Tests come first in each step. Commit and push after each.
+- The draft's requests are entered by the department in `atc_asks`, as in TASK-003. Outside GeM the message says "draft", not "ATC".
+- A note says nothing about a percentage. If only notes cover EMD, the engine still says "Advisory – no specific rule" for the percentage.
+- The approval is recorded in `approvals`, as for EMD and RA.
+- No document, state or buyer name in the code.
 
-1. Add the three 2020 policy points as advisory rows. Show one suggestion, not two, where the 2016 manual already says the same about EMD.
-2. Add the 2024 order's rule as a binding row, with a check that buying outside GeM has a recorded approval. If none is recorded, it warns.
-3. Report, then stop for review.
+## Tests that must pass
 
-## Tests
+| # | Case | Expected |
+| --- | --- | --- |
+| 1 | UP, outside GeM, draft asks small enterprises for EMD | Warning, level 4, source is the 2020 policy |
+| 2 | UP, outside GeM, draft asks small enterprises for a tender fee | Warning, level 4 |
+| 3 | UP, outside GeM, draft asks for neither | No such warning |
+| 4 | UP, outside GeM, no approval recorded | Warning, level 4, source is the 2024 order |
+| 5 | Same, approval recorded | No such warning |
+| 6 | Central buyer, outside GeM, or UP on GeM | None of the new rows appear |
+| 7 | UP, outside GeM | The EMD exemption reaches the user once, not twice |
+| 8 | UP, outside GeM | The price matching and yearly target notes reach the user as advisories, not warnings |
+| 9 | UP, outside GeM, EMD percentage chosen | "No specific rule" is still shown for the percentage |
+| 10 | UP, outside GeM | GFR rows still show only as suggestions |
+| 11 | A new state with the same kinds of rows | Works from data alone |
+| 12 | Every new row | `verified` is false and no para or page is shown |
+| 13 | Bid dated before a row starts | That row is not used |
 
-- A small enterprise point from the 2020 policy shows as a suggestion, never a warning, and never blocks the publish copy.
-- It does not show for central buyers or on GeM.
-- The EMD exemption shows once, not twice.
-- UP buyer, outside GeM, no approval recorded: warning. Approval recorded: no warning.
-- Central buyer outside GeM: this UP rule does not apply.
+## Done when
 
-## Decisions for the owner
-
-1. **Approve this task?** Approving it accepts the points below.
-2. **"Agrim dhan"** in the 2020 policy is read as EMD.
-3. **Status of the 2020 policy.** Nothing found says it was withdrawn, so its rows are marked in force but advisory. Its label will not say "obsolete".
-
-Not needed to start: whether another UP order adopts GFR outside GeM. Until one is named, GFR only suggests there, and the engine has no binding EMD or PBG rule for these purchases.
+- All tests pass and `cargo clippy --all-targets -- -D warnings` is clean, also on Windows in CI.
+- The report lists every new row with document, para and page, and `docs/verify/TASK-004.md` has one line per row for the owner to fill.
+- The pull request is open. The owner merges it.
