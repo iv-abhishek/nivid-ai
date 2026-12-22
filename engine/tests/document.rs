@@ -428,7 +428,7 @@ fn ordinary_sentences_do_not_block_the_publish_copy() {
 
 #[test]
 fn any_annexure_is_a_form_unless_it_is_the_buyers_own() {
-    for title in ["Price Bid", "BOQ", "Bill of Quantities", "Bidder Details", "Indemnity Bond", "Pre-bid Queries", "MAF", "Non-Disclosure Agreement", "Site Survey Sheet"] {
+    for title in ["Price Bid", "Bidder Details", "Indemnity Bond", "Pre-bid Queries", "MAF", "Non-Disclosure Agreement"] {
         quiet("R020", &[&format!("Annexure 7: {title}\nName: ______")]);
     }
     quiet("R020", &["Form T-1: Bidder Particulars\nName: ______", "TECH-1: Covering Letter\nName: ______", "CHECKLIST FOR BIDDERS\nName: ______", "LETTER OF BID\nName: ______"]);
@@ -608,4 +608,110 @@ fn smaller_points_of_reading() {
         &format!("{right}\nThe first training is given at the site. All bills are paid within 9 days."),
         &format!("{right}\nThe first training {}is held within 9 days.", "at the site of the office ".repeat(6)),
     ]);
+}
+
+// ---------- found by the second review ----------
+
+/// The blank is reported, but only as a question to the user.
+fn asks(texts: &[&str]) {
+    for t in texts {
+        let f = only("R020", t);
+        assert!(f.len() == 1 && !f[0].blocks_publish && f[0].severity == "medium", "{t}: {f:?}");
+    }
+}
+
+fn blocks(texts: &[&str]) {
+    for t in texts {
+        assert!(only("R020", t).iter().any(|f| f.blocks_publish), "{t}");
+    }
+}
+
+#[test]
+fn a_blank_in_the_buyers_own_annexure_is_never_passed_over() {
+    for title in [
+        "Delivery Schedule", "Technical Requirements", "Bid Data Sheet", "Special Conditions of Contract", "Terms & Conditions", "Eligibility Criteria",
+        "Evaluation Criteria", "Payment Schedule", "Penalties", "Project Timeline", "List of Consignees", "List of Hospitals", "Site Details",
+    ] {
+        blocks(&[&format!("Annexure 7: {title}\nThe number of sites is ______.")]);
+    }
+    // It may be the buyer's or the bidder's to fill: the user is asked, once for each annexure.
+    for title in ["BOQ", "Bill of Quantities", "Site Survey Sheet", "Compliance to Technical Specifications", "Acceptance of Terms and Conditions", "Service Level Agreement"] {
+        asks(&[&format!("Annexure 7: {title}\nQuantity: ______\nRate: ______")]);
+    }
+}
+
+#[test]
+fn forms_under_other_headings_do_not_block() {
+    for title in ["Schedule C: Price Bid", "Schedule 2: Schedule of Rates", "Section 6: Bid Forms", "Section VII: Contract Forms", "Part III: Forms", "FORM A", "Self-Declaration"] {
+        quiet("R020", &[&format!("{title}\nName: ______")]);
+    }
+}
+
+#[test]
+fn a_form_ends_only_at_a_real_heading() {
+    let form = "Annexure 2: Covering Letter";
+    quiet("R020", &[
+        &format!("{form}\nWe enclose:\nAnnexure 3 (Bid Capacity)\nSignature: ______\nAnnexure 3: Bid Capacity Statement"),
+        &format!("{form}\nSection 4 of the RFP applies\nSignature: ______"),
+        &format!("{form}\nChapter 4 terms accepted\nSignature: ______"),
+        &format!("{form}\nTERMS AND CONDITIONS ACCEPTED\nSignature: ______"),
+        &format!("{form}\nLocation of the main factory\nSignature: ______"),
+    ]);
+    blocks(&[&format!("{form}\nName: ____\n6. EVALUATION CRITERIA\nSites: ______"), &format!("{form}\nName: ____\nSection 4: Evaluation\nSites: ______")]);
+    // Such a line may also be a line of the form.
+    asks(&[&format!("{form}\nName: ____\n5. Scope of Work\nSites: ______"), &format!("{form}\nName: ____\nPayment Terms\nSites: ______")]);
+}
+
+#[test]
+fn a_pbg_that_runs_past_the_obligations_or_is_renewed_does_not_end_early() {
+    let text = |pbg: &str| format!("{WARRANTY}\nThe PBG shall {pbg}.");
+    for pbg in [
+        "remain valid for 60 days from the date of completion of all contractual obligations of the supplier including warranty obligations",
+        "be valid for 60 days from the date of expiry of the warranty",
+        "be valid for 1 year and shall be renewed every year till the end of the warranty",
+    ] {
+        quiet("R018", &[&text(pbg)]);
+    }
+    for pbg in ["PBG validity | 24 months", "Validity of PBG | 24 months", "The PBG shall be valid for not less than 24 months."] {
+        one_each("R018", &[&format!("{WARRANTY}\n{pbg}")]);
+    }
+    for row in ["Warranty | 1 yr", "Warranty (OEM) | 1 year", "1 year OEM warranty"] {
+        one_each("R018", &[&format!("{WARRANTY}\nSee Schedule A.\nSchedule A: Items\nLantern\n{row}")]);
+    }
+}
+
+#[test]
+fn usual_wordings_of_a_figure_are_read() {
+    for (right, others) in [
+        ("EMD | Rs. 64 lakh", vec!["EMD payable by the bidder is Rs. 72 lakh.", "The bidder shall deposit Rs. 72 lakh as EMD."]),
+        ("PBG | 5%", vec!["The supplier shall furnish 3% of the contract value as PBG.", "The PBG value shall be 3%.", "Performance Security: 3 (three) percent"]),
+        ("Bid validity | 180 days", vec!["Bids must be valid for 120 days.", "Validity of bid | 120 days", "Tender validity shall not be less than 120 days."]),
+        ("Warranty | 3 years", vec![
+            "The warranty shall be provided for 5 years.", "Warranty period from the date of installation: 5 years", "It has 5 years OEM warranty.", "It has 5 years on-site comprehensive warranty.",
+        ]),
+        ("Delivery period | 45 days", vec!["Delivery: within 60 days", "Delivery time | 60 days", "The goods shall be delivered within 60 days."]),
+    ] {
+        for o in others {
+            one_each("R017", &[&format!("{right}\n{o}")]);
+        }
+    }
+    // The value of the figure before is not this one's.
+    quiet("R017", &["EMD | 2%\nPBG | 5%\nEMD 2% PBG 5%", "Warranty | 3 years\nWarranty services within 2 days.", "Delivery period | 45 days\nDefective goods shall be delivered within 7 days."]);
+}
+
+#[test]
+fn more_notes_and_blanks() {
+    blocks(&["Number of sites: TBC", "Number of sites: to be decided later", "Sites (to be confirmed later)", "Bid opens on __/__/2026."]);
+    quiet("R020", &["Signature of the bidder: ______", "Bidder's Name: ________"]);
+}
+
+#[test]
+fn who_fills_a_part_follows_its_title() {
+    blocks(&[
+        "Schedule A: Lamps\nSites: ______",
+        "Annexure 7\nScope of Work\nSites: ______",
+        "Section 5 is about the Bid Forms\nSites: ______",
+    ]);
+    // Asked once for each annexure.
+    assert_eq!(only("R020", "Annexure 7: BOQ\nQuantity: ______\nAnnexure 8: Site Survey Sheet\nSites: ______\nFloors: ______").len(), 2);
 }

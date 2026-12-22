@@ -575,7 +575,7 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
             "text_pattern" => {
                 let Some(re) = &r.regex else { continue };
                 for (line, place) in lines.iter().zip(&places) {
-                    let blank = |m: &str| place.to_fill_in && r.form_blank_regex.as_ref().is_some_and(|b| b.is_match(m));
+                    let blank = |m: &str| place.filler == document::Filler::Bidder && r.form_blank_regex.as_ref().is_some_and(|b| b.is_match(m));
                     if let Some(at) = first_hit_unless(line, re, r.except_regex.as_ref(), blank) {
                         out.push(finding(r, snippet(line, at)));
                     }

@@ -1,6 +1,6 @@
 # TASK-007 — Document checks: annexures, figures, time limits, blanks
 
-**Status: draft, 23.12.2026. The planning chat chose the checks. Waiting for the owner's approval. Nothing is built. It is built after TASK-006.**
+**Status: approved by the owner and built, 23.12.2026. The planning chat chose the checks. See the [report](../reports/document-checks-2026-12-23.md).**
 
 **Goal:** the checker catches the faults that the study of 12 reference RFPs found and today's rules miss, with fewer false alarms.
 
@@ -93,7 +93,7 @@ The checker reads plain text today. Table cells arrive as text split by `|`, and
 
 **Decided by the planning chat, 23.12.2026:** N1 to N6, F1, F2 and F4 now. N7 to N10 and N13 next. F3 after the Word reader.
 
-**For the owner**
+**Decided by the owner, 23.12.2026**
 
-1. **New rows in `data/rules.json`:** R016 to R021, as above. Recommended: okay.
-2. **Do any of them block the publish copy?** Recommended: only R020, since a blank or drafting note must not be published. The others warn.
+1. New rows R016 to R021 in `data/rules.json`: okay.
+2. Only R020 blocks the publish copy. The others warn.

@@ -77,6 +77,9 @@ struct Measure {
     not_after: Option<Regex>,
     #[serde(default)]
     before: usize,
+    /// The only words that may stand between a value and a label that follows it.
+    #[serde(default, deserialize_with = "some_pattern")]
+    before_words: Option<Regex>,
     #[serde(default, deserialize_with = "some_pattern")]
     stop: Option<Regex>,
     /// Whether the start of the time limit is compared too.
@@ -106,6 +109,9 @@ struct Pbg {
     before: Regex,
     #[serde(deserialize_with = "pattern")]
     from_go_live: Regex,
+    /// A PBG that is renewed does not end at the time first given.
+    #[serde(deserialize_with = "pattern")]
+    renewed: Regex,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -122,6 +128,8 @@ pub(crate) struct DocumentTable {
     buyer_title: Regex,
     #[serde(deserialize_with = "pattern")]
     form_title: Regex,
+    #[serde(deserialize_with = "pattern")]
+    form_words: Regex,
     #[serde(deserialize_with = "pattern")]
     gap: Regex,
     anchors: Vec<Anchor>,
@@ -140,12 +148,20 @@ pub(crate) struct DocumentTable {
 /// A part by the position of its kind in the data, and its number: (0, "4") is Annexure 4.
 type PartId = (usize, String);
 
+/// Who fills the blanks of a part.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) enum Filler {
+    #[default]
+    Buyer,
+    Bidder,
+    Unclear,
+}
+
 /// What is known about one line of the text.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Place {
     pub in_form: bool,
-    /// Inside a form, or an annexure that is not the buyer's own text.
-    pub to_fill_in: bool,
+    pub filler: Filler,
     /// A line of the contents list.
     pub contents: bool,
     title: bool,
@@ -156,6 +172,11 @@ pub(crate) struct Place {
 
 static PAGE_AT_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\S[\s.\u{2026}]+(?:\d{1,3}|[ivxl]{1,6})\s*$").expect("valid pattern"));
 static CHAPTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?i:section|chapter)[\s-]+(?:[IVXLC]+|\d+)\b").expect("valid pattern"));
+/// "Section 4 of the RFP applies" is not a heading. "Section 4: Scope" is.
+static CHAPTER_TITLE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*(?i:section|chapter)[\s-]+(?:[IVXLC]+|\d+)\s*(?:$|[:.|\u{2013}\u{2014}-]|[A-Z(])").expect("valid pattern"));
+/// "5. Scope of Work", or the same without a number.
+static SMALL_HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:\d+(?:\.\d+)*\.?\s+)?[A-Z][^|_:.]{2,60}$").expect("valid pattern"));
 static NUMBER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[\s:\u{2013}\u{2014}-]*|\.)(?:(?i:no)\b\.?\s*)?(\d{1,2}[A-Z]?|[IVX]{1,5}|[A-Z])\b").expect("valid pattern"));
 static SEPARATOR: LazyLock<Regex> =
@@ -248,6 +269,12 @@ fn is_sentence(line: &str) -> bool {
     VERB.is_match(line) && !line.trim().contains("  ")
 }
 
+/// "Scope of Work" is a heading. "Location of the main factory" is a line of a form.
+fn in_title_case(line: &str) -> bool {
+    const SHORT: usize = 3;
+    line.split_whitespace().all(|w| w.len() <= SHORT || !w.starts_with(char::is_lowercase))
+}
+
 /// The part whose title this line looks like, such as "Annexure 4 - Bid Form", and
 /// whether it is only a row of a table.
 fn title(t: &DocumentTable, line: &str) -> Option<(PartId, bool)> {
@@ -303,31 +330,50 @@ pub(crate) fn layout(data: &Data, lines: &[&str]) -> Vec<Place> {
     }
     titles.values().for_each(|i| out[*i].title = true);
     let at: BTreeMap<usize, PartId> = titles.into_iter().map(|(id, i)| (i, id)).collect();
-    let (mut part, mut in_form, mut to_fill_in) = (None, false, false);
+    let (mut part, mut in_form, mut filler) = (None, false, Filler::Buyer);
     for (i, line) in lines.iter().enumerate() {
         if !out[i].contents {
-            let goes_on = is_sentence(line) || (part.is_some() && !at.contains_key(&i) && SUB_PART.is_match(line));
+            let titled = at.get(&i);
+            // A list of enclosures names an annexure, but does not start it.
+            let named = titled.is_none() && title(t, line).is_some();
+            let chapter = CHAPTER_TITLE.is_match(line);
+            let goes_on = is_sentence(line) || named || (CHAPTER.is_match(line) && !chapter) || (part.is_some() && titled.is_none() && SUB_PART.is_match(line));
             let form = if goes_on { None } else { starts_form(lines, i) };
-            // "5. SCOPE OF WORK" ends a form, though it names no part.
-            let heading = !line.chars().any(char::is_lowercase) && line.chars().any(char::is_alphabetic);
-            if heading && !at.contains_key(&i) && !line.contains('|') && t.buyer_title.is_match(line) {
-                (part, in_form, to_fill_in) = (None, false, false);
-            } else {
-                in_form = form.unwrap_or(in_form);
-                to_fill_in = t.form_title.is_match(line) || form.unwrap_or(to_fill_in);
-            }
-            if let Some(id) = at.get(&i) {
+            in_form = form.unwrap_or(in_form);
+            let buyers = |s: &str| t.buyer_title.is_match(s);
+            let forms = |s: &str| t.form_words.is_match(s);
+            if let Some(id) = titled {
                 // The title may be on the next line.
                 let next = lines[i + 1..].iter().find(|l| !l.trim().is_empty()).copied().unwrap_or("");
-                let whole = if line.trim().chars().count() < 16 { format!("{line} {next}") } else { line.to_string() };
-                to_fill_in = in_form || (!t.parts[id.0].body && !t.buyer_title.is_match(&whole));
+                let bare = mentions(t, line).first().is_some_and(|m| !line[m.end..].contains(char::is_alphabetic));
+                let whole = if bare { format!("{line} {next}") } else { line.to_string() };
+                filler = match (in_form || forms(&whole), buyers(&whole)) {
+                    (true, false) => Filler::Bidder,
+                    (true, true) if in_form => Filler::Bidder,
+                    (false, true) => Filler::Buyer,
+                    (false, false) if t.parts[id.0].body => Filler::Buyer,
+                    _ => Filler::Unclear,
+                };
                 part = Some(id.clone());
-            } else if CHAPTER.is_match(line) && !goes_on {
-                part = None;
+            } else if !goes_on && t.form_title.is_match(line) {
+                filler = Filler::Bidder;
+            } else if let Some(form) = form {
+                filler = if form { Filler::Bidder } else { Filler::Buyer };
+                if chapter {
+                    part = None;
+                }
+            } else if !goes_on && SMALL_HEADING.is_match(line) && buyers(line) && !forms(line) {
+                if !line.chars().any(char::is_lowercase) {
+                    // "5. SCOPE OF WORK" ends a form, though it names no part.
+                    (part, in_form, filler) = (None, false, Filler::Buyer);
+                } else if filler == Filler::Bidder && in_title_case(line) {
+                    // It may also be a line of the form.
+                    filler = Filler::Unclear;
+                }
             }
         }
         out[i].in_form = in_form && !out[i].contents;
-        out[i].to_fill_in = to_fill_in && !out[i].contents;
+        out[i].filler = filler;
         out[i].part = part.clone();
     }
     out
@@ -379,7 +425,7 @@ static MONEY: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .expect("valid pattern")
 });
-static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(\d+(?:\.\d+)?)\s*(?:%|per ?cent)").expect("valid pattern"));
+static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(\d+(?:\.\d+)?)\s*(?:\([a-z -]+\)\s*)?(?:%|per ?cent)").expect("valid pattern"));
 
 const WORDS: [(&str, f64); 29] = [
     ("one", 1.0), ("two", 2.0), ("three", 3.0), ("four", 4.0), ("five", 5.0), ("six", 6.0), ("seven", 7.0), ("eight", 8.0), ("nine", 9.0),
@@ -391,7 +437,7 @@ const WORDS: [(&str, f64); 29] = [
 static DURATION: LazyLock<Regex> = LazyLock::new(|| {
     let word = WORDS.iter().filter(|(w, _)| *w != "and").map(|(w, _)| *w).collect::<Vec<_>>().join("|");
     let words = format!(r"\b(?:{word})\b(?:[\s-]+(?:and\s+)?(?:{word})\b)*");
-    let unit = r"[\s-]*(working\s|business\s|calendar\s)?\s*(day|week|month|year)s?\b(?:\s*(?:and\s+|,\s*)?(\d{1,2})\s*months?\b)?";
+    let unit = r"[\s-]*(working\s|business\s|calendar\s)?\s*(day|week|month|year|yr)s?\b(?:\s*(?:and\s+|,\s*)?(\d{1,2})\s*months?\b)?";
     Regex::new(&format!(r"(?i)(?:(?:{words}\s*)?\(\s*(\d{{1,4}})\s*\)|\b(\d{{1,4}}(?:\.\d+)?)(?:\s*\([a-z][a-z -]*\))?|({words})){unit}")).expect("valid pattern")
 });
 
@@ -488,7 +534,7 @@ fn read(t: &DocumentTable, m: &Measure, line: &str) -> Vec<Reading> {
         let shift = label.start() - lead.len();
         let close = |(_, _, end): &(Value, usize, usize)| {
             let gap = &lead[*end..];
-            gap.chars().count() <= m.before && !gap.contains('|')
+            gap.chars().count() <= m.before && m.before_words.as_ref().is_none_or(|w| w.is_match(gap))
         };
         let earlier = if m.before > 0 { values(t, m.kind, lead).pop().filter(close) } else { None };
         let earlier = earlier.map(|(v, a, b)| (v, shift + a, shift + b));
@@ -497,7 +543,7 @@ fn read(t: &DocumentTable, m: &Measure, line: &str) -> Vec<Reading> {
             let (v, a, b) = values(t, m.kind, rest).into_iter().next()?;
             let gap = &rest[..a];
             let ends = SENTENCE_END.is_match(&rest[..rest[a..].chars().next().map_or(a, |c| a + c.len_utf8())]);
-            let blocked = if m.direct { !t.gap.is_match(gap) } else { m.stop.as_ref().is_some_and(|s| s.is_match(gap)) };
+            let blocked = (m.direct && !t.gap.is_match(gap)) || m.stop.as_ref().is_some_and(|s| s.is_match(gap));
             ((m.direct || !ends) && !blocked && gap.chars().count() <= window).then_some((v, label.end() + a, label.end() + b))
         };
         let Some((value, start, end)) = earlier.or_else(later) else { continue };
@@ -567,9 +613,19 @@ pub fn check_document(data: &Data, project: Option<&Project>, text: &str) -> Res
             "pbg_and_warranty" => pbg_and_warranty(r, data, project, &doc, &mut out)?,
             "time_limits_agree" => out.extend(data.document.events.iter().filter_map(|m| disagreement(r, m, None, doc.readings(m)))),
             "blank_or_note_outside_form" => {
-                for (line, _) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| !p.to_fill_in && !p.contents) {
-                    let hit = r.regex.as_ref().and_then(|re| crate::first_hit(line, re, r.except_regex.as_ref()));
-                    out.extend(hit.map(|at| finding(r, snippet(line, at))));
+                // For a part that may be a form, the user is asked once.
+                let mut unclear: BTreeMap<&Option<PartId>, (usize, String)> = BTreeMap::new();
+                for (line, place) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| p.filler != Filler::Bidder && !p.contents) {
+                    let Some(at) = r.regex.as_ref().and_then(|re| crate::first_hit(line, re, r.except_regex.as_ref())) else { continue };
+                    if place.filler == Filler::Unclear {
+                        unclear.entry(&place.part).or_insert_with(|| (0, snippet(line, at))).0 += 1;
+                    } else {
+                        out.push(finding(r, snippet(line, at)));
+                    }
+                }
+                for (part, (n, first)) in unclear {
+                    let name = part.as_ref().map_or("A part".into(), |id| doc.name(id));
+                    out.push(Finding { blocks_publish: false, ..minor(r, format!("{name}: {n} line(s). First: \"{first}\"")) });
                 }
             }
             "symbol" => {
@@ -670,6 +726,9 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
     for x in doc.readings(&t.pbg.validity) {
         let time = x.value.days();
         let relative = t.pbg.obligations.is_match(&x.after);
+        if t.pbg.renewed.is_match(&x.after) {
+            continue;
+        }
         let beyond = if t.pbg.before.is_match(&x.after) && relative {
             -time
         } else if (t.pbg.beyond.is_match(&x.after) && relative) || (t.pbg.plus.is_match(&x.between) && t.pbg.obligations.is_match(&x.between)) {
