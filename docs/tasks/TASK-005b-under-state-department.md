@@ -8,7 +8,7 @@
 
 ## Behaviour
 
-- **Two profile fields:** `under_state_department` (true or false) and `state_department` (the department's name). True without a name is refused.
+- **Two profile fields:** `under_state_department` (true or false) and `state_department` (the department's name). True without a name is refused, and so is a name with false. The same holds in a project file.
 - **When true:** GFR and central manual rows bind as they do for a department of that State: on GeM only, and for bids from the date of the order.
 - **When false or missing:** `adopts_gfr` stays false, those rows only suggest, and the missing details list it.
 - **Which bodies:** data, in each rule set of `data/terms.json`. Today: UP societies, autonomous bodies and PSUs. Local bodies are not included, because the owner has not decided on them.

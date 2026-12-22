@@ -4,7 +4,7 @@ A UP society, autonomous body or PSU can now say in its profile that it is under
 
 ## What was done
 
-- **Two profile fields:** `under_state_department` (true or false) and `state_department` (the name). True without a name is refused.
+- **Two profile fields:** `under_state_department` (true or false) and `state_department` (the name). True without a name is refused, in a profile and in a project file. So is a name with "false".
 - **Which bodies are covered is data,** in `data/terms.json`, with the order, para 1 and page 2. The code names no body, State or order.
 
 | Buyer in UP | GFR and central manual rows |
@@ -18,8 +18,14 @@ An adopting order recorded in the profile still works as before.
 
 ## Test results
 
-- 185 tests pass on the Mac and clippy is clean. 12 tests are new and cover all 11 cases in the task.
+- 189 tests pass on the Mac and clippy is clean. 16 tests are new and cover all 11 cases in the task.
 - CI runs the same checks on Windows, Mac and Linux; check it on the pull request.
+
+## What the review found
+
+- GFR could bind when a project file ticked the box but named no department. It is now refused.
+- The tests missed 3 of 12 planted mistakes. Tests were added for them.
+- In 192 comparisons with the version before, nothing changed when the new fields were not used.
 
 ## Files changed
 
@@ -30,7 +36,7 @@ An adopting order recorded in the profile still works as before.
 ## Known limits
 
 - The order does not define "institutions under them" on the pages read (1 and 2). The engine relies on what the profile says and cannot check it.
-- The project file can hold the true or false answer, but not the department's name.
+- Para 4(i) on page 2 mentions institutions and autonomous bodies under departments, for registering on GeM. That supports the reading, but it is not a definition.
 
 ## Decision for the owner
 

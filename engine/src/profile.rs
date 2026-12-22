@@ -3,7 +3,7 @@
 //! because any of them could be an officer's name. Officers are named by their position.
 
 use crate::precedence::Adoption;
-use crate::terms::is_date;
+use crate::terms::{is_date, state_department_error};
 use crate::{Choices, Data, Finding, Project, finding, is_indic};
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
@@ -158,9 +158,7 @@ impl Profile {
                 out.push("The adopting order needs a real date, as YYYY-MM-DD".into());
             }
         }
-        if self.under_state_department == Some(true) && blank(&self.state_department) {
-            out.push("The State department over this body must be named".into());
-        }
+        out.extend(state_department_error(self.under_state_department, self.state_department.as_deref()).map(String::from));
         if let Some(format) = &self.title_format {
             for c in PLACEHOLDER.captures_iter(format).filter(|c| !PLACEHOLDERS.contains(&&c[1])) {
                 // Only a plain word is repeated: anything else could be a name.
@@ -248,6 +246,10 @@ impl Profile {
             if c.under_state_department.is_some_and(|a| self.under_state_department.is_some_and(|b| a != b)) {
                 return Err("The project and the profile do not agree on whether a State department is over this body".into());
             }
+            if c.state_department.is_some() && self.state_department.is_some() && c.state_department != self.state_department {
+                return Err(differ("State department"));
+            }
+            c.state_department = c.state_department.take().or_else(|| self.state_department.clone());
             c.entity_type = c.entity_type.take().or_else(|| self.entity_type.clone());
             c.gfr_adoption = c.gfr_adoption.take().or_else(|| self.gfr_adoption.clone());
             c.under_state_department = c.under_state_department.or(self.under_state_department);

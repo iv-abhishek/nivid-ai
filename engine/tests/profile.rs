@@ -1047,14 +1047,62 @@ fn b08_only_a_state_can_have_the_setting_and_its_date_must_be_real() {
 
 #[test]
 fn b09_project_and_profile_must_agree() {
-    let mut start = buying("up", Channel::Gem, TODAY);
-    start.terms.as_mut().unwrap().under_state_department = Some(false);
-    assert!(under("up", "society").apply(&data(), &start).err().unwrap().contains("State department"));
-    start.terms.as_mut().unwrap().under_state_department = Some(true);
-    assert!(under("up", "society").apply(&data(), &start).is_ok());
-    // A project file can say it without a profile.
-    start.terms.as_mut().unwrap().entity_type = Some("society".into());
-    assert_eq!(advance_severity(&start), "high");
+    let refused = |p: &Project| under("up", "society").apply(&data(), p).err().unwrap().contains("State department");
+    assert!(refused(&says_under(Some(false), None)));
+    assert!(refused(&says_under(Some(true), Some("Department of Wombats"))), "another department");
+    // The profile fills in the name that the project leaves out.
+    let filled = applied(&under("up", "society"), &says_under(Some(true), None));
+    assert_eq!(filled.terms.unwrap().state_department.as_deref(), Some("Department of Lanterns"));
+}
+
+/// A UP project of a society that itself says whether a department is over it.
+fn says_under(given: Option<bool>, name: Option<&str>) -> Project {
+    let mut p = buying("up", Channel::Gem, TODAY);
+    let c = p.terms.as_mut().unwrap();
+    c.entity_type = Some("society".into());
+    c.under_state_department = given;
+    c.state_department = name.map(Into::into);
+    p
+}
+
+#[test]
+fn b09_a_project_can_say_it_without_a_profile_but_must_name_the_department() {
+    assert_eq!(advance_severity(&says_under(Some(true), Some("Department of Lanterns"))), "high");
+    for name in [None, Some(" ")] {
+        let p = says_under(Some(true), name);
+        assert!(check_terms(&data(), &p).unwrap_err().contains("State department"));
+        assert!(securities(&data(), &p).unwrap_err().contains("State department"));
+    }
+}
+
+#[test]
+fn b09_the_projects_own_answer_is_kept_when_the_profile_is_silent() {
+    let p = says_under(Some(true), Some("Department of Lanterns"));
+    let silent = Profile { rule_set: "up".into(), ..minimal() };
+    let result = silent.apply(&data(), &p).unwrap();
+    assert_eq!(advance_severity(&result.project), "high");
+    // The notes are about the project as filled in, not about the profile alone.
+    assert!(result.notes.is_empty(), "{:?}", result.notes);
+    let mut other = p.clone();
+    other.terms.as_mut().unwrap().entity_type = Some("local_body".into());
+    assert!(says_no_effect(&silent.apply(&data(), &other).unwrap().notes));
+}
+
+#[test]
+fn naming_a_department_and_saying_there_is_none_is_refused() {
+    let p = Profile { under_state_department: Some(false), ..under("up", "society") };
+    assert!(refused(&p).contains("state department"));
+    assert!(check_terms(&data(), &says_under(Some(false), Some("Department of Lanterns"))).is_err());
+}
+
+/// The order that covers these bodies is the one by which the State adopted GFR.
+#[test]
+fn the_covering_order_in_the_data_is_the_states_adopting_order() {
+    let t = table_json("terms.json");
+    let up = t["rule_sets"].as_array().unwrap().iter().find(|s| s["id"] == "up").unwrap();
+    for kind in COVERED {
+        assert_eq!(up["entities"][kind]["under_department"], up["adopts_gfr_source"], "{kind}");
+    }
 }
 
 #[test]
@@ -1071,6 +1119,7 @@ fn b11_terms_says_when_the_field_in_a_project_file_has_no_effect() {
     let mut p = buying("central", Channel::Gem, TODAY);
     assert!(!serde_json::to_string(&p).unwrap().contains("under_state_department"));
     p.terms.as_mut().unwrap().under_state_department = Some(true);
+    p.terms.as_mut().unwrap().state_department = Some("Department of Lanterns".into());
     let text = shown(&run(&["terms", &written(&dir, "p.json", &p)]));
     assert!(text.contains("State department") && text.contains("no effect"), "{text}");
 }
