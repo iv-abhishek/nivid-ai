@@ -4,7 +4,7 @@
 
 use crate::precedence::Adoption;
 use crate::terms::{is_date, state_department_error};
-use crate::{Choices, Data, Finding, Project, finding, is_indic};
+use crate::{Channel, Choices, Data, Finding, Intake, Method, Project, finding, is_indic};
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -256,6 +256,22 @@ impl Profile {
             notes = buyer_notes(data, &Buyer::of(c));
         }
         Ok(Applied { notes, project: out })
+    }
+
+    /// Fills in the buyer for the intake. The same checks apply as for a project.
+    pub fn apply_to_intake(&self, data: &Data, answers: &Intake) -> Result<Intake, String> {
+        let mut out = answers.clone();
+        let rule_set = out.rule_set.get_or_insert_with(|| self.rule_set.clone()).clone();
+        // The route and date play no part in who the buyer is.
+        let choices = out.buyer(Choices::new(&rule_set, Channel::Gem, Method::Bid, ""));
+        let filled = self.apply(data, &Project { terms: Some(choices), ..Project::default() })?.project;
+        if let Some(c) = filled.terms {
+            out.entity_type = c.entity_type;
+            out.gfr_adoption = c.gfr_adoption;
+            out.under_state_department = c.under_state_department;
+            out.state_department = c.state_department;
+        }
+        Ok(out)
     }
 
     /// The RFP title, if the profile has a format.

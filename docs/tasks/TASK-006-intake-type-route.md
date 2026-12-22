@@ -1,6 +1,6 @@
 # TASK-006 — Intake, procurement type and route
 
-**Status: draft, 23.12.2026. Choice 2 decided by the owner, choices 3 to 5 by the planning chat. Waiting for the owner on choice 1. Nothing is built.**
+**Status: approved and built, 23.12.2026. Waiting for the owner's review of the pull request.**
 
 **Goal:** from a few plain answers, the engine suggests the procurement type, shows which purchase routes are allowed and why, and lists the documents needed.
 
@@ -46,8 +46,8 @@ For the rule rows. The rules-curator adds them, the source-checker confirms each
 | L1 purchase on GeM | Above Rs. 50,000, up to Rs. 10,00,000, comparing at least three manufacturers | GFR Rule 149(ii), page 34; UP order para 6(ii), page 3 |
 | Bid or RA on GeM | Required above Rs. 10,00,000; allowed below it | GFR Rule 149(ii) and (iii), pages 34 and 35; UP order para 6(ii) and (iii), pages 3 and 4 |
 | Bid to RA option in UP | Must be included above Rs. 10,00,000 | UP order para 7, page 4 |
-| Push Button Procurement | Up to Rs. 5,00,000 with taxes, by bidding only, at least five bids | GeM GTC, clause 30, page 49 |
-| No splitting of demand | On GeM; outside GeM | GFR Rule 149(viii), page 35; GeM GTC, page 15; GFR Rule 157, page 37 |
+| Push Button Procurement | Up to Rs. 5,00,000 with taxes, by bidding only, at least five bids | GeM GTC 1.29, clause 30, page 52 |
+| No splitting of demand | On GeM; outside GeM | GFR Rule 149(viii), page 35; GeM GTC 1.29, para 4(xi), page 17; GFR Rule 157, page 37 |
 | Outside GeM, no quotation | Goods up to Rs. 50,000, if not on GeM, with a certificate | GFR Rule 154, page 36 |
 | Outside GeM, purchase committee | Goods above Rs. 50,000, up to Rs. 5,00,000, if not on GeM | GFR Rule 155, pages 36 and 37 |
 | Outside GeM, limited tender | Goods up to Rs. 50 lakh | GFR Rule 162, page 39 |
@@ -120,14 +120,13 @@ For the rule rows. The rules-curator adds them, the source-checker confirms each
 - Every new rule row is confirmed against its source, stays `verified` = false, and is listed in `docs/verify/TASK-006.md`.
 - The report is in `docs/reports/` and the pull request is open.
 
-## Decisions needed
+## Decisions
 
-**For the owner**
-
-1. **Rule rows:** may this task add the limits above to `data/terms.json`, unverified? Recommended: yes.
 **Decided by the owner, 23.12.2026**
 
+1. **Rule rows:** okay. The limits go into `data/terms.json`, unverified.
 2. **UP outside GeM:** GeM is suggested first. Outside GeM is shown only as an exception, with the approval warning (ROUTE-01). The GFR routes there are suggestions only.
+   **Local bodies** are treated like the other UP bodies. The source of that is the owner's decision, not the order's own text.
 
 **Decided by the planning chat, 23.12.2026**
 

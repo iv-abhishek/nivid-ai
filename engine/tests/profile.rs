@@ -918,7 +918,8 @@ fn terms_says_that_an_order_has_no_effect_without_a_profile_too() {
 
 // ---------- TASK-005b: bodies under a State department ----------
 
-const COVERED: [&str; 3] = ["society", "autonomous_body", "psu"];
+/// Local bodies were added by the owner's decision of 23.12.2026.
+const COVERED: [&str; 4] = ["society", "autonomous_body", "psu", "local_body"];
 
 fn under(set: &str, kind: &str) -> Profile {
     Profile { under_state_department: Some(true), state_department: Some("Department of Lanterns".into()), ..entity(set, kind) }
@@ -962,7 +963,7 @@ fn b03_false_or_missing_only_suggests_and_is_listed() {
             gfr_only_suggests(&applied(&p, &buying("up", Channel::Gem, TODAY)));
         }
     }
-    for p in [entity("up", "department"), entity("up", "local_body"), entity("central", "society"), minimal()] {
+    for p in [entity("up", "department"), entity("central", "local_body"), entity("central", "society"), minimal()] {
         assert!(!lists_the_department(&p), "it would change nothing for {:?} in {}", p.entity_type, p.rule_set);
     }
 }
@@ -977,7 +978,7 @@ fn b04_the_department_must_be_named() {
 
 #[test]
 fn b05_for_any_other_buyer_it_has_no_effect_and_the_engine_says_so() {
-    let mut cases = vec![entity("up", "local_body"), entity("up", "department"), Profile { rule_set: "up".into(), ..minimal() }, minimal()];
+    let mut cases = vec![entity("up", "department"), Profile { rule_set: "up".into(), ..minimal() }, minimal()];
     cases.extend(COVERED.map(|kind| entity("central", kind)));
     for plain in cases {
         let ticked = Profile { under_state_department: Some(true), state_department: Some("Department of Lanterns".into()), ..plain.clone() };
@@ -1010,9 +1011,10 @@ fn b07_which_bodies_are_covered_is_data() {
     let d = load_with("under-removed", "terms.json", |t| {
         let up = t["rule_sets"].as_array_mut().unwrap().iter_mut().find(|s| s["id"] == "up").unwrap();
         let moved = up["entities"]["society"].as_object_mut().unwrap().remove("under_department").unwrap();
+        up["entities"]["psu"].as_object_mut().unwrap().remove("under_department");
         up["entities"]["local_body"]["under_department"] = moved;
     });
-    for (kind, expected) in [("society", "suggestion"), ("local_body", "high")] {
+    for (kind, expected) in [("society", "suggestion"), ("psu", "suggestion"), ("local_body", "high")] {
         let p = under("up", kind).apply(&d, &buying("up", Channel::Gem, TODAY)).unwrap().project;
         let f = check_terms(&d, &p).unwrap().into_iter().find(|f| f.rule == "PAY-03").unwrap();
         assert_eq!(f.severity, expected, "{kind}");
@@ -1084,7 +1086,7 @@ fn b09_the_projects_own_answer_is_kept_when_the_profile_is_silent() {
     // The notes are about the project as filled in, not about the profile alone.
     assert!(result.notes.is_empty(), "{:?}", result.notes);
     let mut other = p.clone();
-    other.terms.as_mut().unwrap().entity_type = Some("local_body".into());
+    other.terms.as_mut().unwrap().entity_type = Some("department".into());
     assert!(says_no_effect(&silent.apply(&data(), &other).unwrap().notes));
 }
 
@@ -1101,7 +1103,15 @@ fn the_covering_order_in_the_data_is_the_states_adopting_order() {
     let t = table_json("terms.json");
     let up = t["rule_sets"].as_array().unwrap().iter().find(|s| s["id"] == "up").unwrap();
     for kind in COVERED {
-        assert_eq!(up["entities"][kind]["under_department"], up["adopts_gfr_source"], "{kind}");
+        let (covering, adopting) = (&up["entities"][kind]["under_department"], &up["adopts_gfr_source"]);
+        assert_eq!(covering["date"], adopting["date"], "{kind}");
+        if kind == "local_body" {
+            // Covered by the owner's decision, so the source says so and names the order.
+            let text = covering["document"].as_str().unwrap();
+            assert!(text.starts_with("Owner's decision") && text.ends_with(adopting["document"].as_str().unwrap()), "{text}");
+        } else {
+            assert_eq!(covering, adopting, "{kind}");
+        }
     }
 }
 

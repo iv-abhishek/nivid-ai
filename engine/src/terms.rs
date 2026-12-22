@@ -98,6 +98,37 @@ pub enum Check {
     /// Something the draft must not ask for.
     Protected { item: String, label: String },
     RaSelect { rule: RaRule, all_up_to: u32, share: Option<f64>, drop_highest: Option<u32>, notes: Vec<String> },
+    /// The values for which a purchase route is open.
+    RouteLimit(RouteLimit),
+    /// The cases in which a route may be used.
+    RouteConditions { route: String, conditions: Vec<String> },
+    /// A route on the portal for an item that is not listed there.
+    CustomBid { route: String },
+    /// A demand must not be split to reach a lower route.
+    NoSplitting,
+}
+
+/// Values in Rs. crore. `above_cr` is not included; `from_cr` and `up_to_cr` are.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RouteLimit {
+    pub route: String,
+    pub above_cr: Option<f64>,
+    pub from_cr: Option<f64>,
+    pub up_to_cr: Option<f64>,
+    /// The only item class this row is for.
+    pub only_for: Option<String>,
+    /// How many different makes must be compared.
+    pub min_makes: Option<u32>,
+}
+
+impl RouteLimit {
+    pub(crate) fn lowest(&self) -> f64 {
+        self.above_cr.or(self.from_cr).unwrap_or(0.0)
+    }
+
+    pub(crate) fn highest(&self) -> f64 {
+        self.up_to_cr.unwrap_or(f64::MAX)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -194,6 +225,7 @@ impl TermTable {
                 Check::Range { min_pct, max_pct, .. } if min_pct.unwrap_or(0.0) > max_pct.unwrap_or(f64::MAX) => {
                     return bad("the range is upside down");
                 }
+                Check::RouteLimit(l) if l.lowest() > l.highest() => return bad("the route limits are upside down"),
                 Check::Validity { days: None, months: None, .. } => return bad("the validity needs days or months"),
                 Check::AdvanceLimit { max_pct: None, max_months: None, .. } => return bad("the advance needs a limit"),
                 Check::RaSelect { share: None, drop_highest: None, .. } => return bad("the RA rule needs a share or a number"),
@@ -348,7 +380,7 @@ impl Choices {
 }
 
 /// The choices, once they make sense, with the rows that apply to them, sorted by precedence.
-fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<Resolved<'a>, String> {
+pub(crate) fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<Resolved<'a>, String> {
     let c = p.terms.as_ref().ok_or("The project has no 'terms' yet: rule set, channel, method and bid date.")?;
     let table = &data.terms;
     let Some(set) = table.rule_set(&c.rule_set) else {
@@ -521,7 +553,7 @@ pub(crate) fn row_finding(r: &Row, severity: &str, message: &str, detail: String
 }
 
 /// A finding that rests on no row of the table, so it never has a citation.
-fn plain_finding(rule: &str, severity: &str, message: &str, detail: String) -> Finding {
+pub(crate) fn plain_finding(rule: &str, severity: &str, message: &str, detail: String) -> Finding {
     Finding {
         rule: rule.into(),
         severity: severity.into(),
