@@ -213,6 +213,9 @@ pub struct Project {
     /// Optional: round crore values down instead of to the nearest step. Off by default.
     #[serde(default)]
     pub round_down: bool,
+    /// EMD, PBG, payment and RA choices. None until they are entered.
+    #[serde(default)]
+    pub terms: Option<Choices>,
 }
 
 // ---------- tier ----------

@@ -1,6 +1,7 @@
 //! EMD, PBG, payment and RA rules. Every limit is a dated row in `data/terms.json`;
 //! this module knows only the kinds of rule, never the values.
 
+use crate::{Data, Project};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -192,4 +193,219 @@ pub(crate) fn is_date(s: &str) -> bool {
         _ => 0,
     };
     (1..=last).contains(&d)
+}
+
+// ---------- what the department chooses ----------
+
+/// Choices for one RFP. Percentages as entered: 2 means 2%.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choices {
+    /// Whose rules apply, by id in `terms.json`.
+    pub rule_set: String,
+    pub channel: Channel,
+    pub method: Method,
+    /// YYYY-MM-DD. Only rules in force on this date are used.
+    pub bid_date: String,
+    #[serde(default)]
+    pub bid_validity_days: Option<u32>,
+    #[serde(default)]
+    pub supply: Option<Supply>,
+    #[serde(default)]
+    pub emd_pct: Option<f64>,
+    #[serde(default)]
+    pub pbg_pct: Option<f64>,
+    /// Topics whose rate, or RA exemption, has a recorded approval.
+    #[serde(default)]
+    pub approvals: Vec<Topic>,
+    #[serde(default)]
+    pub payment_days: Option<u32>,
+    /// Payment milestones in percent.
+    #[serde(default)]
+    pub milestones: Vec<f64>,
+    #[serde(default)]
+    pub advance: Option<Advance>,
+    /// None: not decided yet.
+    #[serde(default)]
+    pub ra: Option<bool>,
+    #[serde(default)]
+    pub ra_rule: Option<RaRule>,
+    /// Answers to the RA conditions, by condition id.
+    #[serde(default)]
+    pub ra_conditions: std::collections::BTreeMap<String, bool>,
+}
+
+/// An advance, as a share of the contract value or as months of payment.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Advance {
+    pub payee: Payee,
+    #[serde(default)]
+    pub pct: Option<f64>,
+    #[serde(default)]
+    pub months: Option<f64>,
+    #[serde(default)]
+    pub guarantee: bool,
+}
+
+impl Choices {
+    pub fn new(rule_set: &str, channel: Channel, method: Method, bid_date: &str) -> Choices {
+        Choices {
+            rule_set: rule_set.into(),
+            channel,
+            method,
+            bid_date: bid_date.into(),
+            bid_validity_days: None,
+            supply: None,
+            emd_pct: None,
+            pbg_pct: None,
+            approvals: Vec::new(),
+            payment_days: None,
+            milestones: Vec::new(),
+            advance: None,
+            ra: None,
+            ra_rule: None,
+            ra_conditions: Default::default(),
+        }
+    }
+
+    fn pct(&self, topic: Topic) -> Option<f64> {
+        match topic {
+            Topic::Emd => self.emd_pct,
+            Topic::Pbg => self.pbg_pct,
+            _ => None,
+        }
+    }
+}
+
+/// The choices, once they make sense, with the rows that apply to them.
+fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<(&'a Choices, Vec<&'a Row>), String> {
+    let c = p.terms.as_ref().ok_or("The project has no 'terms' yet: rule set, channel, method and bid date.")?;
+    let table = &data.terms;
+    if table.rule_set(&c.rule_set).is_none() {
+        let known: Vec<&str> = table.rule_sets.iter().map(|s| s.id.as_str()).collect();
+        return Err(format!("Unknown rule set '{}'. Known: {}", c.rule_set, known.join(", ")));
+    }
+    if !is_date(&c.bid_date) {
+        return Err(format!("'{}' is not a date in the form YYYY-MM-DD", c.bid_date));
+    }
+    let advance = c.advance.iter().flat_map(|a| [a.pct, a.months]).flatten();
+    let entered = [c.emd_pct, c.pbg_pct].into_iter().flatten().chain(c.milestones.iter().copied()).chain(advance);
+    if let Some(x) = entered.chain([p.value_cr]).find(|x| !x.is_finite() || *x < 0.0) {
+        return Err(format!("{x} is not a valid percentage or value"));
+    }
+    let rows = table.rows.iter().filter(|r| {
+        (r.rule_sets.is_empty() || r.rule_sets.contains(&c.rule_set))
+            && r.channel.is_none_or(|x| x == c.channel)
+            && (r.methods.is_empty() || r.methods.contains(&c.method))
+            && (r.supply.is_none() || r.supply == c.supply)
+            && r.in_force(&c.bid_date)
+    });
+    Ok((c, rows.collect()))
+}
+
+// ---------- EMD and PBG ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Set,
+    ToBeSet,
+    /// The rules say none is taken for this purchase.
+    NotDue,
+    /// The table has no rule for this buyer, route and date.
+    NoRule,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Security {
+    pub topic: Topic,
+    pub status: Status,
+    pub pct: Option<f64>,
+    /// Share of the estimated value. For PBG the final base is the contract value.
+    pub amount_cr: Option<f64>,
+    pub min_pct: Option<f64>,
+    pub max_pct: Option<f64>,
+    pub recommended_pct: Option<f64>,
+    pub validity: Vec<String>,
+    /// Rows used, so the owner can look them up.
+    pub rows: Vec<String>,
+    /// True only if the owner has verified every row used.
+    pub verified: bool,
+    /// Citations of verified rows only.
+    pub references: Vec<String>,
+}
+
+const EPS: f64 = 1e-9;
+
+fn citation(r: &Row) -> Option<String> {
+    let s = &r.source;
+    r.verified.then(|| format!("{} ({}), para {}, page {}", s.document, s.date, s.para, s.page))
+}
+
+fn not_due(r: &Row, value_cr: f64) -> bool {
+    match r.check {
+        Check::NotDue => true,
+        Check::NoneBelow { below_cr } => value_cr < below_cr - EPS,
+        Check::NoneUpTo { up_to_cr } => value_cr <= up_to_cr + EPS,
+        _ => false,
+    }
+}
+
+/// The EMD and PBG for the project: amount, allowed range and validity.
+pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
+    let (c, all) = applicable(data, p)?;
+    let one = |topic: Topic| {
+        let mut rows: Vec<&Row> = all.iter().copied().filter(|r| r.topic == topic).collect();
+        let pct = c.pct(topic);
+        let none_due = rows.iter().any(|r| not_due(r, p.value_cr));
+        if none_due {
+            rows.retain(|r| not_due(r, p.value_cr));
+        }
+        let status = match pct {
+            _ if none_due => Status::NotDue,
+            _ if rows.is_empty() => Status::NoRule,
+            Some(_) => Status::Set,
+            None => Status::ToBeSet,
+        };
+        let (mut min_pct, mut max_pct, mut recommended_pct) = (None::<f64>, None::<f64>, None);
+        let mut validity = Vec::new();
+        for r in &rows {
+            match &r.check {
+                Check::Range { min_pct: lo, max_pct: hi, recommended_pct: rec } => {
+                    min_pct = min_pct.into_iter().chain(*lo).reduce(f64::max);
+                    max_pct = max_pct.into_iter().chain(*hi).reduce(f64::min);
+                    recommended_pct = recommended_pct.or(*rec);
+                }
+                Check::Validity { days, months, beyond } => {
+                    let time = match (days, months) {
+                        (Some(d), _) => format!("{d} days"),
+                        (_, m) => format!("{} months", m.unwrap_or(0)),
+                    };
+                    validity.push(match (beyond, days, c.bid_validity_days) {
+                        (Beyond::BidValidity, Some(d), Some(v)) => {
+                            format!("{time} beyond the bid validity ({} days from the bid end date)", d + v)
+                        }
+                        (Beyond::BidValidity, ..) => format!("{time} beyond the bid validity"),
+                        (Beyond::Obligations, ..) => format!("{time} beyond all obligations, including warranty"),
+                    });
+                }
+                _ => {}
+            }
+        }
+        Security {
+            topic,
+            status,
+            pct,
+            amount_cr: pct.map(|x| p.value_cr * x / 100.0),
+            min_pct,
+            max_pct,
+            recommended_pct,
+            validity,
+            verified: !rows.is_empty() && rows.iter().all(|r| r.verified),
+            references: rows.iter().filter_map(|r| citation(r)).collect(),
+            rows: rows.iter().map(|r| r.id.clone()).collect(),
+        }
+    };
+    Ok(vec![one(Topic::Emd), one(Topic::Pbg)])
 }

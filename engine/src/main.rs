@@ -65,7 +65,7 @@ fn main() {
     let data = Data::load(&cli.data).unwrap_or_else(|e| fail(&format!("Cannot load data: {e}")));
     match cli.cmd {
         Cmd::Compute { value, qty, items, ratios, round_down, json } => {
-            let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down };
+            let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down, terms: None };
             if let Some(id) = p.ratio_overrides.keys().find(|id| data.formula(id).is_none()) {
                 fail(&format!("Unknown formula '{id}' in --ratio"));
             }
