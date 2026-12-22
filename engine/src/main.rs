@@ -29,6 +29,9 @@ enum Cmd {
         /// Override a formula ratio, e.g. --ratio oem_turnover=2 (repeatable)
         #[arg(long = "ratio")]
         ratios: Vec<String>,
+        /// Round crore values down instead of to the nearest step (optional)
+        #[arg(long)]
+        round_down: bool,
         /// Print JSON instead of a table
         #[arg(long)]
         json: bool,
@@ -50,8 +53,8 @@ fn main() {
         std::process::exit(2)
     });
     match cli.cmd {
-        Cmd::Compute { value, qty, items, ratios, json } => {
-            let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false };
+        Cmd::Compute { value, qty, items, ratios, round_down, json } => {
+            let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down };
             let t = tier(&data, &p);
             let figs = compute(&data, &p);
             let findings = check_figures(&data, &p, &figures_map(&figs));

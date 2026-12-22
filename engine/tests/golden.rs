@@ -109,7 +109,7 @@ fn project(b: &Bid) -> Project {
         quantity: b.quantity,
         items: map(b.items),
         ratio_overrides: map(&[("oem_turnover", b.oem_ratio)]),
-        small_purchase: false,
+        ..Default::default()
     }
 }
 
@@ -173,4 +173,32 @@ fn golden_bids_raise_only_the_expected_figure_rules() {
             assert_eq!(got, want, "{} with {who} figures", b.name);
         }
     }
+}
+
+/// Optional rounding: off unless the department asks for it.
+#[test]
+fn round_down_is_optional_and_matches_every_crore_figure() {
+    let d = data();
+    assert!(!Project::default().round_down);
+    let mut checked = 0;
+    for b in &BIDS {
+        let normal = compute(&d, &project(b));
+        let down = compute(&d, &Project { round_down: true, ..project(b) });
+        for (n, f) in normal.iter().zip(&down) {
+            if f.unit == Unit::Units {
+                assert_eq!(n, f, "{}: quantities must not change", b.name);
+            } else if let Some((_, want)) = b.expected.iter().find(|(k, _)| *k == f.id) {
+                assert_eq!(f.value, *want, "{} {}", b.name, f.id);
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 20);
+}
+
+/// Projects saved before the option existed must still load, with it off.
+#[test]
+fn a_project_without_the_option_loads_with_it_off() {
+    let p: Project = serde_json::from_str(r#"{"value_cr": 26.58, "quantity": 2215}"#).unwrap();
+    assert!(!p.round_down);
 }

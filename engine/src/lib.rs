@@ -40,6 +40,8 @@ pub struct Step {
 pub struct Rounding {
     pub value_cr: Vec<Step>,
     pub quantity: Vec<Step>,
+    /// Optional round-down for crore values: go up only if the next step is within this share.
+    pub round_down_margin: f64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -137,6 +139,9 @@ pub struct Project {
     /// True for purchases within the direct / L1 limits (tier T0).
     #[serde(default)]
     pub small_purchase: bool,
+    /// Optional: round crore values down instead of to the nearest step. Off by default.
+    #[serde(default)]
+    pub round_down: bool,
 }
 
 // ---------- tier ----------
@@ -178,14 +183,31 @@ pub enum Unit {
     Units,
 }
 
-fn round_step(x: f64, steps: &[Step]) -> f64 {
-    let step = steps
+fn step_for(x: f64, steps: &[Step]) -> f64 {
+    steps
         .iter()
         .find(|s| s.below.is_none_or(|b| x < b))
         .map(|s| s.step)
-        .unwrap_or(1.0);
-    let r = (x / step).round() * step;
-    (r * 100.0).round() / 100.0
+        .unwrap_or(1.0)
+}
+
+fn two_places(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
+}
+
+fn round_step(x: f64, steps: &[Step]) -> f64 {
+    let step = step_for(x, steps);
+    two_places((x / step).round() * step)
+}
+
+/// Rounds down, unless the next step up is within `margin` of the figure.
+/// A figure already on a step stays as it is.
+fn round_step_down(x: f64, steps: &[Step], margin: f64) -> f64 {
+    let step = step_for(x, steps);
+    let low = (x / step + 1e-9).floor() * step;
+    let on_step = (x - low).abs() < 1e-9;
+    let next = low + step;
+    two_places(if !on_step && next - x <= x * margin { next } else { low })
 }
 
 pub fn compute(data: &Data, p: &Project) -> Vec<Figure> {
@@ -202,7 +224,11 @@ pub fn compute(data: &Data, p: &Project) -> Vec<Figure> {
                     unit: Unit::Crore,
                     ratio,
                     raw,
-                    value: round_step(raw, &data.rounding.value_cr),
+                    value: if p.round_down {
+                        round_step_down(raw, &data.rounding.value_cr, data.rounding.round_down_margin)
+                    } else {
+                        round_step(raw, &data.rounding.value_cr)
+                    },
                 });
             }
             "quantity" => {

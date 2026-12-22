@@ -1,12 +1,12 @@
 # Engine core, 23 December 2026 (TASK-002)
 
-The engine now works out the tier and every PQ figure, and checks figures and text. All 16 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No ratio, limit or rounding rule was changed.
+The engine now works out the tier and every PQ figure, and checks figures and text. All 18 tests pass on the Mac and `cargo clippy` gives no warnings. It has not been tested on Windows. No ratio or limit was changed. Default rounding is unchanged; rounding down is an option that is off by default (section 6).
 
 ## 1. Test results
 
 | Test file | Tests | Result | Covers |
 | --- | --- | --- | --- |
-| `engine/tests/golden.rs` | 3 | pass | 39 figures from the four December 2026 bids, 13 tier checks, findings raised on the golden bids |
+| `engine/tests/golden.rs` | 5 | pass | 39 figures from the four December 2026 bids, 13 tier checks, findings raised on the golden bids, optional round-down |
 | `engine/tests/rules.rs` | 13 | pass | R002, R003, R004, R009 to R013, clean text, bad rule data |
 
 Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
@@ -35,7 +35,7 @@ Run with `cd engine && cargo test`. Toolchain: Rust 1.100.1.
 
 | Problem | Fix |
 | --- | --- |
-| Every text check crashed. The R010 pattern used a feature the Rust regex library does not have. | R010 is now a `repeated_word` check. This is the only change in `data/`. |
+| Every text check crashed. The R010 pattern used a feature the Rust regex library does not have. | R010 is now a `repeated_word` check. `data/formulas.json` also has one new value, `round_down_margin`, used only by the optional round-down. |
 | A figure at an approved limit could be reported as over it. Type-B at 4 times is Rs. 28.26 Cr, rounds to Rs. 28.5 Cr, and raised R002. The owner's own Type-C figure (Rs. 48 Cr) did too. | A figure may equal the limit after normal rounding. The next step up is still flagged. |
 | A bad pattern in `rules.json` crashed during a check. | It is now refused when the data loads, with the rule number. |
 
@@ -70,7 +70,7 @@ Each one was tried on the built engine.
 
 ## 6. Questions for the owner
 
-1. **Rounding of crore values.** The owner's figures mostly round down. This rule matches all 20 crore figures in the table, against 15 now: "keep a figure already on a step; otherwise round down, unless the next step is within 0.5%". It is fitted to these four bids only, and it was not tried on quantities. Keep the current rounding, or change it?
+1. **Rounding of crore values: decided.** The owner asked for it to be optional. It is off by default and turned on per project (`round_down`, or `--round-down` on the command line). The owner's figures mostly round down. This rule matches all 20 crore figures in the table, against 15 now: "keep a figure already on a step; otherwise round down, unless the next step is within 0.5%". It is fitted to these four bids only, and it was not tried on quantities.
 2. **Desktop counts.** What are the real counts for Type-A, Type-B and Type-C?
 3. **Smart Class OEM supply.** The table has 1,700. 80% of 2,215 is 1,772. Is 1,700 deliberate?
 4. **OEM turnover default.** Should it be 2 times, or no default so the department must choose?
