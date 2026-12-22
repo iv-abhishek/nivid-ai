@@ -258,7 +258,7 @@ The product is built by coding agents working from this spec, one module at a ti
 
 1. Spec documents live in the repo (this spec, data model, procurement types, tiers, formulas, comment format, language rule); agents read them before every task.
 2. One module per task; the agent writes code and tests; the owner reviews before merge.
-3. **Golden tests** from real bids (CSAUAT smart class, Madhyamik ICT Type-A/B/C, Smart Class 2215, Basic Education ICT and Smart Class): given the inputs, the engine must produce the expected figures, clauses and comments. Every change must still pass them.
+3. **Golden tests** check behaviour and rules, not past figures typed by hand: each formula gives ratio x base, rounding follows the formula table, the right tier, clauses and comments are chosen, and rules fire at their limits. Real bids (such as CSAUAT smart class, Madhyamik ICT and Smart Class, Basic Education ICT and Smart Class) are example inputs only; any difference from the figures used in them is reported as a note, not a failure. Bid-specific values never go into code or data; anything that varies by project is an input. Every change must still pass these tests.
 4. Agents may extract clauses from past RFPs and suggest tags; the owner verifies each clause and its source before it enters the library.
 5. Every Windows build is tested on a real Windows laptop before release.
 6. Vibe coding is used only for throwaway interface experiments, never for code that ships.
@@ -363,7 +363,7 @@ No existing tool combines offline use, Indian GeM and GFR rules, budget-sized do
 | [ProZorro / OpenProcurement](https://openprocurement.io/en/cases/prozorro) (open source, Apache 2.0) | Ukraine’s public e-procurement system, with data structured to the Open Contracting Data Standard | Keep the project record compatible with the Open Contracting Data Standard, for future analytics and exchange |
 | AI tender drafting tools in the US and UK (for example [Xyner](https://www.xyner.ai/ai-for-government-rfps/)) | Turn a needs statement into an RFP draft from current templates, clause libraries and prior RFPs, with consistency checks across sections | Confirms the approach: draft from a governed clause library, cite sources, run cross-section consistency checks; the difference here is offline use and Indian rules |
 
-**Quality target.** The engine is judged by golden tests on real bids: correct route, figures, clauses and references, document length within the tier range, and every issue a senior procurement expert would flag caught as a comment.
+**Quality target.** The engine is judged by golden tests, with real bids as example inputs: correct route, figures that follow the formula and rule tables, correct clauses and references, document length within the tier range, and every issue a senior procurement expert would flag caught as a comment.
 
 ## Open decisions
 
