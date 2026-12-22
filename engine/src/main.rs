@@ -68,6 +68,9 @@ enum Cmd {
         /// Procurement type, e.g. goods or services. Needed for the wrong-type clause check
         #[arg(long = "type")]
         kind: Option<String>,
+        /// The project file, to compare its figures with the text and to know the buyer
+        #[arg(long)]
+        project: Option<PathBuf>,
     },
     /// Work with a department profile
     Profile {
@@ -105,6 +108,11 @@ fn mark(verified: bool, references: &[String], rows: &str) -> String {
 
 fn load_profile(data: &Data, file: &Path) -> Profile {
     Profile::load(data, file).unwrap_or_else(|e| fail(&e))
+}
+
+fn load_project(file: &Path) -> Project {
+    let text = std::fs::read_to_string(file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
+    serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())))
 }
 
 /// The project with the profile filled in, and notes if the profile or the project says what kind of buyer it is.
@@ -209,7 +217,7 @@ fn main() {
     let data = Data::load(&cli.data).unwrap_or_else(|e| fail(&format!("Cannot load data: {e}")));
     match cli.cmd {
         Cmd::Compute { value, qty, items, ratios, round_down, profile, json } => {
-            let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down, terms: None };
+            let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down, terms: None, ..Project::default() };
             if let Some(id) = p.ratio_overrides.keys().find(|id| data.formula(id).is_none()) {
                 fail(&format!("Unknown formula '{id}' in --ratio"));
             }
@@ -284,11 +292,14 @@ fn main() {
                 print_intake(&r);
             }
         }
-        Cmd::CheckText { file, kind } => {
+        Cmd::CheckText { file, kind, project } => {
             let text = std::fs::read_to_string(&file).expect("readable text file");
+            let project = project.map(|p| load_project(&p));
+            let modules = project.as_ref().and_then(|p| p.modules.as_deref());
             let mut f = check_text(&data, &text);
+            f.extend(check_document(&data, project.as_ref(), &text).unwrap_or_else(|e| fail(&e)));
             match &kind {
-                Some(k) => f.extend(check_clause_types(&data, k, &text).unwrap_or_else(|e| fail(&e))),
+                Some(k) => f.extend(check_clause_types_with(&data, k, modules, &text).unwrap_or_else(|e| fail(&e))),
                 None => eprintln!("Note: no --type given, so wrong-type clauses were not checked."),
             }
             f.iter().for_each(print_finding);

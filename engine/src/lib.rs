@@ -11,11 +11,13 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
+mod document;
 mod intake;
 mod precedence;
 mod profile;
 mod strength;
 mod terms;
+pub use document::check_document;
 pub use intake::*;
 pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, GemMandatory, Government, Layer, Level, Precedence, RuleSet};
 pub use profile::*;
@@ -95,6 +97,14 @@ pub struct Rule {
     regex: Option<Regex>,
     #[serde(skip)]
     except_regex: Option<Regex>,
+    /// What a bidder fills in. A match of `pattern` that is only this is allowed inside a form.
+    #[serde(default)]
+    pub form_blank: Option<String>,
+    #[serde(skip)]
+    form_blank_regex: Option<Regex>,
+    /// The second, milder finding of a rule that has two.
+    #[serde(default)]
+    pub minor: Option<Minor>,
     pub severity: String,
     pub level: RuleLevel,
     pub strength: Strength,
@@ -109,6 +119,13 @@ pub struct Rule {
     pub blocks_publish: bool,
     #[serde(default)]
     pub decision: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Minor {
+    pub severity: String,
+    pub message: String,
 }
 
 /// Where a rule of `rules.json` comes from: a level of `terms.json`, or this product's own spec.
@@ -152,6 +169,18 @@ struct TypeFile {
     types: Vec<TypeEntry>,
     tag_patterns: BTreeMap<String, TagPattern>,
     excluded_tags: BTreeMap<String, Vec<String>>,
+    /// Type id -> tag -> modules with which the clause is allowed.
+    allowed_with: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ModuleFile {
+    modules: Vec<ModuleEntry>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ModuleEntry {
+    id: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -165,6 +194,8 @@ struct ExcludedClause {
     label: String,
     regex: Regex,
     except: Option<Regex>,
+    /// Modules that make the clause fit after all.
+    allowed_with: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -182,6 +213,8 @@ pub struct Data {
     types: Vec<TypeEntry>,
     /// Procurement type id -> clauses that do not belong to it (empty if none).
     excluded: BTreeMap<String, Vec<ExcludedClause>>,
+    module_ids: Vec<String>,
+    document: document::DocumentTable,
 }
 
 impl Data {
@@ -202,6 +235,7 @@ impl Data {
                     .map_err(|e| format!("rules.json {}: {e}", rule.id))
             };
             let (regex, except_regex) = (compile(&rule.pattern)?, compile(&rule.except)?);
+            rule.form_blank_regex = compile(&rule.form_blank)?;
             rule.regex = regex;
             rule.except_regex = except_regex;
             let document = rule.document.as_deref().unwrap_or("").trim();
@@ -228,9 +262,21 @@ impl Data {
                     label: t.label.clone(),
                     regex: Regex::new(&t.pattern).map_err(bad)?,
                     except: t.except.as_deref().map(Regex::new).transpose().map_err(bad)?,
+                    allowed_with: k.allowed_with.get(kind).and_then(|x| x.get(tag)).cloned().unwrap_or_default(),
                 });
             }
         }
+        let m: ModuleFile = serde_json::from_str(&read("modules.json")?).map_err(|e| format!("modules.json: {e}"))?;
+        let module_ids: Vec<String> = m.modules.into_iter().map(|m| m.id).collect();
+        for (kind, tags) in &k.allowed_with {
+            for (tag, modules) in tags {
+                let known = k.excluded_tags.get(kind).is_some_and(|t| t.contains(tag)) && modules.iter().all(|m| module_ids.contains(m));
+                if !known {
+                    return Err(format!("procurement_types.json: allowed_with {kind} {tag} names an unknown clause or module"));
+                }
+            }
+        }
+        let document = serde_json::from_str(&read("document.json")?).map_err(|e| format!("document.json: {e}"))?;
         let terms = TermTable::parse(&read("terms.json")?)?;
         for rule in &r.rules {
             let advisory = match rule.level {
@@ -244,7 +290,7 @@ impl Data {
         let profile: ProfileFile = serde_json::from_str(&read("profile.json")?).map_err(|e| format!("profile.json: {e}"))?;
         let types = k.types;
         let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
-        Ok(Data { intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded })
+        Ok(Data { intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {
@@ -275,6 +321,17 @@ pub struct Project {
     /// EMD, PBG, payment and RA choices. None until they are entered.
     #[serde(default)]
     pub terms: Option<Choices>,
+    /// The warranty of the whole project.
+    #[serde(default)]
+    pub warranty_months: Option<u32>,
+    /// The warranty of single items, by item name.
+    #[serde(default)]
+    pub item_warranty_months: BTreeMap<String, u32>,
+    #[serde(default)]
+    pub delivery_days: Option<u32>,
+    /// Modules of `modules.json` in this bid. None: not entered yet.
+    #[serde(default)]
+    pub modules: Option<Vec<String>>,
 }
 
 // ---------- tier ----------
@@ -510,31 +567,30 @@ pub fn check_figures(data: &Data, p: &Project, figures: &BTreeMap<String, f64>) 
 /// Checks that need no procurement type: leftover notes, repeated words, hanging lists,
 /// non-English script, and "and" between quantity and value tests.
 pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
+    let lines: Vec<&str> = text.lines().collect();
+    let places = document::layout(data, &lines);
     let mut out = Vec::new();
     for r in &data.rules {
         match r.check.as_str() {
             "text_pattern" => {
                 let Some(re) = &r.regex else { continue };
-                for line in text.lines() {
-                    if let Some(at) = first_hit(line, re, r.except_regex.as_ref()) {
+                for (line, place) in lines.iter().zip(&places) {
+                    let blank = |m: &str| place.filler == document::Filler::Bidder && r.form_blank_regex.as_ref().is_some_and(|b| b.is_match(m));
+                    if let Some(at) = first_hit_unless(line, re, r.except_regex.as_ref(), blank) {
                         out.push(finding(r, snippet(line, at)));
                     }
                 }
             }
             "blank_outside_form" => {
                 let Some(re) = &r.regex else { continue };
-                let lines: Vec<&str> = text.lines().collect();
-                let mut in_form = false;
-                for (i, line) in lines.iter().enumerate() {
-                    in_form = starts_form(&lines, i).unwrap_or(in_form);
-                    if !in_form && let Some(m) = re.find(line) {
+                for (line, place) in lines.iter().zip(&places) {
+                    if !place.in_form && let Some(m) = re.find(line) {
                         out.push(finding(r, snippet(line, m.start())));
                     }
                 }
             }
             "hanging_or" => {
                 let Some(re) = &r.regex else { continue };
-                let lines: Vec<&str> = text.lines().collect();
                 for (i, line) in lines.iter().enumerate() {
                     if let Some(m) = re.find(line)
                         && !list_goes_on(&lines, i)
@@ -558,9 +614,9 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
                 }
             }
             "and_or_between_tests" => {
-                for line in text.lines() {
-                    if let Some(m) = AND_BEFORE_B.find(line) {
-                        out.push(finding(r, snippet(line, m.start())));
+                for cell in CELL_END.split(text) {
+                    for m in AND_BEFORE_B.find_iter(cell) {
+                        out.push(finding(r, snippet(&cell.replace('\n', " "), m.start())));
                     }
                 }
             }
@@ -573,6 +629,14 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
 /// Checks a draft for clauses that do not belong to its procurement type,
 /// such as EPF/ESIC in goods. Fails if the type id is not known.
 pub fn check_clause_types(data: &Data, type_id: &str, text: &str) -> Result<Vec<Finding>, String> {
+    check_clause_types_with(data, type_id, None, text)
+}
+
+/// The same, for a bid whose modules are known. Some clauses fit a type only with a module.
+pub fn check_clause_types_with(data: &Data, type_id: &str, modules: Option<&[String]>, text: &str) -> Result<Vec<Finding>, String> {
+    if let Some(m) = modules.unwrap_or_default().iter().find(|m| !data.module_ids.contains(m)) {
+        return Err(format!("unknown module '{m}'. Use: {}", data.module_ids.join(", ")));
+    }
     let excluded = data.excluded.get(type_id).ok_or_else(|| {
         let known: Vec<&str> = data.excluded.keys().map(String::as_str).collect();
         format!("unknown procurement type '{type_id}'. Use one of: {}", known.join(", "))
@@ -581,8 +645,15 @@ pub fn check_clause_types(data: &Data, type_id: &str, text: &str) -> Result<Vec<
     for r in data.rules.iter().filter(|r| r.check == "excluded_tag_for_type") {
         for line in text.lines() {
             for c in excluded {
+                if modules.is_some_and(|have| c.allowed_with.iter().any(|m| have.contains(m))) {
+                    continue;
+                }
                 if let Some(at) = first_hit(line, &c.regex, c.except.as_ref()) {
-                    out.push(finding(r, format!("{}: {}", c.label, snippet(line, at))));
+                    let mut detail = format!("{}: {}", c.label, snippet(line, at));
+                    if modules.is_none() && !c.allowed_with.is_empty() {
+                        detail += &format!(" (allowed if the bid has the module {}; no modules are entered)", c.allowed_with.join(" or "));
+                    }
+                    out.push(finding(r, detail));
                 }
             }
         }
@@ -592,8 +663,14 @@ pub fn check_clause_types(data: &Data, type_id: &str, text: &str) -> Result<Vec<
 
 /// Start of the first match of `re` that is not inside a match of `except`.
 fn first_hit(line: &str, re: &Regex, except: Option<&Regex>) -> Option<usize> {
+    first_hit_unless(line, re, except, |_| false)
+}
+
+/// The same, leaving out matches that `allowed` accepts.
+fn first_hit_unless(line: &str, re: &Regex, except: Option<&Regex>, allowed: impl Fn(&str) -> bool) -> Option<usize> {
     let skip: Vec<_> = except.iter().flat_map(|e| e.find_iter(line)).collect();
     re.find_iter(line)
+        .filter(|m| !allowed(m.as_str()))
         .find(|m| !skip.iter().any(|s| s.start() <= m.start() && m.end() <= s.end()))
         .map(|m| m.start())
 }
@@ -676,8 +753,10 @@ fn list_goes_on(lines: &[&str], at: usize) -> bool {
     }
 }
 
+/// The end of a table cell or of a block of text.
+static CELL_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\||\n\s*\n").expect("valid pattern"));
 static AND_BEFORE_B: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)quantit\w*.{0,400}?\b(and)\b\s*\(?b\)").expect("valid pattern"));
+    LazyLock::new(|| Regex::new(r"(?is)quantit\w*.{0,400}?\b(and)\b\s*\(?b\).{0,250}?(?:\bvalu|\brs\b|\u{20b9}|\bamount|\bcost)").expect("valid pattern"));
 static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w+").expect("valid pattern"));
 
 /// Start of the first word written twice in a row, such as "any any".
