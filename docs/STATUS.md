@@ -7,5 +7,5 @@ Updated by the report-writer agent at the end of every step.
 | TASK-001 Corpus inventory | done | (on main) | 2026-12-22 |
 | TASK-002 Engine core | done | (on main) | 2026-12-23 |
 | TASK-003 EMD, PBG, payment and RA | waiting for owner (verification) | (on main) | 2026-12-23 |
-| TASK-004 UP outside GeM | waiting for owner | task/004-up-outside-gem | 2026-12-23 |
+| TASK-004 UP outside GeM | waiting for owner | [#2](https://github.com/iv-abhishek/nivid-ai/pull/2) | 2026-12-23 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
