@@ -30,11 +30,11 @@ fn load_with(name: &str, file: &str, edit: impl Fn(&mut Value)) -> Result<Data, 
     loaded
 }
 
-/// A row in force for every buyer and route. `more` adds or replaces fields.
+/// A state row in force on every route, or an advisory one. `more` adds or replaces fields.
 fn row(id: &str, strength: &str, more: Value) -> Value {
     let status = if strength == "advisory" { "obsolete" } else { "in_force" };
     let mut r = json!({
-        "id": id, "topic": "pbg", "strength": strength, "source_status": status,
+        "id": id, "topic": "pbg", "level": if strength == "advisory" { 5 } else { 4 }, "rule_sets": ["up"], "strength": strength, "source_status": status,
         "effective_from": "2026-01-01", "effective_to": null,
         "source": {"document": GUIDE, "date": "1999-01-01", "para": "1", "page": 7},
         "verified": false, "severity": "high", "message": format!("Message of {id}.")
@@ -196,7 +196,7 @@ fn guidance_that_is_not_obsolete_is_labelled_so() {
 /// The text and figure rules in `rules.json` follow the same handling.
 #[test]
 fn an_advisory_row_never_blocks_the_publish_copy() {
-    let guide = json!({"strength": "advisory", "source_status": "obsolete", "document": GUIDE});
+    let guide = json!({"level": 5, "strength": "advisory", "source_status": "obsolete", "document": GUIDE});
     let soften = |r: &mut Value| guide.as_object().unwrap().iter().for_each(|(k, v)| r[k] = v.clone());
     let find = |t: &mut Value, id: &str| t["rules"].as_array().unwrap().iter().position(|r| r["id"] == id).unwrap();
     let hindi = "निविदा";
@@ -211,6 +211,7 @@ fn an_advisory_row_never_blocks_the_publish_copy() {
     assert_eq!((f[0].severity.as_str(), f[0].blocks_publish, f[0].label.as_deref()), ("suggestion", false, Some(LABEL)));
     assert!(load_with("no-document", "rules.json", |t| {
         t["rules"][0]["strength"] = json!("advisory");
+        t["rules"][0]["level"] = json!(5);
     })
     .is_err(), "a suggestion must say what it is based on");
 
@@ -257,7 +258,7 @@ fn obsolete_documents_in_the_table_only_suggest() {
     // On GeM the binding rules cover the ground, and services are outside the document.
     for other in [Choices { channel: Channel::Gem, ..c.clone() }, Choices { supply: Some(Supply::Services), ..c }] {
         let f = check_terms(&d, &Project { value_cr: 1.0, quantity: 10.0, terms: Some(other), ..Default::default() }).unwrap();
-        assert!(f.iter().all(|x| x.severity != "suggestion"));
+        assert!(!f.iter().any(|x| old.iter().any(|r| r.id == x.rule)));
     }
 }
 

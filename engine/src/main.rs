@@ -79,7 +79,11 @@ fn mark(verified: bool, references: &[String], rows: &str) -> String {
 fn print_finding(x: &Finding) {
     let rule = x.verified.map(|v| mark(v, x.reference.as_slice(), "")).unwrap_or_default();
     println!("[{}] {} {}{rule}", x.severity, x.rule, x.message);
-    for line in [Some(x.detail.as_str()), x.label.as_deref()].into_iter().flatten().filter(|l| !l.is_empty()) {
+    let level = match (x.level, &x.level_label, &x.source) {
+        (Some(n), Some(name), Some(source)) => format!("Level {n}, {name}: {source}"),
+        (_, name, _) => name.clone().unwrap_or_default(),
+    };
+    for line in [Some(x.detail.as_str()), Some(level.as_str()), x.label.as_deref()].into_iter().flatten().filter(|l| !l.is_empty()) {
         println!("    > {line}");
     }
 }
@@ -141,9 +145,10 @@ fn main() {
             let p: Project = serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
             let securities = securities(&data, &p).unwrap_or_else(|e| fail(&e));
             let findings = check_terms(&data, &p).unwrap_or_else(|e| fail(&e));
+            let conflicts = conflicts(&data, &p).unwrap_or_else(|e| fail(&e));
             let shortlist = qualified.map(|n| ra_shortlist(&data, &p, n).unwrap_or_else(|e| fail(&e)));
             if json {
-                println!("{}", serde_json::json!({"securities": securities, "ra_shortlist": shortlist.flatten(), "findings": findings}));
+                println!("{}", serde_json::json!({"securities": securities, "ra_shortlist": shortlist.flatten(), "findings": findings, "conflicts": conflicts}));
                 return;
             }
             for s in &securities {
@@ -158,7 +163,11 @@ fn main() {
                 None => {}
             }
             findings.iter().for_each(print_finding);
-            println!("{} finding(s)", findings.len());
+            for x in &conflicts {
+                let end = if x.undecided { "disagree at the same level. Both are shown; decide which applies" } else { "disagree. The first is not applied" };
+                println!("[conflict] {} (level {}) and {} (level {}) {end}.", x.row, x.level, x.against, x.against_level);
+            }
+            println!("{} finding(s), {} conflict(s)", findings.len(), conflicts.len());
         }
         Cmd::CheckText { file, kind } => {
             let text = std::fs::read_to_string(&file).expect("readable text file");

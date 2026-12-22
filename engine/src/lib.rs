@@ -11,8 +11,10 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
+mod precedence;
 mod strength;
 mod terms;
+pub use precedence::{Conflict, Force, Government, Layer, Level, Precedence, RuleSet};
 pub use strength::*;
 pub use terms::*;
 
@@ -90,6 +92,7 @@ pub struct Rule {
     #[serde(skip)]
     except_regex: Option<Regex>,
     pub severity: String,
+    pub level: RuleLevel,
     pub strength: Strength,
     pub source_status: SourceStatus,
     /// The document a suggestion is based on. Needed for an advisory rule.
@@ -103,6 +106,22 @@ pub struct Rule {
     #[serde(default)]
     pub decision: bool,
 }
+
+/// Where a rule of `rules.json` comes from: a level of `terms.json`, or this product's own spec.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum RuleLevel {
+    Level(u8),
+    Own(Own),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Own {
+    Product,
+}
+
+const OWN_LABEL: &str = "Document check, not a government rule";
 
 #[derive(Debug, Clone, Deserialize)]
 struct RuleFile {
@@ -197,6 +216,15 @@ impl Data {
             }
         }
         let terms = TermTable::parse(&read("terms.json")?)?;
+        for rule in &r.rules {
+            let advisory = match rule.level {
+                RuleLevel::Own(_) => false,
+                RuleLevel::Level(n) => terms.level(n).ok_or_else(|| format!("rules.json {}: unknown level {n}", rule.id))?.advisory,
+            };
+            if advisory != (rule.strength == Strength::Advisory) {
+                return Err(format!("rules.json {}: the strength does not fit the level", rule.id));
+            }
+        }
         Ok(Data { tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, excluded })
     }
 
@@ -375,6 +403,14 @@ pub struct Finding {
     /// Shown with a suggestion: what it is based on, and that it is not binding.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// The level of the rule in the order of precedence, and its name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level_label: Option<String>,
+    /// The document behind the rule. Para and page are in `reference`, once verified.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 impl Finding {
@@ -395,6 +431,9 @@ fn finding(r: &Rule, detail: String) -> Finding {
         decision: r.decision,
         verified: None,
         label: None,
+        level: if let RuleLevel::Level(n) = r.level { Some(n) } else { None },
+        level_label: if r.level == RuleLevel::Own(Own::Product) { Some(OWN_LABEL.into()) } else { None },
+        source: r.document.clone(),
     };
     match r.strength {
         Strength::Binding => f,

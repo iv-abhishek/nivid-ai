@@ -37,4 +37,4 @@ Tests come first in each step. Commit and push after each.
 
 1. **Is the 2020 policy still in force, and is it binding?** It refers to the 2016 manual for rate contracts, but it is a separate order.
 2. **Does "agrim dhan" there mean EMD?** Suggested: yes.
-3. **Which document governs UP purchases outside GeM now?** With the manual obsolete, the engine has no binding EMD or PBG rule for them.
+3. **Which document governs UP purchases outside GeM now?** With the manual obsolete, the engine has no binding EMD or PBG rule for them. GFR shows as a suggestion, because the UP order that adopts it covers GeM purchases only.

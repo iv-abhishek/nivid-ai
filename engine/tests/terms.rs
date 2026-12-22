@@ -270,7 +270,8 @@ fn pbg_outside_the_range_is_flagged() {
     }
     assert_eq!(found(&d, 1.0, pbg("central", 10.0)), ["PBG-02", "PBG-03"]);
     assert_eq!(found(&d, 1.0, pbg("central", 2.0)), ["PBG-03"]);
-    assert_eq!(found(&d, 0.08, pbg("up", 10.0)), ["PBG-02", "PBG-05"]);
+    // On GeM, UP follows its own order and, through it, the central rule.
+    assert_eq!(found(&d, 0.08, pbg("up", 10.0)), ["PBG-02", "PBG-05", "PBG-03"]);
 }
 
 #[test]
@@ -355,7 +356,8 @@ fn ra_that_does_not_suit_is_flagged() {
 fn a_choice_no_rule_covers_gets_the_standard_advisory() {
     let d = data();
     let f = check_terms(&d, &project(1.0, emd("up", Channel::OutsideGem, 2.0))).unwrap();
-    assert_eq!(f.len(), 1);
+    // Guidance may follow, but only as suggestions.
+    assert!(f[1..].iter().all(|x| x.severity == "suggestion"));
     assert_eq!((f[0].rule.as_str(), f[0].severity.as_str()), ("NO-RULE", "advisory"));
     assert!(f[0].message.starts_with("Advisory \u{2013} no specific rule"));
 }
@@ -391,20 +393,28 @@ fn the_stricter_of_two_ranges_wins() {
 #[test]
 fn another_state_needs_no_code() {
     let d = load_with("state", |t| {
-        t["rule_sets"].as_array_mut().unwrap().push(json!({"id": "test-state", "label": "Test State"}));
+        t["rule_sets"].as_array_mut().unwrap().push(json!({
+            "id": "test-state", "label": "Test State", "government": "state", "adopts_gfr": false,
+            "adopts_gfr_source": {"document": "Test order", "date": "2026-01-01", "para": "1", "page": 1}
+        }));
         t["rows"].as_array_mut().unwrap().push(json!({
             "id": "TEST-EMD", "topic": "emd", "kind": "range", "rule_sets": ["test-state"], "channel": "outside_gem",
             "min_pct": 1, "max_pct": 2, "effective_from": "2026-01-01", "effective_to": null,
             "source": {"document": "Test order", "date": "2026-01-01", "para": "1", "page": 1},
-            "verified": false, "strength": "binding", "source_status": "in_force",
+            "verified": false, "level": 4, "strength": "binding", "source_status": "in_force",
             "severity": "high", "message": "Outside the test range."
         }));
     })
     .unwrap();
-    assert!(found(&d, 1.0, emd("test-state", Channel::OutsideGem, 2.0)).is_empty());
-    assert_eq!(found(&d, 1.0, emd("test-state", Channel::OutsideGem, 3.0)), ["TEST-EMD"]);
+    // Central rules this state has not adopted may still be suggested.
+    let warned = |channel, pct| {
+        let f = check_terms(&d, &project(1.0, emd("test-state", channel, pct))).unwrap();
+        f.into_iter().filter(|x| x.severity != "suggestion").map(|x| x.rule).collect::<Vec<_>>()
+    };
+    assert!(warned(Channel::OutsideGem, 2.0).is_empty());
+    assert_eq!(warned(Channel::OutsideGem, 3.0), ["TEST-EMD"]);
     // The GeM rows apply to every buyer on GeM.
-    assert_eq!(found(&d, 1.0, emd("test-state", Channel::Gem, 6.0)), ["EMD-02"]);
+    assert_eq!(warned(Channel::Gem, 6.0), ["EMD-02"]);
 }
 
 // ---------- who goes to RA ----------

@@ -1,6 +1,7 @@
 //! EMD, PBG, payment and RA rules. Every limit is a dated row in `data/terms.json`;
 //! this module knows only the kinds of rule, never the values.
 
+use crate::precedence::{self, Conflict, Layer, Level, Precedence, Resolved, RuleSet};
 use crate::{Data, Finding, Project, SourceStatus, Strength, strength};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -12,6 +13,8 @@ pub enum Topic {
     Pbg,
     Payment,
     Ra,
+    /// What a draft ATC asks for.
+    Atc,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -86,6 +89,8 @@ pub enum Check {
     AdvanceGuarantee,
     RaRequiredAbove { above_cr: f64 },
     RaConditions { conditions: Vec<Condition> },
+    /// Something the ATC must not ask for.
+    Protected { item: String, label: String },
     RaSelect { rule: RaRule, all_up_to: u32, share: Option<f64>, drop_highest: Option<u32>, notes: Vec<String> },
 }
 
@@ -101,11 +106,18 @@ pub struct Source {
 pub struct Row {
     pub id: String,
     pub topic: Topic,
+    /// Its place in the order of precedence, from the levels in the table.
+    pub level: u8,
+    #[serde(default)]
+    pub layer: Option<Layer>,
     #[serde(flatten)]
     pub check: Check,
     /// Empty: every buyer.
     #[serde(default)]
     pub rule_sets: Vec<String>,
+    /// Only for buyers of this government.
+    #[serde(default)]
+    pub government: Option<precedence::Government>,
     #[serde(default)]
     pub channel: Option<Channel>,
     /// Empty: every method.
@@ -123,6 +135,9 @@ pub struct Row {
     pub verified: bool,
     pub severity: String,
     pub message: String,
+    /// Neutral wording for a buyer to whom this row is only guidance.
+    #[serde(default)]
+    pub guidance: Option<String>,
 }
 
 impl Row {
@@ -133,13 +148,9 @@ impl Row {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct RuleSet {
-    pub id: String,
-    pub label: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub struct TermTable {
+    pub levels: Vec<Level>,
+    pub precedence: Precedence,
     pub rule_sets: Vec<RuleSet>,
     pub rows: Vec<Row>,
 }
@@ -179,7 +190,12 @@ impl TermTable {
                 _ => {}
             }
         }
+        precedence::check_table(&table)?;
         Ok(table)
+    }
+
+    pub fn level(&self, n: u8) -> Option<&Level> {
+        self.levels.iter().find(|l| l.level == n)
     }
 
     pub fn rule_set(&self, id: &str) -> Option<&RuleSet> {
@@ -241,6 +257,9 @@ pub struct Choices {
     pub ra: Option<bool>,
     #[serde(default)]
     pub ra_rule: Option<RaRule>,
+    /// Protected items the draft ATC asks for, by item id.
+    #[serde(default)]
+    pub atc_asks: Vec<String>,
     /// Answers to the RA conditions, by condition id.
     #[serde(default)]
     pub ra_conditions: std::collections::BTreeMap<String, bool>,
@@ -276,6 +295,7 @@ impl Choices {
             advance: None,
             ra: None,
             ra_rule: None,
+            atc_asks: Vec::new(),
             ra_conditions: Default::default(),
         }
     }
@@ -289,14 +309,14 @@ impl Choices {
     }
 }
 
-/// The choices, once they make sense, with the rows that apply to them.
-fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<(&'a Choices, Vec<&'a Row>), String> {
+/// The choices, once they make sense, with the rows that apply to them, sorted by precedence.
+fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<Resolved<'a>, String> {
     let c = p.terms.as_ref().ok_or("The project has no 'terms' yet: rule set, channel, method and bid date.")?;
     let table = &data.terms;
-    if table.rule_set(&c.rule_set).is_none() {
+    let Some(set) = table.rule_set(&c.rule_set) else {
         let known: Vec<&str> = table.rule_sets.iter().map(|s| s.id.as_str()).collect();
         return Err(format!("Unknown rule set '{}'. Known: {}", c.rule_set, known.join(", ")));
-    }
+    };
     if !is_date(&c.bid_date) {
         return Err(format!("'{}' is not a date in the form YYYY-MM-DD", c.bid_date));
     }
@@ -305,14 +325,21 @@ fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<(&'a Choices, Vec<&'
     if let Some(x) = entered.chain([p.value_cr]).find(|x| !x.is_finite() || *x < 0.0) {
         return Err(format!("{x} is not a valid percentage or value"));
     }
-    let rows = table.rows.iter().filter(|r| {
+    let rows: Vec<&Row> = table.rows.iter().filter(|r| {
         (r.rule_sets.is_empty() || r.rule_sets.contains(&c.rule_set))
+            && r.government.is_none_or(|g| g == set.government)
             && r.channel.is_none_or(|x| x == c.channel)
             && (r.methods.is_empty() || r.methods.contains(&c.method))
             && (r.supply.is_none() || r.supply == c.supply)
             && r.in_force(&c.bid_date)
-    });
-    Ok((c, rows.collect()))
+    })
+    .collect();
+    Ok(precedence::resolve(table, c, p.value_cr, &rows))
+}
+
+/// Rows left out because a higher one disagrees, and rows of one level that disagree.
+pub fn conflicts(data: &Data, p: &Project) -> Result<Vec<Conflict>, String> {
+    Ok(applicable(data, p)?.conflicts)
 }
 
 // ---------- EMD and PBG ----------
@@ -379,9 +406,10 @@ pub(crate) fn validity_text(days: Option<u32>, months: Option<u32>, beyond: Beyo
 
 /// The EMD and PBG for the project: amount, allowed range and validity.
 pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
-    let (c, all) = applicable(data, p)?;
+    let resolved = applicable(data, p)?;
+    let c = resolved.choices;
     let one = |topic: Topic| {
-        let mut rows: Vec<&Row> = all.iter().copied().filter(|r| r.topic == topic && r.strength == Strength::Binding).collect();
+        let mut rows: Vec<&Row> = resolved.binding.iter().copied().filter(|r| r.topic == topic).collect();
         let pct = c.pct(topic);
         let none_due = rows.iter().any(|r| not_due(r, p.value_cr));
         if none_due {
@@ -397,7 +425,7 @@ pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
         let mut validity = Vec::new();
         for r in &rows {
             match &r.check {
-                Check::Range { min_pct: lo, max_pct: hi, recommended_pct: rec } => {
+                Check::Range { min_pct: lo, max_pct: hi, recommended_pct: rec } if !resolved.undecided(r) => {
                     min_pct = min_pct.into_iter().chain(*lo).reduce(f64::max);
                     max_pct = max_pct.into_iter().chain(*hi).reduce(f64::min);
                     recommended_pct = recommended_pct.or(*rec);
@@ -415,7 +443,7 @@ pub fn securities(data: &Data, p: &Project) -> Result<Vec<Security>, String> {
             max_pct,
             recommended_pct,
             validity,
-            notes: rows.iter().filter(|r| matches!(r.check, Check::Note)).map(|r| r.message.clone()).collect(),
+            notes: resolved.open_ranges(topic, p.value_cr).into_iter().chain(rows.iter().filter(|r| matches!(r.check, Check::Note)).map(|r| r.message.clone())).collect(),
             verified: !rows.is_empty() && rows.iter().all(|r| r.verified),
             references: rows.iter().filter_map(|r| citation(r)).collect(),
             rows: rows.iter().map(|r| r.id.clone()).collect(),
@@ -437,6 +465,9 @@ pub(crate) fn row_finding(r: &Row, severity: &str, message: &str, detail: String
         decision: false,
         verified: Some(r.verified),
         label: None,
+        level: Some(r.level),
+        level_label: None,
+        source: Some(r.source.document.clone()),
     }
 }
 
@@ -452,6 +483,9 @@ fn plain_finding(rule: &str, severity: &str, message: &str, detail: String) -> F
         decision: false,
         verified: None,
         label: None,
+        level: None,
+        level_label: None,
+        source: None,
     }
 }
 
@@ -475,13 +509,17 @@ pub fn range_text(min: Option<f64>, max: Option<f64>) -> String {
 
 /// Checks the EMD, PBG, payment and RA choices against the rows that apply.
 pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
-    let (c, all) = applicable(data, p)?;
-    let rows: Vec<&Row> = all.iter().copied().filter(|r| r.strength == Strength::Binding).collect();
+    let resolved = applicable(data, p)?;
+    let (c, rows) = (resolved.choices, &resolved.binding);
     let known = |id: &String| {
         data.terms.rows.iter().any(|r| matches!(&r.check, Check::RaConditions { conditions } if conditions.iter().any(|k| k.id == *id)))
     };
     if let Some(id) = c.ra_conditions.keys().find(|id| !known(id)) {
         return Err(format!("Unknown RA condition '{id}'"));
+    }
+    let listed = |id: &String| data.terms.rows.iter().any(|r| matches!(&r.check, Check::Protected { item, .. } if item == id));
+    if let Some(id) = c.atc_asks.iter().find(|id| !listed(id)) {
+        return Err(format!("Unknown ATC item '{id}'"));
     }
     let value = p.value_cr;
     let mut out = Vec::new();
@@ -523,7 +561,7 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
 
     if let Some(days) = c.payment_days {
         let mut covered = false;
-        for r in &rows {
+        for r in rows {
             let Check::PayWithin { days: limit } = r.check else { continue };
             covered = true;
             if days > limit {
@@ -537,7 +575,7 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
 
     if let Some(a) = &c.advance {
         let mut covered = false;
-        for r in &rows {
+        for r in rows {
             match &r.check {
                 Check::AdvanceLimit { payee, max_pct, max_months } if *payee == a.payee => {
                     covered = true;
@@ -573,7 +611,7 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
         out.push(plain_finding("PAY-SUM", "high", "Payment milestones do not add up to 100%.", format!("They add up to {}%.", (total * 100.0).round() / 100.0)));
     }
 
-    for r in &rows {
+    for r in rows {
         match &r.check {
             Check::RaRequiredAbove { above_cr } if value > above_cr + EPS && c.ra != Some(true) && !c.approvals.contains(&Topic::Ra) => {
                 let state = if c.ra.is_none() { "RA is not decided yet" } else { "RA is not chosen" };
@@ -592,7 +630,15 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
     if c.ra == Some(true) && !rows.iter().any(|r| r.topic == Topic::Ra) {
         out.push(no_rule("RA"));
     }
-    out.extend(strength::suggestions(c, value, &all));
+    for r in rows {
+        if let Check::Protected { item, label } = &r.check
+            && c.atc_asks.contains(item)
+        {
+            out.push(row_finding(r, &r.severity, &r.message, format!("The draft ATC asks for {label}.")));
+        }
+    }
+    out.extend(strength::suggestions(&resolved, value));
+    precedence::name_levels(&data.terms, &mut out);
     Ok(out)
 }
 
@@ -612,9 +658,12 @@ pub struct Shortlist {
 /// How many of the technically qualified bidders go to RA under the chosen rule.
 /// None if the table has no such rule for this buyer, route and date.
 pub fn ra_shortlist(data: &Data, p: &Project, qualified: u32) -> Result<Option<Shortlist>, String> {
-    let (c, rows) = applicable(data, p)?;
-    let chosen = c.ra_rule.ok_or("Choose the RA rule first: half or h1.")?;
-    Ok(rows.iter().filter(|r| r.strength == Strength::Binding).find_map(|r| match &r.check {
+    let resolved = applicable(data, p)?;
+    let chosen = resolved.choices.ra_rule.ok_or("Choose the RA rule first: half or h1.")?;
+    if resolved.binding.iter().any(|r| matches!(&r.check, Check::RaSelect { rule, .. } if *rule == chosen) && resolved.undecided(r)) {
+        return Err("Two RA rules in force disagree. The engine does not choose.".into());
+    }
+    Ok(resolved.binding.iter().find_map(|r| match &r.check {
         Check::RaSelect { rule, all_up_to, share, drop_highest, notes } if *rule == chosen => {
             let bidders = if qualified <= *all_up_to {
                 qualified
