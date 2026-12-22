@@ -98,6 +98,40 @@ pub enum Check {
     /// Something the draft must not ask for.
     Protected { item: String, label: String },
     RaSelect { rule: RaRule, all_up_to: u32, share: Option<f64>, drop_highest: Option<u32>, notes: Vec<String> },
+    /// The values for which a purchase route is open.
+    RouteLimit(RouteLimit),
+    /// The cases in which a route may be used.
+    RouteConditions { route: String, conditions: Vec<String> },
+    /// A route on the portal for an item that is not listed there.
+    CustomBid { route: String },
+    /// A demand must not be split to reach a lower route.
+    NoSplitting,
+}
+
+/// Values in Rs. crore. `above_cr` is not included; `from_cr` and `up_to_cr` are.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RouteLimit {
+    pub route: String,
+    pub above_cr: Option<f64>,
+    pub from_cr: Option<f64>,
+    pub up_to_cr: Option<f64>,
+    /// Must be said where there is no `up_to_cr`, so that a forgotten limit is not read as none.
+    #[serde(default)]
+    pub no_upper_limit: bool,
+    /// The only item class this row is for.
+    pub only_for: Option<String>,
+    /// How many different makes must be compared.
+    pub min_makes: Option<u32>,
+}
+
+impl RouteLimit {
+    pub(crate) fn lowest(&self) -> f64 {
+        self.above_cr.or(self.from_cr).unwrap_or(0.0)
+    }
+
+    pub(crate) fn highest(&self) -> f64 {
+        self.up_to_cr.unwrap_or(f64::MAX)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -168,6 +202,14 @@ pub struct TermTable {
 impl TermTable {
     pub(crate) fn parse(text: &str) -> Result<TermTable, String> {
         let table: TermTable = serde_json::from_str(text).map_err(|e| format!("terms.json: {e}"))?;
+        // A misspelt limit would otherwise be left out without a word.
+        let raw: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("terms.json: {e}"))?;
+        for r in raw["rows"].as_array().into_iter().flatten().filter(|r| r["kind"] == "route_limit") {
+            let limits = r.as_object().into_iter().flat_map(|o| o.keys()).filter(|k| k.ends_with("_cr"));
+            if let Some(k) = limits.into_iter().find(|k| !["above_cr", "from_cr", "up_to_cr"].contains(&k.as_str())) {
+                return Err(format!("terms.json {}: unknown limit {k}", r["id"].as_str().unwrap_or("")));
+            }
+        }
         let mut ids = BTreeSet::new();
         for r in &table.rows {
             let bad = |what: &str| Err(format!("terms.json {}: {what}", r.id));
@@ -194,6 +236,8 @@ impl TermTable {
                 Check::Range { min_pct, max_pct, .. } if min_pct.unwrap_or(0.0) > max_pct.unwrap_or(f64::MAX) => {
                     return bad("the range is upside down");
                 }
+                Check::RouteLimit(l) if l.up_to_cr.is_some() == l.no_upper_limit => return bad("a route needs up_to_cr or no_upper_limit"),
+                Check::RouteLimit(l) if l.lowest() > l.highest() => return bad("the route limits are upside down"),
                 Check::Validity { days: None, months: None, .. } => return bad("the validity needs days or months"),
                 Check::AdvanceLimit { max_pct: None, max_months: None, .. } => return bad("the advance needs a limit"),
                 Check::RaSelect { share: None, drop_highest: None, .. } => return bad("the RA rule needs a share or a number"),
@@ -348,7 +392,7 @@ impl Choices {
 }
 
 /// The choices, once they make sense, with the rows that apply to them, sorted by precedence.
-fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<Resolved<'a>, String> {
+pub(crate) fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<Resolved<'a>, String> {
     let c = p.terms.as_ref().ok_or("The project has no 'terms' yet: rule set, channel, method and bid date.")?;
     let table = &data.terms;
     let Some(set) = table.rule_set(&c.rule_set) else {
@@ -521,7 +565,7 @@ pub(crate) fn row_finding(r: &Row, severity: &str, message: &str, detail: String
 }
 
 /// A finding that rests on no row of the table, so it never has a citation.
-fn plain_finding(rule: &str, severity: &str, message: &str, detail: String) -> Finding {
+pub(crate) fn plain_finding(rule: &str, severity: &str, message: &str, detail: String) -> Finding {
     Finding {
         rule: rule.into(),
         severity: severity.into(),

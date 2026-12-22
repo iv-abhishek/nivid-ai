@@ -11,11 +11,13 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
+mod intake;
 mod precedence;
 mod profile;
 mod strength;
 mod terms;
-pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, Government, Layer, Level, Precedence, RuleSet};
+pub use intake::*;
+pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, GemMandatory, Government, Layer, Level, Precedence, RuleSet};
 pub use profile::*;
 pub use strength::*;
 pub use terms::*;
@@ -133,6 +135,8 @@ struct RuleFile {
 #[derive(Debug, Clone, Deserialize)]
 struct TypeEntry {
     id: String,
+    label: String,
+    method: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -173,6 +177,9 @@ pub struct Data {
     pub terms: TermTable,
     /// The largest logo a department profile may use, in units of 1024 bytes.
     pub logo_max_kb: u64,
+    /// Questions, type rules, routes and document lists for the intake.
+    pub(crate) intake: IntakeTable,
+    types: Vec<TypeEntry>,
     /// Procurement type id -> clauses that do not belong to it (empty if none).
     excluded: BTreeMap<String, Vec<ExcludedClause>>,
 }
@@ -206,7 +213,7 @@ impl Data {
         let k: TypeFile =
             serde_json::from_str(&read("procurement_types.json")?).map_err(|e| e.to_string())?;
         let mut excluded: BTreeMap<String, Vec<ExcludedClause>> =
-            k.types.into_iter().map(|t| (t.id, Vec::new())).collect();
+            k.types.iter().map(|t| (t.id.clone(), Vec::new())).collect();
         for (kind, tags) in &k.excluded_tags {
             let list = excluded
                 .get_mut(kind)
@@ -235,7 +242,9 @@ impl Data {
             }
         }
         let profile: ProfileFile = serde_json::from_str(&read("profile.json")?).map_err(|e| format!("profile.json: {e}"))?;
-        Ok(Data { tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded })
+        let types = k.types;
+        let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
+        Ok(Data { intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {

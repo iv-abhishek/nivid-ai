@@ -72,8 +72,12 @@ fn a_row_without_a_date_source_or_page_is_refused() {
 fn gtc_rows_use_one_version() {
     let d = data();
     let versions: std::collections::BTreeSet<_> =
-        d.terms.rows.iter().filter(|r| r.source.document.contains("GTC")).map(|r| (&r.source.document, &r.source.date, &r.effective_from)).collect();
+        d.terms.rows.iter().filter(|r| r.source.document.contains("GTC")).map(|r| (&r.source.document, &r.source.date)).collect();
     assert_eq!(versions.len(), 1, "{versions:?}");
+    // A clause that names the order behind it counts from that order. Every other one counts from the version.
+    for r in d.terms.rows.iter().filter(|r| r.source.document.contains("GTC") && r.effective_from != r.source.date) {
+        assert_eq!((r.id.as_str(), r.effective_from.as_str()), ("ROUTE-10", "2022-09-06"));
+    }
 }
 
 #[test]
