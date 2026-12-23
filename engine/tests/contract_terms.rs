@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 const TODAY: &str = "2026-12-23";
 const RUPEE: f64 = 1e-7;
 /// Points the task file lists as covered, and those it lists as not covered.
-const COVERED: [&str; 22] = [
+const COVERED: [&str; 27] = [
     "document_order", "price_basis", "warranty", "warranty_repair", "spare_parts", "rejection_goods", "rejection_services", "rejected_goods",
     "delivery_place", "delivery_period", "extension_of_time", "delay_damages", "force_majeure", "disputes", "governing_law", "courts",
     "liability_limit", "termination_default", "indemnity", "bid_period", "bid_validity", "split_award",
+    "acceptance_certificate", "taxes", "integrity_pact", "assignment", "labour_laws",
 ];
 const NOT_COVERED: [&str; 5] = ["risk_purchase", "quantity_variation", "subcontracting", "insurance", "confidentiality"];
 
@@ -594,4 +595,41 @@ fn one_figure_has_one_unit_and_one_field_in_every_row() {
         });
         assert!(e.unwrap_err().contains("CON-90"), "{name}");
     }
+}
+
+#[test]
+fn a_change_in_tax_follows_the_way_the_contract_was_placed() {
+    let d = data();
+    let row = |m| {
+        let mut rows = cover(&d, &project(Choices { method: m, ..on_gem() }), "taxes").unwrap().rows;
+        assert_eq!(rows.len(), 1, "{m:?}");
+        rows.remove(0)
+    };
+    assert_eq!(row(Method::Direct).id, row(Method::L1).id);
+    assert_eq!(row(Method::PushButton).id, row(Method::Bid).id, "push button is done by bidding");
+    assert_ne!(row(Method::Direct).id, row(Method::Bid).id);
+}
+
+#[test]
+fn a_point_in_two_paras_shows_both_and_no_conflict() {
+    let d = data();
+    let p = project(on_gem());
+    let found = cover(&d, &p, "new_goods").unwrap();
+    assert_eq!(found.rows.len(), 2);
+    assert!(found.confirmed && found.rows.iter().all(|r| r.level == 1 && !r.verified && r.reference.is_none() && !r.may_differ));
+    assert!(conflicts(&d, &p).unwrap().is_empty());
+    let outside = project(Choices { channel: Channel::OutsideGem, ..on_gem() });
+    assert!(!cover(&d, &outside, "new_goods").unwrap().confirmed);
+    let before = project(Choices { bid_date: "2026-03-24".into(), ..on_gem() });
+    assert!(!cover(&d, &before, "new_goods").unwrap().confirmed);
+}
+
+#[test]
+fn points_with_no_figure_never_give_a_comment() {
+    let t = terms();
+    for point in ["acceptance_certificate", "taxes", "integrity_pact", "assignment", "labour_laws", "new_goods"] {
+        let rows: Vec<&Value> = t["rows"].as_array().unwrap().iter().filter(|r| is_term(r) && r["point"] == point).collect();
+        assert!(!rows.is_empty() && rows.iter().all(|r| r.get("figures").is_none()), "{point}");
+    }
+    assert!(comments(&data(), &project(on_gem())).is_empty());
 }

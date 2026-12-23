@@ -95,3 +95,12 @@ For these, a draft uses a full clause. It must not point to the GTC.
 1. **Purchase limits:** decided, 23.12.2026. The para 4 limits bind every buyer on GeM, also a society, PSU, autonomous or local body that has not adopted GFR.
 2. **Courts:** decided, 23.12.2026. On GeM, follow para 16(c), the buyer's principal place of business. Add a comment when the registered address (para 17) is in a different place.
 3. **New rows in `data/terms.json`:** decided, 23.12.2026. Add them as in the table, all unverified.
+
+## TASK-009b: six more points
+
+Asked for by the planning chat on #5 and approved by the owner, 23.12.2026: acceptance certificate, taxes and GST changes, integrity pact, assignment, labour laws, and new and latest goods. Same method as above. The rows are data only; the engine code does not change.
+
+- Each point is found on GeM for every buyer, and not outside GeM or before 25.03.2026.
+- The rule on GST changes follows the way the contract is placed.
+- New and latest goods rests on two paras. Both are shown, without a conflict.
+- The integrity pact row holds only what GeM's terms say. A flag for the buyer's own threshold or CVC guidance waits for the owner's decision on legal sources in TASK-L1.
