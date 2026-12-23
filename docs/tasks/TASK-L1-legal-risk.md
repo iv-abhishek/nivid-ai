@@ -161,7 +161,7 @@ The Word comments and the vetting page wait for the Word output task. Until then
 ## Decisions for the owner
 
 1. **Courts on GeM:** decided, 23.12.2026. Follow GeM's terms on GeM, and the owner's order of cities elsewhere.
-2. **New sources:** may the tool hold Acts, judgments and CVC guidelines as rows? So far it holds GeM terms, GFR and government orders. The planning chat and I recommend yes for Acts and court judgments: Acts are level 0, and Supreme Court and High Court judgments are a "court" source within level 0, cited by case name, date, neutral citation and para. CVC guidelines were not covered by the planning chat; I recommend yes, at the level the spec gives them. Each row stays unverified until you check it.
+2. **New sources:** decided, 23.12.2026. Okay. The tool may hold Acts, court judgments and CVC guidelines as rows. Each row stays unverified until the owner checks it.
 3. **Spec:** the comment list has no "Legal risk" type. The planning chat and I recommend adding it, together with the TASK-W1 changes. It matches the author name "Nivid – Legal".
 4. **Who checks the legal rows?** The planning chat recommends you, as for all rows. A lawyer's review can be recorded in `checked_by_lawyer`. I recommend getting that review before you mark a `high` row verified.
 
