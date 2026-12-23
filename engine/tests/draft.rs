@@ -649,3 +649,111 @@ fn the_program_prints_a_draft() {
     assert_eq!(v["draft"]["tier"], "T2");
     std::fs::remove_file(&file).unwrap();
 }
+
+// ---------- gaps found by planting mistakes ----------
+
+#[test]
+fn a_section_that_needs_every_module_waits_for_all_of_them() {
+    let s = sections().into_iter().find(|s| s["all_modules"] == true).expect("one such section");
+    let (id, need) = (s["id"].as_str().unwrap().to_string(), list(&s["modules"]));
+    assert!(need.len() > 1);
+    for left_out in &need {
+        let some: Vec<String> = need.iter().filter(|m| *m != left_out).cloned().collect();
+        assert!(!ids(&make(project("turnkey", 40.0, &some))).contains(&id), "{id} without {left_out}");
+    }
+    assert!(ids(&make(project("turnkey", 40.0, &need))).contains(&id));
+}
+
+#[test]
+fn a_form_comes_only_with_a_section_that_refers_to_it() {
+    // Let the authorisation form hang on a section that needs a module.
+    let (d, t) = load_with("form", "templates/sections.json", |v| {
+        for s in v["parts"].as_array_mut().unwrap().iter_mut().flat_map(|p| p["sections"].as_array_mut().unwrap()) {
+            match s["id"].as_str().unwrap() {
+                "pq_maf" => s["refers"] = json!([]),
+                "training" => s["refers"] = json!(["form_maf"]),
+                _ => {}
+            }
+        }
+    })
+    .unwrap();
+    let has = |m: &[String]| ids(&make_with(&d, &t, project("goods", 40.0, m))).contains(&"form_maf".to_string());
+    assert!(!has(&[]) && has(&["training".into()]));
+}
+
+#[test]
+fn each_type_gets_its_own_clauses() {
+    let used = |kind: &str| section(&make(project(kind, 40.0, &[])), "acceptance").clauses.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+    assert_eq!(used("turnkey"), ["CL-06"]);
+    assert!(used("goods").is_empty(), "go-live belongs to turnkey, and GeM covers the inspection of goods");
+}
+
+#[test]
+fn an_unverified_rule_blocks_and_a_reference_shows_only_when_verified() {
+    let x = make(project("goods", 40.0, &[]));
+    assert!(x.blocked.iter().any(|b| b.contains("GeM rule")), "{:?}", x.blocked);
+    // A reference is written down, but the owner has not verified the clause.
+    let (d, t) = load_with("unref", "clauses.json", |v| v["clauses"].as_array_mut().unwrap().iter_mut().for_each(|c| c["reference"] = json!("Order A"))).unwrap();
+    let x = make_with(&d, &t, project("goods", 40.0, &[]));
+    assert!(x.sections().flat_map(|s| &s.clauses).all(|c| c.reference.is_none()));
+    assert!(x.sections().flat_map(|s| &s.rules).all(|r| r.reference.is_none()));
+}
+
+#[test]
+fn a_rule_that_only_guides_is_still_listed() {
+    let mut p = project("goods", 2.0, &[]);
+    p["terms"]["rule_set"] = json!("up");
+    p["terms"]["channel"] = json!("outside_gem");
+    let d = data();
+    let t = templates(&d);
+    let q: Project = serde_json::from_value(p.clone()).unwrap();
+    // The rows that only suggest something for this buyer.
+    let suggested: BTreeSet<String> = check_terms(&d, &q).unwrap().into_iter().filter(|f| f.severity == "suggestion").map(|f| f.rule).collect();
+    let x = draft(&d, &t, &q, None).unwrap();
+    let listed: BTreeSet<String> = x.sections().flat_map(|s| &s.rules).map(|r| r.id.clone()).collect();
+    assert!(!suggested.is_disjoint(&listed), "{suggested:?} {listed:?}");
+}
+
+#[test]
+fn a_row_that_is_not_a_gem_term_does_not_let_the_draft_point_to_gem() {
+    let (d, t) = load_with("level", "terms.json", |v| {
+        for r in v["rows"].as_array_mut().unwrap().iter_mut().filter(|r| r["point"] == "force_majeure") {
+            r["level"] = json!(2);
+            r.as_object_mut().unwrap().remove("layer");
+            r.as_object_mut().unwrap().remove("channel");
+        }
+    })
+    .unwrap();
+    let x = make_with(&d, &t, project("goods", 40.0, &[]));
+    assert!(body(&x, "force_majeure").contains("not confirmed") && !body(&x, "force_majeure").contains("apply"));
+}
+
+#[test]
+fn the_reverse_auction_and_the_pbg_follow_the_choice() {
+    let with = |ra: Value| {
+        let mut p = project("goods", 2.0, &[]);
+        p["terms"]["ra"] = ra;
+        make(p)
+    };
+    let no = with(json!(false));
+    assert!(body(&no, "reverse_auction").contains("No reverse auction") && !no.missing.iter().any(|m| m.slot.starts_with("ra_")));
+    let yes = with(json!(true));
+    assert!(body(&yes, "reverse_auction").contains("is held after") && yes.missing.iter().any(|m| m.slot == "ra_rule"));
+    let open = with(Value::Null);
+    assert!(open.not_written.contains(&"reverse_auction".to_string()) && open.missing.iter().any(|m| m.slot == "ra_enabled"));
+
+    let mut p = project("goods", 0.7, &[]);
+    p["terms"]["method"] = json!("l1");
+    p["terms"].as_object_mut().unwrap().remove("pbg_pct");
+    let x = make(p);
+    assert!(body(&x, "pbg").contains("No performance bank guarantee") && !x.missing.iter().any(|m| m.slot == "pbg_percent"));
+}
+
+#[test]
+fn an_optional_value_is_left_out_without_a_mark() {
+    let x = make(project("goods", 2.0, &[]));
+    assert!(!x.text().contains("Bid number") && !x.missing.iter().any(|m| m.slot == "bid_number"));
+    let mut p = project("goods", 2.0, &[]);
+    p["document"]["values"]["bid_number"] = json!("N/1");
+    assert!(make(p).text().contains("Bid number: N/1"));
+}
