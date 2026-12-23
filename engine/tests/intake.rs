@@ -663,3 +663,23 @@ fn the_profile_fills_in_the_buyer() {
     let other = Intake { rule_set: Some("central".into()), ..blank };
     assert!(p.apply_to_intake(&data(), &other).unwrap_err().contains("different rule set"));
 }
+
+#[test]
+fn a_limit_for_one_item_class_counts_when_the_general_one_is_not_applied() {
+    let d = load_with("class-cap", "terms.json", |t| {
+        row(t, "ROUTE-02")["up_to_cr"] = json!(0.03);
+        let r = row(t, "ROUTE-03").as_object_mut().unwrap();
+        r.remove("no_upper_limit");
+        r.insert("up_to_cr".into(), json!(0.1));
+    })
+    .unwrap();
+    let of = |class: &str, value| {
+        let r = intake(&d, &Intake { item_class: Some(class.into()), ..need("central", OnGem::Yes, value) }).unwrap();
+        route(&r, "direct").clone()
+    };
+    assert_eq!(of("automobile", 0.1).status, RouteStatus::Allowed);
+    let above = of("automobile", 1.0);
+    assert_eq!(above.status, RouteStatus::NotAllowed);
+    assert!(above.reasons.iter().any(|x| x.contains("Rs. 10,00,000")), "{:?}", above.reasons);
+    assert_eq!(of("other", 0.002).status, RouteStatus::Allowed);
+}

@@ -530,3 +530,58 @@ fn a_state_may_not_move_the_courts_to_another_place() {
     assert!(clash.len() == 1 && clash[0].row == "CON-90", "{clash:?}");
     assert_eq!(cover(&d, &project(up()), "courts").unwrap().rows.len(), 1);
 }
+
+#[test]
+fn a_state_row_is_compared_with_the_figure_in_force_not_the_replaced_one() {
+    let d = load_with("stc-and-state", |t| {
+        let base = term(t, "delay_damages").clone();
+        for (id, layer) in [("CON-90", true), ("CON-91", false)] {
+            let mut r = base.clone();
+            r["id"] = json!(id);
+            r["figures"] = json!([{"id": "ld_cap_pct", "label": "Most that can be deducted", "value": 8.0, "unit": "%", "agrees": "same"}]);
+            if layer { r["layer"] = json!("stc") } else { state_row(&mut r) }
+            t["rows"].as_array_mut().unwrap().push(r);
+        }
+    })
+    .unwrap();
+    let found = cover(&d, &project(up()), "delay_damages").unwrap();
+    assert_eq!(found.rows.len(), 3);
+    assert!(conflicts(&d, &project(up())).unwrap().is_empty());
+    let gtc = found.rows.iter().find(|r| r.id == "CON-12").unwrap();
+    assert_eq!(gtc.replaced, ["Most that can be deducted"], "the user is told which figure of the message no longer counts");
+    assert!(found.rows.iter().filter(|r| r.id != "CON-12").all(|r| r.replaced.is_empty()));
+}
+
+#[test]
+fn a_later_row_replaces_only_the_figures_it_gives() {
+    let d = plus("later-part", "delay_damages", |r| {
+        r["effective_from"] = json!("2026-06-01");
+        r["figures"] = json!([{"id": "ld_cap_pct", "label": "Most that can be deducted", "value": 8.0, "unit": "%", "agrees": "same"}]);
+    });
+    let of = |id: &str, x: f64| check_terms(&d, &with_figure(id, x)).unwrap().into_iter().filter(|f| f.rule.starts_with("CON-") || f.rule == "NO-RULE").map(|f| f.rule).collect::<Vec<_>>();
+    assert_eq!(of("ld_pct_per_week", 2.0), ["CON-12"]);
+    assert_eq!(of("ld_cap_pct", 5.0), ["CON-90"]);
+    assert!(of("ld_cap_pct", 8.0).is_empty());
+}
+
+#[test]
+fn two_rows_of_one_date_that_disagree_are_shown_as_undecided() {
+    // Also where the terms let the buyer set another figure.
+    let d = plus("same-date", "rejection_goods", |r| r["figures"][0]["value"] = json!(15.0));
+    let clash = conflicts(&d, &project(on_gem())).unwrap();
+    assert!(clash.len() == 1 && clash[0].undecided, "{clash:?}");
+    assert_eq!(cover(&d, &project(on_gem()), "rejection_goods").unwrap().rows.len(), 2);
+}
+
+#[test]
+fn one_figure_has_one_unit_and_one_field_in_every_row() {
+    for (name, field, value) in [("input", "input", Value::Null), ("unit", "unit", json!(" days"))] {
+        let e = load_with(&format!("shape-{name}"), |t| {
+            let mut r = term(t, "warranty").clone();
+            r["id"] = json!("CON-90");
+            r["figures"][0][field] = value.clone();
+            t["rows"].as_array_mut().unwrap().push(r);
+        });
+        assert!(e.unwrap_err().contains("CON-90"), "{name}");
+    }
+}

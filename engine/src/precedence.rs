@@ -364,8 +364,10 @@ pub(crate) fn resolve<'a>(t: &TermTable, c: &'a Choices, value_cr: f64, rows: &[
 
     for (decides, _, group) in groups {
         let differ = |a: &Row, b: &Row| breaks(a, b, value_cr) || breaks(b, a, value_cr);
+        // A contract term keeps the figures that the row above it does not give.
+        let replaced = |a: &Row, b: &Row| if contract::same_point(a, b) { contract::replaces(b, a) } else { differ(a, b) };
         // At one level the latest row wins.
-        let latest: Vec<&Row> = group.iter().copied().filter(|a| !group.iter().any(|b| b.effective_from > a.effective_from && (differ(a, b) || contract::same_point(a, b)))).collect();
+        let latest: Vec<&Row> = group.iter().copied().filter(|a| !group.iter().any(|b| b.effective_from > a.effective_from && replaced(a, b))).collect();
         if !decides {
             // Higher guidance hides only what contradicts it; it is not a rule that covers the point.
             let hidden = |a: &Row| out.binding.iter().any(|b| gives_way(a, b, value_cr)) || out.guidance.iter().any(|b| breaks(a, b, value_cr));
@@ -373,20 +375,25 @@ pub(crate) fn resolve<'a>(t: &TermTable, c: &'a Choices, value_cr: f64, rows: &[
             out.guidance.extend(shown);
             continue;
         }
+        let in_force: Vec<&Row> = out.binding.iter().chain(&latest).copied().collect();
+        let stands_against = |a: &Row, b: &Row| {
+            if contract::same_point(a, b) { b.level != a.level && contract::loosens(a, b, &in_force) } else { breaks(a, b, value_cr) }
+        };
+        let clash = |a: &Row, b: &Row| {
+            if contract::same_point(a, b) { contract::disagree(a, b) } else { breaks(a, b, value_cr) && breaks(b, a, value_cr) }
+        };
         let mut kept: Vec<&Row> = Vec::new();
         for a in latest {
             // Inside one level, a higher layer simply replaces a lower one.
-            // A contract term keeps the figures that the higher layer does not give.
-            let replaced = |b: &Row| if contract::same_point(a, b) { contract::replaces(b, a) } else { differ(a, b) };
-            if out.binding.iter().any(|b| b.level == a.level && replaced(b)) {
+            if out.binding.iter().any(|b| b.level == a.level && replaced(a, b)) {
                 continue;
             }
             let conflict = |b: &Row, undecided| Conflict { row: a.id.clone(), level: a.level, against: b.id.clone(), against_level: b.level, undecided };
-            if let Some(b) = out.binding.iter().find(|b| breaks(a, b, value_cr) && !(b.level == a.level && contract::same_point(a, b))) {
+            if let Some(b) = out.binding.iter().find(|b| stands_against(a, b)) {
                 out.conflicts.push(conflict(b, false));
                 continue;
             }
-            for b in kept.iter().filter(|b| breaks(a, b, value_cr) && breaks(b, a, value_cr)) {
+            for b in kept.iter().filter(|b| clash(a, b)) {
                 out.conflicts.push(conflict(b, true));
             }
             kept.push(a);

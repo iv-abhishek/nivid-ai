@@ -91,7 +91,7 @@ pub(crate) fn check_table(t: &TermTable) -> Result<(), String> {
     if let Some(p) = t.contract_points.iter().find(|p| !points.insert(&p.id)) {
         return Err(format!("terms.json: the contract point {} is listed twice", p.id));
     }
-    let mut point_of = BTreeMap::new();
+    let mut used = BTreeMap::new();
     for r in &t.rows {
         let bad = |what: &str| Err(format!("terms.json {}: {what}", r.id));
         let Check::ContractTerm(term) = &r.check else {
@@ -112,8 +112,9 @@ pub(crate) fn check_table(t: &TermTable) -> Result<(), String> {
         if !term.figures.iter().all(|f| ids.insert(&f.id) && f.value.is_finite() && f.value >= 0.0) {
             return bad("a figure is negative, or its id is used twice");
         }
-        if term.figures.iter().any(|f| *point_of.entry(&f.id).or_insert(&r.point) != &r.point) {
-            return bad("a figure is used for two points");
+        let shape = |f: &TermFigure| (r.point.clone(), f.unit.clone(), f.input);
+        if term.figures.iter().any(|f| *used.entry(&f.id).or_insert(shape(f)) != shape(f)) {
+            return bad("a figure has another point, unit or input in another row");
         }
     }
     Ok(())
@@ -143,7 +144,30 @@ fn gives(t: &ContractTerm, id: &str) -> bool {
     t.figures.iter().any(|f| f.id == id)
 }
 
-/// Whether `b`, from a higher layer of the same level, leaves nothing of `a` to apply.
+/// Whether another row of the same level, from a higher layer or of a later date, gives the figure instead of `r`.
+fn superseded(r: &Row, id: &str, rows: &[&Row]) -> bool {
+    let above = |b: &Row| b.layer < r.layer || (b.layer == r.layer && b.effective_from > r.effective_from);
+    rows.iter().any(|b| b.level == r.level && above(b) && terms_of(r, b).is_some_and(|(_, y)| gives(y, id)))
+}
+
+/// Whether the lower row `a` loosens the higher row `b`, leaving out figures that other rows replace.
+pub(crate) fn loosens(a: &Row, b: &Row, rows: &[&Row]) -> bool {
+    terms_of(a, b).is_some_and(|(x, y)| {
+        let live = |f: &TermFigure| !superseded(a, &f.id, rows) && !superseded(b, &f.id, rows);
+        let against = |f: &TermFigure| live(f) && y.figures.iter().any(|g| g.id == f.id && !g.accepts(f.value));
+        x.main_place != y.main_place || (!y.may_differ && x.figures.iter().any(against))
+    })
+}
+
+/// Whether two rows of one level, layer and date cannot both be followed.
+pub(crate) fn disagree(a: &Row, b: &Row) -> bool {
+    terms_of(a, b).is_some_and(|(x, y)| {
+        let clash = |f: &TermFigure| y.figures.iter().any(|g| g.id == f.id && !g.accepts(f.value) && !f.accepts(g.value));
+        a.effective_from == b.effective_from && (x.main_place != y.main_place || x.figures.iter().any(clash))
+    })
+}
+
+/// Whether `b`, of a higher layer or a later date at the same level, leaves nothing of `a` to apply.
 pub(crate) fn replaces(b: &Row, a: &Row) -> bool {
     terms_of(a, b).is_some_and(|(x, y)| x.figures.iter().all(|f| gives(y, &f.id)))
 }
@@ -184,13 +208,9 @@ pub(crate) fn uncovered<'a>(data: &'a Data, p: &Project, rows: &[&Row]) -> Vec<&
 
 /// Where the department's own choices differ from a term. It never blocks.
 pub(crate) fn compare(r: &Row, term: &ContractTerm, p: &Project, rows: &[&Row]) -> Vec<Finding> {
-    // A higher layer decides the figures it gives.
-    let decided = |id: &str| {
-        rows.iter().any(|b| b.level == r.level && b.layer < r.layer && b.point == r.point && matches!(&b.check, Check::ContractTerm(t) if gives(t, id)))
-    };
     let severity = if term.may_differ { "advisory" } else { &r.severity };
     let mut out: Vec<Finding> = Vec::new();
-    for f in term.figures.iter().filter(|f| !decided(&f.id)) {
+    for f in term.figures.iter().filter(|f| !superseded(r, &f.id, rows)) {
         if let Some(x) = f.asked(p).filter(|x| !f.accepts(*x)) {
             let detail = format!("{}: {} in the draft, {} in the rule.", f.label, amount(x, &f.unit), amount(f.value, &f.unit));
             out.push(row_finding(r, severity, &r.message, detail));
@@ -211,6 +231,8 @@ pub struct CoverRow {
     pub level: u8,
     pub message: String,
     pub may_differ: bool,
+    /// Figures in the message that another row gives instead.
+    pub replaced: Vec<String>,
     pub verified: bool,
     /// Only for a verified row.
     pub reference: Option<String>,
@@ -242,7 +264,8 @@ pub fn cover(data: &Data, p: &Project, point: &str) -> Result<Cover, String> {
                 out.missing.push("Main place of business".into());
             }
         }
-        out.rows.push(CoverRow { id: r.id.clone(), level: r.level, message: r.message.clone(), may_differ: term.may_differ, verified: r.verified, reference: citation(r) });
+        let replaced = term.figures.iter().filter(|f| superseded(r, &f.id, &resolved.binding)).map(|f| f.label.clone()).collect();
+        out.rows.push(CoverRow { id: r.id.clone(), level: r.level, message: r.message.clone(), may_differ: term.may_differ, replaced, verified: r.verified, reference: citation(r) });
     }
     out.confirmed = !out.rows.is_empty();
     Ok(out)
