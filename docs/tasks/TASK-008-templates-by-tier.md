@@ -1,6 +1,6 @@
 # TASK-008 — Templates by tier
 
-**Status: draft, 23.12.2026, with the owner's four decisions. Nothing is built. The build waits for the merge of pull request #9 (TASK-R1) and the planning chat's answers below.**
+**Status: draft, 23.12.2026, with the owner's four decisions. Nothing is built. The planning chat has answered its questions. The build waits for the merge of pull request #9 (TASK-R1), then for TASK-009.**
 
 **Goal:** from a project, its tier, type and modules, the engine puts together a structured draft of the bid document: the right sections, in order, with every blank filled or listed as missing.
 
@@ -76,7 +76,7 @@ Modules add up to 24 more sections. All 123 together hold 160 different slots.
 | 5 | T5 goods with no module | No section that belongs to a module |
 | 6 | A small project with one detail module | Only that module's sections are added, at the depth of the tier |
 | 7 | Goods, and then turnkey | No manpower or labour clause in goods. R014 finds nothing |
-| 8 | A type with no template yet | A clear message. No goods template in its place |
+| 8 | A type with no template yet | "No template yet – needs reference RFPs of this type". No goods template in its place |
 | 9 | A section with a module that is not ticked | Left out, and nothing refers to it |
 | 10 | Every form in the annexure list | Mentioned in the body. R016 finds nothing |
 | 11 | A slot with a value in the profile, the project and a formula | Filled, and equal to its source |
@@ -106,9 +106,10 @@ Modules add up to 24 more sections. All 123 together hold 160 different slots.
 3. **Tiers in the skeleton:** decided, 23.12.2026. Accepted as a start. They are corrected when page counts are known.
 4. **New data files** for sections, slots and clauses: decided, 23.12.2026. Okay. No clause is marked verified.
 
-## For the planning chat
+## Answered by the planning chat, 23.12.2026
 
-1. **Types:** build goods and turnkey now, and give a clear "no template yet" for the rest? The work order lists six types, but the 12 RFPs show only these two. Templates for the others would be invented. Recommended: yes, with software, manpower, services and consultancy as a next task once there are sources for them.
-2. **"T5 includes every T5 skeleton section":** read as "every section that fits the type, with all modules on". Otherwise a goods bid would carry software clauses. Recommended: yes.
-3. **Next clauses:** the first ten fill only two of T1's 28 core sections. After them, draft what T1 and T2 need, since every larger tier needs it too. Recommended: yes.
-4. **Not found in the RFPs:** the requirement note and ATC for T0, and the extended warranty section, come from the spec. Recommended: okay.
+1. **Types:** goods and turnkey now. Every other type shows "No template yet – needs reference RFPs of this type". The report lists the RFPs the owner could supply: manpower, facility management, software with O&M, consultancy by quality and cost, rate contract or empanelment.
+2. **T5** holds every section that fits the type, with all modules on.
+3. **After the first ten clauses,** draft what T1 and T2 need, from the clause candidates and the GTC rows. All unverified.
+4. **T0's requirement note and ATC, and the extended warranty section,** come from the spec. They are marked "from the spec, no reference RFP".
+5. **Order:** TASK-009, the GTC rows, comes first.
