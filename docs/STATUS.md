@@ -5,6 +5,7 @@ Updated by the report-writer agent at the end of every step.
 | Task | Status | PR | Updated |
 |---|---|---|---|
 | TASK-001 Corpus inventory | done | (on main) | 2026-12-22 |
+| TASK-R1 Reference RFP study | waiting for owner | [#9](https://github.com/iv-abhishek/nivid-ai/pull/9) | 2026-12-23 |
 | TASK-002 Engine core | done | (on main) | 2026-12-23 |
 | TASK-003 EMD, PBG, payment and RA | waiting for owner (verification) | (on main) | 2026-12-23 |
 | TASK-004 UP outside GeM | merged, waiting for owner (verification) | [#2](https://github.com/iv-abhishek/nivid-ai/pull/2) | 2026-12-23 |
