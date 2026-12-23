@@ -5,7 +5,7 @@
 use crate::terms::{Check, EPS, Row, TermTable, Topic, applicable, citation, row_finding};
 use crate::{Data, Finding, Project};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A point a contract has to settle, whether or not a rule covers it.
 #[derive(Debug, Clone, Deserialize)]
@@ -75,12 +75,23 @@ pub struct ContractTerm {
     pub main_place: bool,
 }
 
+/// The fields a contract term may have. A misspelt one would otherwise be left out without a word.
+const FIELDS: [&str; 24] = [
+    "id", "topic", "level", "layer", "kind", "point", "may_differ", "figures", "main_place", "rule_sets", "government", "channel", "methods", "supply",
+    "effective_from", "effective_to", "source", "strength", "source_status", "verified", "severity", "message", "guidance", "to_check",
+];
+
+pub(crate) fn unknown_field(row: &serde_json::Value) -> Option<&str> {
+    row.as_object()?.keys().map(String::as_str).find(|k| row["kind"] == "contract_term" && !FIELDS.contains(k))
+}
+
 /// Checks that belong to contract terms, when the table is loaded.
 pub(crate) fn check_table(t: &TermTable) -> Result<(), String> {
     let mut points = BTreeSet::new();
     if let Some(p) = t.contract_points.iter().find(|p| !points.insert(&p.id)) {
         return Err(format!("terms.json: the contract point {} is listed twice", p.id));
     }
+    let mut point_of = BTreeMap::new();
     for r in &t.rows {
         let bad = |what: &str| Err(format!("terms.json {}: {what}", r.id));
         let Check::ContractTerm(term) = &r.check else {
@@ -101,14 +112,40 @@ pub(crate) fn check_table(t: &TermTable) -> Result<(), String> {
         if !term.figures.iter().all(|f| ids.insert(&f.id) && f.value.is_finite() && f.value >= 0.0) {
             return bad("a figure is negative, or its id is used twice");
         }
+        if term.figures.iter().any(|f| *point_of.entry(&f.id).or_insert(&r.point) != &r.point) {
+            return bad("a figure is used for two points");
+        }
     }
     Ok(())
 }
 
-/// Whether two rows on one point give different figures.
-pub(crate) fn differ(a: &ContractTerm, b: &ContractTerm) -> bool {
-    let values = |t: &ContractTerm| t.figures.iter().map(|f| (f.id.clone(), f.value.to_bits())).collect::<BTreeSet<_>>();
-    values(a) != values(b)
+fn terms_of<'a>(a: &'a Row, b: &'a Row) -> Option<(&'a ContractTerm, &'a ContractTerm)> {
+    match (&a.check, &b.check) {
+        (Check::ContractTerm(x), Check::ContractTerm(y)) if a.point == b.point => Some((x, y)),
+        _ => None,
+    }
+}
+
+/// Whether two rows are terms on the same point.
+pub(crate) fn same_point(a: &Row, b: &Row) -> bool {
+    terms_of(a, b).is_some()
+}
+
+/// Whether following term `a` could break term `b`. A tighter figure does not.
+pub(crate) fn breaks(a: &Row, b: &Row) -> bool {
+    terms_of(a, b).is_some_and(|(x, y)| {
+        let against = |f: &TermFigure| y.figures.iter().any(|g| g.id == f.id && !g.accepts(f.value));
+        x.main_place != y.main_place || (!y.may_differ && x.figures.iter().any(against))
+    })
+}
+
+fn gives(t: &ContractTerm, id: &str) -> bool {
+    t.figures.iter().any(|f| f.id == id)
+}
+
+/// Whether `b`, from a higher layer of the same level, leaves nothing of `a` to apply.
+pub(crate) fn replaces(b: &Row, a: &Row) -> bool {
+    terms_of(a, b).is_some_and(|(x, y)| x.figures.iter().all(|f| gives(y, &f.id)))
 }
 
 fn trimmed(s: Option<&String>) -> Option<&str> {
@@ -132,13 +169,30 @@ pub(crate) fn refuse(data: &Data, p: &Project) -> Result<(), String> {
     Ok(())
 }
 
+/// "1 month", "12 months", "5%".
+fn amount(x: f64, unit: &str) -> String {
+    format!("{x}{}", if x == 1.0 { unit.strip_suffix('s').unwrap_or(unit) } else { unit })
+}
+
+/// The figures the department gives that no deciding term covers.
+pub(crate) fn uncovered<'a>(data: &'a Data, p: &Project, rows: &[&Row]) -> Vec<&'a str> {
+    let covered = |id: &str| rows.iter().any(|r| matches!(&r.check, Check::ContractTerm(t) if gives(t, id)));
+    let asked = p.terms.iter().flat_map(|c| c.contract.keys()).filter(|id| !covered(id));
+    let known = || data.terms.rows.iter().filter_map(|r| if let Check::ContractTerm(t) = &r.check { Some(&t.figures) } else { None }).flatten();
+    asked.filter_map(|id| known().find(|f| f.id == *id)).map(|f| f.label.as_str()).collect()
+}
+
 /// Where the department's own choices differ from a term. It never blocks.
-pub(crate) fn compare(r: &Row, term: &ContractTerm, p: &Project) -> Vec<Finding> {
+pub(crate) fn compare(r: &Row, term: &ContractTerm, p: &Project, rows: &[&Row]) -> Vec<Finding> {
+    // A higher layer decides the figures it gives.
+    let decided = |id: &str| {
+        rows.iter().any(|b| b.level == r.level && b.layer < r.layer && b.point == r.point && matches!(&b.check, Check::ContractTerm(t) if gives(t, id)))
+    };
     let severity = if term.may_differ { "advisory" } else { &r.severity };
     let mut out: Vec<Finding> = Vec::new();
-    for f in &term.figures {
+    for f in term.figures.iter().filter(|f| !decided(&f.id)) {
         if let Some(x) = f.asked(p).filter(|x| !f.accepts(*x)) {
-            let detail = format!("{}: {x}{u} in the draft, {}{u} in the rule.", f.label, f.value, u = f.unit);
+            let detail = format!("{}: {} in the draft, {} in the rule.", f.label, amount(x, &f.unit), amount(f.value, &f.unit));
             out.push(row_finding(r, severity, &r.message, detail));
         }
     }

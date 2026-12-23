@@ -440,14 +440,15 @@ impl Purchase<'_> {
         let guidance_only = binding.is_empty() && !guidance.is_empty();
         let deciding = if binding.is_empty() { &guidance } else { &binding };
 
+        // A rule for one item class matters only to that class, unless there is no other.
+        let any_general = deciding.iter().any(|x| matches!(&x.check, Check::RouteLimit(l) if l.only_for.is_none()));
         // Rows of one level and layer are alternatives. Every level must open the route.
         let mut reasons: Vec<String> = Vec::new();
         for group in deciding.chunk_by(|a, b| (a.level, a.layer) == (b.level, b.layer)) {
             let limits: Vec<&RouteLimit> = group.iter().filter_map(|x| if let Check::RouteLimit(l) = &x.check { Some(l) } else { None }).collect();
             let why: Vec<Option<String>> = limits.iter().map(|l| against(l, self.answers, value)).collect();
             if !limits.is_empty() && why.iter().all(Option::is_some) {
-                // The rule for one item class matters only to that class.
-                let general = limits.iter().zip(why).filter(|(l, _)| l.only_for.is_none() || limits.iter().all(|x| x.only_for.is_some()));
+                let general = limits.iter().zip(why).filter(|(l, _)| l.only_for.is_none() || !any_general);
                 reasons.extend(general.filter_map(|(_, w)| w));
             }
         }

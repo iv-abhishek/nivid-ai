@@ -256,7 +256,28 @@ fn a_looser_central_limit_does_not_open_a_route_on_gem() {
     let r = intake(&d, &need("central", OnGem::Yes, 0.02)).unwrap();
     assert_eq!(route(&r, "direct").status, RouteStatus::NotAllowed);
     assert_eq!(r.suggested.as_deref(), Some("l1"));
+    // Below the higher limit nothing changes, and the rule for automobiles is not read as the general one.
+    for value in [0.002, limit("ROUTE-20", "up_to_cr")] {
+        let small = intake(&d, &need("central", OnGem::Yes, value)).unwrap();
+        assert_eq!(small.suggested.as_deref(), Some("direct"), "{value}: {:?}", route(&small, "direct").reasons);
+    }
     assert!(r.conflicts.iter().any(|c| c.row == "ROUTE-02" && c.against == "ROUTE-20" && !c.undecided), "{:?}", r.conflicts);
+}
+
+#[test]
+fn a_later_central_limit_replaces_the_earlier_central_one() {
+    let d = load_with("later-central", "terms.json", |t| {
+        let mut r = row(t, "ROUTE-02").clone();
+        r["id"] = json!("ROUTE-92");
+        r["up_to_cr"] = json!(0.003);
+        r["effective_from"] = json!("2026-06-01");
+        t["rows"].as_array_mut().unwrap().push(r);
+    })
+    .unwrap();
+    for (date, open) in [("2026-05-31", true), ("2026-06-01", false)] {
+        let r = intake(&d, &Intake { date: Some(date.into()), ..need("central", OnGem::Yes, 0.004) }).unwrap();
+        assert_eq!(allowed(&r).contains(&"direct"), open, "{date}");
+    }
 }
 
 /// The terms of the portal compare different makes, so L1 does not fit a need for one make.

@@ -319,3 +319,189 @@ fn old_project_files_still_load() {
     let back = serde_json::to_value(&c).unwrap();
     assert!(back.get("contract").is_none() && back.get("main_place").is_none());
 }
+
+#[test]
+fn a_figure_is_compared_in_the_direction_that_matters() {
+    let d = data();
+    // (figure, one less is accepted, one more is accepted)
+    for (id, less, more) in [
+        ("ld_cap_pct", false, false),
+        ("fm_notice_days", false, false),
+        ("warranty_repair_days", true, false),
+        ("rejected_goods_days", true, false),
+        ("spare_parts_years", false, true),
+        ("bid_period_days", false, true),
+    ] {
+        let x = figure(id);
+        let quiet = |v: f64| comments(&d, &with_figure(id, v)).is_empty();
+        assert_eq!((quiet(x - 1.0), quiet(x), quiet(x + 1.0)), (less, true, more), "{id}");
+    }
+}
+
+#[test]
+fn the_comment_on_courts_says_which_place_the_draft_follows() {
+    let c = Choices { main_place: Some("Lucknow".into()), registered_place: Some("Kanpur".into()), ..on_gem() };
+    let all = comments(&data(), &project(c));
+    assert!(all[0].detail.ends_with("The draft follows Lucknow."), "{}", all[0].detail);
+}
+
+#[test]
+fn guidance_never_confirms_a_point() {
+    // A central manual that covers risk purchase only suggests to a body that has not adopted GFR.
+    let d = load_with("guidance", |t| {
+        let mut r = term(t, "delivery_period").clone();
+        r["id"] = json!("CON-90");
+        r["point"] = json!("risk_purchase");
+        r["level"] = json!(3);
+        r.as_object_mut().unwrap().remove("layer");
+        t["rows"].as_array_mut().unwrap().push(r);
+    })
+    .unwrap();
+    let of = |entity: &str| cover(&d, &project(Choices { entity_type: Some(entity.into()), ..on_gem() }), "risk_purchase").unwrap().confirmed;
+    assert!(of("department"));
+    assert!(!of("society"));
+}
+
+#[test]
+fn only_contract_terms_use_the_contract_topic() {
+    let e = load_with("wrong-kind", |t| {
+        let rows = t["rows"].as_array_mut().unwrap();
+        rows.iter_mut().find(|r| r["id"] == "PBG-09").unwrap()["topic"] = json!("contract");
+    });
+    assert!(e.unwrap_err().contains("PBG-09"));
+}
+
+#[test]
+fn terms_on_different_points_never_replace_each_other() {
+    let d = load_with("points-apart", |t| term(t, "delay_damages")["effective_from"] = json!("2026-06-01")).unwrap();
+    let p = project(on_gem());
+    assert!(COVERED.iter().all(|x| cover(&d, &p, x).unwrap().confirmed), "a newer row on one point hides no other point");
+    assert!(conflicts(&d, &p).unwrap().is_empty());
+}
+
+/// A copy of a term, changed and added to the table.
+fn plus(name: &str, point: &str, edit: impl Fn(&mut Value)) -> Data {
+    load_with(name, |t| {
+        let mut r = term(t, point).clone();
+        r["id"] = json!("CON-90");
+        edit(&mut r);
+        t["rows"].as_array_mut().unwrap().push(r);
+    })
+    .unwrap()
+}
+
+fn state_row(r: &mut Value) {
+    r["level"] = json!(4);
+    r["rule_sets"] = json!(["up"]);
+    r.as_object_mut().unwrap().remove("layer");
+}
+
+fn up() -> Choices {
+    Choices { rule_set: "up".into(), ..on_gem() }
+}
+
+#[test]
+fn a_state_may_tighten_a_term_and_never_loosen_it() {
+    let days = figure("bid_period_days");
+    let at = |d: &Data, x: f64| comments(d, &project(Choices { contract: [("bid_period_days".to_string(), x)].into(), ..up() })).len();
+    let named = |d: &Data, x: f64| check_terms(d, &project(Choices { contract: [("bid_period_days".to_string(), x)].into(), ..up() })).unwrap().iter().filter(|f| f.rule == "CON-90").count();
+    let tighter = plus("tighter", "bid_period", |r| {
+        state_row(r);
+        r["figures"][0]["value"] = json!(days + 11.0);
+    });
+    assert_eq!((at(&tighter, days), named(&tighter, days), named(&tighter, days + 11.0)), (0, 1, 0));
+    assert!(conflicts(&tighter, &project(up())).unwrap().is_empty());
+    assert_eq!(cover(&tighter, &project(up()), "bid_period").unwrap().rows.len(), 2, "both bind");
+    assert_eq!(cover(&tighter, &project(on_gem()), "bid_period").unwrap().rows.len(), 1, "for that State only");
+
+    let looser = plus("looser", "bid_period", |r| {
+        state_row(r);
+        r["figures"][0]["value"] = json!(days - 5.0);
+    });
+    assert_eq!(cover(&looser, &project(up()), "bid_period").unwrap().rows.len(), 1);
+    let clash = conflicts(&looser, &project(up())).unwrap();
+    assert!(clash.len() == 1 && clash[0].row == "CON-90" && !clash[0].undecided, "{clash:?}");
+}
+
+#[test]
+fn a_state_may_set_its_own_figure_where_the_terms_allow_another() {
+    let d = plus("state-warranty", "warranty", |r| {
+        state_row(r);
+        r["figures"][0]["value"] = json!(24.0);
+    });
+    let p = Project { warranty_months: Some(12), ..project(up()) };
+    assert!(check_terms(&d, &p).unwrap().iter().any(|f| f.rule == "CON-90" && f.level == Some(4)));
+    assert!(conflicts(&d, &p).unwrap().is_empty());
+}
+
+#[test]
+fn a_later_version_replaces_the_earlier_one_even_with_no_figure() {
+    let later = |r: &mut Value| r["effective_from"] = json!("2026-06-01");
+    let d = plus("later-courts", "courts", |r| {
+        later(r);
+        r["main_place"] = json!(false);
+    });
+    let p = project(Choices { main_place: Some("Lucknow".into()), registered_place: Some("Kanpur".into()), ..on_gem() });
+    let found = cover(&d, &p, "courts").unwrap();
+    assert_eq!(found.rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["CON-90"]);
+    assert!(found.place.is_none() && comments(&d, &p).is_empty());
+
+    let d = plus("later-same", "delay_damages", |r| {
+        later(r);
+        r["may_differ"] = json!(true);
+    });
+    let f: Vec<Finding> = check_terms(&d, &with_figure("ld_cap_pct", 8.0)).unwrap().into_iter().filter(|f| f.rule.starts_with("CON-")).collect();
+    assert!(f.len() == 1 && f[0].severity == "advisory", "{f:?}");
+}
+
+#[test]
+fn a_higher_layer_replaces_only_the_figures_it_gives() {
+    let stc = |r: &mut Value| r["layer"] = json!("stc");
+    let d = plus("stc-cap", "delay_damages", |r| {
+        stc(r);
+        r["figures"] = json!([{"id": "ld_cap_pct", "label": "Most that can be deducted", "value": 8.0, "unit": "%", "agrees": "same"}]);
+    });
+    let of = |id: &str, x: f64| check_terms(&d, &with_figure(id, x)).unwrap().into_iter().filter(|f| f.rule.starts_with("CON-")).map(|f| f.rule).collect::<Vec<_>>();
+    assert!(of("ld_cap_pct", 8.0).is_empty(), "the STC figure decides");
+    assert_eq!(of("ld_cap_pct", 5.0), ["CON-90"]);
+    assert_eq!(of("ld_pct_per_week", 2.0), ["CON-12"], "the GTC rate still counts");
+    assert!(conflicts(&d, &project(on_gem())).unwrap().is_empty());
+
+    let d = plus("stc-courts", "courts", |r| {
+        stc(r);
+        r["main_place"] = json!(false);
+    });
+    assert_eq!(cover(&d, &project(on_gem()), "courts").unwrap().rows.len(), 1);
+}
+
+#[test]
+fn a_misspelt_field_or_a_figure_on_two_points_is_refused() {
+    for (name, point, old, new) in [("place", "courts", "main_place", "main_plce"), ("figures", "rejection_goods", "figures", "figure")] {
+        let e = load_with(name, |t| {
+            let r = term(t, point).as_object_mut().unwrap();
+            let v = r.remove(old).unwrap();
+            r.insert(new.into(), v);
+        });
+        assert!(e.unwrap_err().contains(new), "{name}");
+    }
+    let e = load_with("two-points", |t| {
+        let f = term(t, "delay_damages")["figures"].clone();
+        term(t, "force_majeure")["figures"] = f;
+    });
+    assert!(e.unwrap_err().contains("figure"));
+}
+
+#[test]
+fn a_figure_no_rule_covers_is_said_to_have_no_rule() {
+    let c = Choices { channel: Channel::OutsideGem, contract: [("ld_cap_pct".to_string(), 50.0)].into(), ..on_gem() };
+    let all = check_terms(&data(), &project(c)).unwrap();
+    assert!(all.iter().any(|f| f.rule == "NO-RULE" && f.detail.to_lowercase().contains("deducted")), "{all:?}");
+    let on = check_terms(&data(), &with_figure("ld_cap_pct", 50.0)).unwrap();
+    assert!(on.iter().all(|f| f.rule != "NO-RULE"));
+}
+
+#[test]
+fn one_month_is_written_in_the_singular() {
+    let all = comments(&data(), &Project { warranty_months: Some(1), ..project(on_gem()) });
+    assert!(all[0].detail.contains("1 month in the draft") && all[0].detail.contains("12 months in the rule"), "{}", all[0].detail);
+}

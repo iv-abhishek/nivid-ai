@@ -216,6 +216,11 @@ impl TermTable {
                 return Err(format!("terms.json {}: unknown limit {k}", r["id"].as_str().unwrap_or("")));
             }
         }
+        for r in raw["rows"].as_array().into_iter().flatten() {
+            if let Some(k) = contract::unknown_field(r) {
+                return Err(format!("terms.json {}: unknown field {k}", r["id"].as_str().unwrap_or("")));
+            }
+        }
         let mut ids = BTreeSet::new();
         for r in &table.rows {
             let bad = |what: &str| Err(format!("terms.json {}: {what}", r.id));
@@ -782,11 +787,12 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
             Check::ApprovalRequired if !c.approvals.contains(&r.topic) => {
                 out.push(row_finding(r, &r.severity, &r.message, "No approval is recorded.".into()));
             }
-            Check::ContractTerm(term) => out.extend(contract::compare(r, term, p)),
+            Check::ContractTerm(term) => out.extend(contract::compare(r, term, p, rows)),
             Check::Note if r.topic == Topic::Preference => out.push(row_finding(r, "advisory", &r.message, String::new())),
             _ => {}
         }
     }
+    out.extend(contract::uncovered(data, p, rows).into_iter().map(|label| no_rule(&format!("this figure ({label})"))));
     out.extend(strength::suggestions(&resolved, value));
     precedence::name_levels(&data.terms, &mut out);
     Ok(out)
