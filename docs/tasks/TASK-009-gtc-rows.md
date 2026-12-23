@@ -53,6 +53,7 @@ For these, a draft uses a full clause. It must not point to the GTC.
 - A section can ask: does a row in force on the bid date cover this point, for this buyer and channel? The answer is the row, or "not confirmed".
 - On GeM, a department's figure that differs from the row gives a comment that shows both. It is never blocked. Where the terms allow a change, the comment is only for information.
 - The purchase limits bind every buyer on GeM, whatever its entity type.
+- The courts row follows para 16(c) and also names para 17. The engine compares the two places only if both are given. It never guesses either one. The profile field for the main place of business is part of TASK-L1.
 - Outside GeM, none of these rows applies.
 - The engine shows no para until the owner verifies the row, as now.
 
@@ -81,7 +82,9 @@ For these, a draft uses a full clause. It must not point to the GTC.
 | 11 | A body that has not adopted GFR, on GeM, above the direct or L1 limit | That route is not allowed, by the GeM row. GFR's own row still only suggests |
 | 12 | The same body outside GeM | The GeM limits do not apply |
 | 13 | Automobiles, on GeM | Direct purchase has no limit, by the note to para 4(i) |
-| 14 | All earlier tests | Still pass. A test that expected only a suggestion for such a body on GeM changes with this decision, and the report names it |
+| 14 | Courts on GeM, main place of business and registered address in different places | The main place of business is used, with a comment that shows both |
+| 15 | Courts on GeM, the two places the same, or one not given | No such comment. A missing main place of business is listed as missing |
+| 16 | All earlier tests | Still pass. A test that expected only a suggestion for such a body on GeM changes with this decision, and the report names it |
 
 ## Not in this task
 
@@ -90,5 +93,5 @@ For these, a draft uses a full clause. It must not point to the GTC.
 ## Decisions for the owner
 
 1. **Purchase limits:** decided, 23.12.2026. The para 4 limits bind every buyer on GeM, also a society, PSU, autonomous or local body that has not adopted GFR.
-2. **Courts:** the terms describe the court in two ways. Para 16(c) says the courts at the buyer's principal place of business. Para 17 says the place where the contract is made, which is the buyer's registered address. Follow 16(c), as already decided for TASK-L1, and add a comment when the two places differ? Recommended: yes.
+2. **Courts:** decided, 23.12.2026. On GeM, follow para 16(c), the buyer's principal place of business. Add a comment when the registered address (para 17) is in a different place.
 3. **New rows in `data/terms.json`,** as in the table, all unverified. Recommended: okay.
