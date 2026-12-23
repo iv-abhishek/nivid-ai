@@ -238,11 +238,32 @@ fn c13_one_make_shows_the_conditions_and_is_never_suggested() {
 #[test]
 fn c14_a_changed_limit_changes_the_route() {
     let d = load_with("limit", "terms.json", |t| {
-        row(t, "ROUTE-02")["up_to_cr"] = json!(0.03);
-        row(t, "ROUTE-04")["above_cr"] = json!(0.03);
+        for id in ["ROUTE-02", "ROUTE-20"] {
+            row(t, id)["up_to_cr"] = json!(0.03);
+        }
+        for id in ["ROUTE-04", "ROUTE-22"] {
+            row(t, id)["above_cr"] = json!(0.03);
+        }
     })
     .unwrap();
     assert_eq!(intake(&d, &need("central", OnGem::Yes, 0.02)).unwrap().suggested.as_deref(), Some("direct"));
+}
+
+/// The terms of the portal stand above the central rules, so a looser central limit opens nothing.
+#[test]
+fn a_looser_central_limit_does_not_open_a_route_on_gem() {
+    let d = load_with("central-loose", "terms.json", |t| row(t, "ROUTE-02")["up_to_cr"] = json!(0.03)).unwrap();
+    let r = intake(&d, &need("central", OnGem::Yes, 0.02)).unwrap();
+    assert_eq!(route(&r, "direct").status, RouteStatus::NotAllowed);
+    assert_eq!(r.suggested.as_deref(), Some("l1"));
+    assert!(r.conflicts.iter().any(|c| c.row == "ROUTE-02" && c.against == "ROUTE-20" && !c.undecided), "{:?}", r.conflicts);
+}
+
+/// The terms of the portal compare different makes, so L1 does not fit a need for one make.
+#[test]
+fn one_make_closes_l1_on_gem_for_a_state_buyer_too() {
+    let r = run(&Intake { one_make: Some(true), ..need("up", OnGem::Yes, 0.02) });
+    assert_eq!(route(&r, "l1").status, RouteStatus::NotAllowed);
 }
 
 #[test]
@@ -407,11 +428,13 @@ fn a_lower_level_may_tighten_a_limit_and_never_loosen_it() {
 #[test]
 fn a_later_limit_of_the_same_level_replaces_the_earlier_one() {
     let d = load_with("later", "terms.json", |t| {
-        let mut r = row(t, "ROUTE-02").clone();
+        let mut r = row(t, "ROUTE-20").clone();
         r["id"] = json!("ROUTE-91");
         r["up_to_cr"] = json!(0.03);
         r["effective_from"] = json!("2026-06-01");
         t["rows"].as_array_mut().unwrap().push(r);
+        // The central limit may be wider only if the higher one is.
+        row(t, "ROUTE-02")["up_to_cr"] = json!(0.03);
     })
     .unwrap();
     for (date, expected) in [("2026-05-31", false), ("2026-06-01", true)] {

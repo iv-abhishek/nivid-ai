@@ -2,7 +2,7 @@
 //! buyer, and what each buyer has adopted are data in `terms.json`; no document, state or buyer
 //! is named here. A lower level may tighten a higher one, never loosen or contradict it.
 
-use crate::Finding;
+use crate::{Finding, contract};
 use crate::strength::Strength;
 use crate::terms::{Channel, Check, Choices, EPS, Row, Source, TermTable, Topic, is_date, not_due, range_text};
 use serde::{Deserialize, Serialize};
@@ -287,6 +287,7 @@ fn breaks(a: &Row, b: &Row, value_cr: f64) -> bool {
             Check::RaSelect { rule, all_up_to, share, drop_highest, .. },
             Check::RaSelect { rule: r, all_up_to: n, share: s, drop_highest: d, .. },
         ) => rule == r && (all_up_to, share, drop_highest) != (n, s, d),
+        (Check::ContractTerm(x), Check::ContractTerm(y)) => a.point == b.point && contract::differ(x, y),
         _ => false,
     }
 }

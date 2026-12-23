@@ -11,12 +11,14 @@ use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
 
+mod contract;
 mod document;
 mod intake;
 mod precedence;
 mod profile;
 mod strength;
 mod terms;
+pub use contract::{Agrees, ContractPoint, ContractTerm, Cover, CoverRow, Input, TermFigure, cover};
 pub use document::check_document;
 pub use intake::*;
 pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, GemMandatory, Government, Layer, Level, Precedence, RuleSet};
