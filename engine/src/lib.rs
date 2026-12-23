@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 
 mod contract;
 mod document;
+mod draft;
 mod intake;
 mod precedence;
 mod profile;
@@ -20,6 +21,7 @@ mod strength;
 mod terms;
 pub use contract::{Agrees, ContractPoint, ContractTerm, Cover, CoverRow, Input, TermFigure, cover};
 pub use document::check_document;
+pub use draft::*;
 pub use intake::*;
 pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, GemMandatory, Government, Layer, Level, Precedence, RuleSet};
 pub use profile::*;
@@ -334,6 +336,9 @@ pub struct Project {
     /// Modules of `modules.json` in this bid. None: not entered yet.
     #[serde(default)]
     pub modules: Option<Vec<String>>,
+    /// Type, answers and own clauses for the draft document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<DocumentChoices>,
 }
 
 // ---------- tier ----------

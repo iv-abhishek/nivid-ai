@@ -193,6 +193,12 @@ pub(crate) fn refuse(data: &Data, p: &Project) -> Result<(), String> {
     Ok(())
 }
 
+/// The name of a contract figure, if the table has it.
+pub(crate) fn figure_label<'a>(data: &'a Data, id: &str) -> Option<&'a str> {
+    let figures = data.terms.rows.iter().filter_map(|r| if let Check::ContractTerm(t) = &r.check { Some(&t.figures) } else { None });
+    figures.flatten().find(|f| f.id == id).map(|f| f.label.as_str())
+}
+
 /// "1 month", "12 months", "5%".
 fn amount(x: f64, unit: &str) -> String {
     format!("{x}{}", if x == 1.0 { unit.strip_suffix('s').unwrap_or(unit) } else { unit })
