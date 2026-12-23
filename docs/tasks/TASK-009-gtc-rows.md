@@ -36,7 +36,7 @@ All rows are level 1, GTC, on GeM only, and `verified`: false. "ATC may change i
 | Bid period | At least 10 clear days | 4(xiii)(e) | 18 | Not stated |
 | Bid validity | 15 days, or as the buyer sets in the bid | 4(xiii)(f) | 19 | Yes |
 | Split award | Allowed for stated reasons. The ratio is shown in the bid | 4(xiii)(y) | 26 | Buyer's choice in the bid |
-| Purchase limits | Direct up to Rs. 50,000; L1 above that and up to Rs. 10 lakh, with three makes; bid or RA above | 4(i) to (iii) | 14, 15 | See decision 1 |
+| Purchase limits | Direct up to Rs. 50,000; L1 above that and up to Rs. 10 lakh, with three makes; bid or RA above | 4(i) to (iii) | 14, 15 | Not stated |
 
 Payment, PBG, EMD, RA, splitting a demand and the protected items already have rows.
 
@@ -52,6 +52,7 @@ For these, a draft uses a full clause. It must not point to the GTC.
 - A new row kind, "contract term", names the point, any figures, and whether the ATC may change it.
 - A section can ask: does a row in force on the bid date cover this point, for this buyer and channel? The answer is the row, or "not confirmed".
 - On GeM, a department's figure that differs from the row gives a comment that shows both. It is never blocked. Where the terms allow a change, the comment is only for information.
+- The purchase limits bind every buyer on GeM, whatever its entity type.
 - Outside GeM, none of these rows applies.
 - The engine shows no para until the owner verifies the row, as now.
 
@@ -77,7 +78,10 @@ For these, a draft uses a full clause. It must not point to the GTC.
 | 8 | A row with an unknown point, or no point | Loading fails and names it |
 | 9 | Any new row | `verified` is false, and no citation is shown |
 | 10 | State and central buyers | The same rows, at level 1 |
-| 11 | All earlier tests | Still pass |
+| 11 | A body that has not adopted GFR, on GeM, above the direct or L1 limit | That route is not allowed, by the GeM row. GFR's own row still only suggests |
+| 12 | The same body outside GeM | The GeM limits do not apply |
+| 13 | Automobiles, on GeM | Direct purchase has no limit, by the note to para 4(i) |
+| 14 | All earlier tests | Still pass. A test that expected only a suggestion for such a body on GeM changes with this decision, and the report names it |
 
 ## Not in this task
 
@@ -85,6 +89,6 @@ For these, a draft uses a full clause. It must not point to the GTC.
 
 ## Decisions for the owner
 
-1. **Purchase limits:** GFR's limits only suggest for a society, PSU, autonomous or local body that has not adopted GFR. GeM's para 4 repeats those limits for "Government buyers". Should the para 4 limits bind every buyer on GeM, those bodies too? Recommended: yes, because every buyer accepts GeM's terms.
+1. **Purchase limits:** decided, 23.12.2026. The para 4 limits bind every buyer on GeM, also a society, PSU, autonomous or local body that has not adopted GFR.
 2. **Courts:** the terms describe the court in two ways. Para 16(c) says the courts at the buyer's principal place of business. Para 17 says the place where the contract is made, which is the buyer's registered address. Follow 16(c), as already decided for TASK-L1, and add a comment when the two places differ? Recommended: yes.
 3. **New rows in `data/terms.json`,** as in the table, all unverified. Recommended: okay.
