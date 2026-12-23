@@ -221,9 +221,9 @@ enum When {
     OutsideGem,
 }
 
-/// A paragraph of a clause. With a condition, it is used only if that holds.
+/// A paragraph or table of a clause. With a condition, it is used only if that holds.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(from = "ParagraphEntry")]
+#[serde(try_from = "ParagraphEntry")]
 pub struct Paragraph {
     pub text: String,
     when: Option<When>,
@@ -241,20 +241,59 @@ enum ParagraphEntry {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Conditional {
-    text: String,
+    #[serde(default)]
+    text: Option<String>,
+    /// Column names of a table, in place of text.
+    #[serde(default)]
+    columns: Vec<String>,
+    /// The first cell of each row. The bidder fills in the others.
+    #[serde(default)]
+    rows: Vec<String>,
+    /// Empty, numbered rows, in place of `rows`.
+    #[serde(default)]
+    blank_rows: usize,
     #[serde(default)]
     when: Option<When>,
     #[serde(default)]
     answer: Option<(String, String)>,
 }
 
-impl std::convert::From<ParagraphEntry> for Paragraph {
-    fn from(p: ParagraphEntry) -> Paragraph {
-        match p {
-            ParagraphEntry::Always(text) => Paragraph { text, when: None, answer: None },
-            ParagraphEntry::Sometimes(Conditional { text, when, answer }) => Paragraph { text, when, answer },
-        }
+impl TryFrom<ParagraphEntry> for Paragraph {
+    type Error = String;
+
+    fn try_from(p: ParagraphEntry) -> Result<Paragraph, String> {
+        let c = match p {
+            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, answer: None }),
+            ParagraphEntry::Sometimes(c) => c,
+        };
+        let text = match c.text {
+            Some(text) if c.columns.is_empty() && c.rows.is_empty() && c.blank_rows == 0 => text,
+            Some(_) => return Err("a paragraph is text or a table, not both".into()),
+            None => table(c.columns, c.rows, c.blank_rows)?,
+        };
+        Ok(Paragraph { text, when: c.when, answer: c.answer })
     }
+}
+
+/// A table for the bidder to fill in, as Markdown.
+fn table(mut columns: Vec<String>, rows: Vec<String>, blank_rows: usize) -> Result<String, String> {
+    if columns.is_empty() || rows.is_empty() == (blank_rows == 0) {
+        return Err("a table needs columns, and either rows or blank_rows".into());
+    }
+    // An answer could hold a bar or a line break, which would break the row.
+    if let Some(cell) = columns.iter().chain(&rows).find(|c| c.contains(['|', '{', '\n'])) {
+        return Err(format!("a table cell cannot hold a bar, a blank or a line break: '{cell}'"));
+    }
+    let first: Vec<String> = if rows.is_empty() {
+        columns.insert(0, "No.".into());
+        (1..=blank_rows).map(|n| n.to_string()).collect()
+    } else {
+        rows
+    };
+    let empty = "  |".repeat(columns.len() - 1);
+    let mut lines = vec![format!("| {} |", columns.join(" | ")), format!("|{}", " --- |".repeat(columns.len()))];
+    lines.extend(first.iter().map(|c| format!("| {c} |{empty}")));
+    Ok(lines.join("\n"))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1186,7 +1225,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     }
 
     let text = out.text();
-    out.words = text.split_whitespace().count();
+    // The lines for the bidder and the frame of a table are not words.
+    out.words = text.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count();
     out.findings = check_figures(data, p, &figures_map(&filler.figures));
     out.findings.extend(check_terms(data, p)?);
     out.findings.extend(check_text(data, &text));

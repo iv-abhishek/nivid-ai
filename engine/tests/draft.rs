@@ -762,10 +762,10 @@ fn the_reverse_auction_and_the_pbg_follow_the_choice() {
 #[test]
 fn an_optional_value_is_left_out_without_a_mark() {
     let x = make(project("goods", 2.0, &[]));
-    assert!(!x.text().contains("Bid number") && !x.missing.iter().any(|m| m.slot == "bid_number"));
+    assert!(!body(&x, "cover").contains("Bid number") && !x.missing.iter().any(|m| m.slot == "bid_number"));
     let mut p = project("goods", 2.0, &[]);
     p["document"]["values"]["bid_number"] = json!("N/1");
-    assert!(make(p).text().contains("Bid number: N/1"));
+    assert!(body(&make(p), "cover").contains("Bid number: N/1"));
 }
 
 // ---------- faults found by the independent review ----------
