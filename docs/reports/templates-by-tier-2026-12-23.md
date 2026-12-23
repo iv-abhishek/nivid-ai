@@ -77,9 +77,9 @@ No clause shares eight words in a row with any of the 12 RFPs. No clause holds a
 - **Outside GeM,** no clause covers GST changes, the acceptance certificate, new goods or the integrity pact yet. A note names them.
 - **RFPs that would help next:** manpower, facility management, software with operation and maintenance, consultancy by quality and cost, and rate contract or empanelment.
 
-## For your decision (okay / not okay)
+## Decisions of the owner, 23.12.2026
 
-1. **Rule rows not verified:** should a line that points to GeM's terms, or that says no EMD or PBG is asked for, also block the publish copy until you verify the row behind it? Built that way. Recommended: okay, because it follows your rule for clauses.
-2. **Ending a contract without a default:** may the draft add this clause on GeM? GeM's terms have no row on it. Recommended: decide when you verify CL-15. Until then it blocks publishing.
-3. **Rounding on very small bids:** the rounding steps can ask for more than the bid is worth. At Rs. 3.2 lakh the draft asks for one order of at least Rs. 5 lakh. This comes from `formulas.json`, not from this task. Add a smaller step for small amounts? Recommended: okay, as a small task of its own.
-4. **Forms next:** draft the five bidder forms of T1 and the ten of T2 as the next small task? Recommended: okay. Without them no T1 or T2 draft can be published.
+1. **Rule rows not verified:** okay. A draft that rests on an unverified row cannot be published.
+2. **Ending a contract without a default:** the owner decides when verifying CL-15. Until then it blocks publishing.
+3. **Rounding on very small bids:** okay. A smaller step for small amounts follows as a small task of its own. Today, at Rs. 3.2 lakh, the draft asks for one order of at least Rs. 5 lakh.
+4. **Forms:** okay. See TASK-010.

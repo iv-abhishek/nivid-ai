@@ -132,6 +132,12 @@ fn a_wrong_table_fails_to_load_and_is_named() {
         ("bar", json!({"columns": ["Name | Place"], "blank_rows": 2})),
         ("blank", json!({"columns": ["{bid_title}"], "blank_rows": 2})),
         ("empty", json!({})),
+        ("line_break", json!({"columns": ["Name\rPlace", "Answer"], "blank_rows": 2})),
+        ("separator", json!({"columns": ["Name\u{2028}Place", "Answer"], "blank_rows": 2})),
+        ("empty_column", json!({"columns": ["Name", " "], "blank_rows": 2})),
+        ("empty_row", json!({"columns": ["Name", "Answer"], "rows": [""]})),
+        ("nothing_to_fill", json!({"columns": ["Name"], "rows": ["Signature"]})),
+        ("without_blank", json!({"text": "Bid number: {bid_number}", "without": "Bid number: {bid_title}"})),
     ];
     for (name, paragraph) in cases {
         let to = std::env::temp_dir().join(format!("nivid_forms_{name}_{}", std::process::id()));
@@ -165,4 +171,72 @@ fn blanks_and_table_frames_are_not_counted_as_words() {
     let x = make(project("goods", "gem", 2.0));
     let words = x.text().split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count();
     assert_eq!(x.words, words);
+}
+
+// 3
+#[test]
+fn the_pbg_form_holds_no_other_figure() {
+    let x = make(project("goods", "gem", 2.0));
+    let text = body(&x, "form_pbg").replace("FM-07", "").replace("Item A", "");
+    let figures: Vec<&str> = text.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty()).collect();
+    assert_eq!(figures, ["4", "31"], "{text}");
+}
+
+// 10
+#[test]
+fn a_form_names_no_party() {
+    let known = ["GeM", "PBG", "EMD", "OEM", "PAN", "GSTIN", "UDIN", "India", "Central", "State", "Government", "Rs", "No"];
+    let file: Value = serde_json::from_str(&fs::read_to_string(dir().join("clauses.json")).unwrap()).unwrap();
+    for c in file["clauses"].as_array().unwrap().iter().filter(|c| c["id"].as_str().unwrap().starts_with("FM-")) {
+        for p in c["text"].as_array().unwrap() {
+            let cells = [&p["columns"], &p["rows"]].into_iter().filter_map(Value::as_array).flatten();
+            for t in [p, &p["text"], &p["without"]].into_iter().chain(cells).filter_map(Value::as_str) {
+                // The first word of a sentence, or of a new label on the line, may have a capital.
+                for part in t.split(['.', ':', '_']) {
+                    for w in part.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).skip(1) {
+                        assert!(known.contains(&w) || !w.starts_with(char::is_uppercase), "{}: '{w}' in {t}", c["id"]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// GeM voids a bid that rejects a seller for a suspension that has ended.
+#[test]
+fn on_gem_no_past_blacklisting_is_asked() {
+    for channel in CHANNELS {
+        let mut p = project("goods", channel, 2.0);
+        p["document"]["values"]["declaration_period"] = json!("the last N years");
+        let x = make(p);
+        assert_eq!(x.text().contains("the last N years"), channel == "outside_gem", "{channel}");
+        let asked = make(project("goods", channel, 2.0)).missing.iter().any(|m| m.slot == "declaration_period");
+        assert_eq!(asked, channel == "outside_gem", "{channel}");
+    }
+}
+
+#[test]
+fn a_known_bid_number_is_printed_in_the_forms() {
+    let x = make(project("goods", "gem", 2.0));
+    assert!(body(&x, "form_bidder_info").contains("Bid number and date: ____________"));
+    assert!(!x.missing.iter().any(|m| m.slot == "bid_number"));
+    let mut p = project("goods", "gem", 2.0);
+    p["document"]["values"]["bid_number"] = json!("N-1");
+    let x = make(p);
+    for s in forms(&x).filter(|s| s.id != "form_pbg") {
+        let text = s.body.join("\n");
+        assert!(text.contains("Bid number: N-1") && !text.contains("Bid number and date"), "{}", s.id);
+    }
+}
+
+#[test]
+fn the_forms_do_not_contradict_each_other_or_the_body() {
+    let x = make(project("goods", "gem", 2.0));
+    // A difference stated in the compliance sheet is not a breach of the covering letter.
+    let sheet = x.sections().find(|s| s.id == "form_compliance_sheet").unwrap().number.clone();
+    assert!(body(&x, "form_covering_letter").contains(&format!("except for the differences that we state in {sheet}")));
+    // The body accepts audited accounts without a certificate.
+    assert!(body(&x, "form_financial").contains("only if a certificate is given"));
+    // The bank cannot shorten the guarantee with an earlier last date for a demand.
+    assert!(body(&x, "form_pbg").contains("not earlier than the end of the validity"));
 }

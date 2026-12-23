@@ -42,7 +42,7 @@
       {"id": "pq_manpower_office", "title": "Bidder: staff strength and local office", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "slots": ["minimum_staff", "local_office_rule"], "rules": []},
       {"id": "pq_oem", "title": "OEM criteria", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-38"], "refers": ["form_oem_undertaking", "form_service_centres", "form_manufacturing"], "rules": ["R002", "R003", "R008", "ATC-05"]},
       {"id": "pq_maf", "title": "Manufacturer authorisation", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["maf_items", "bidders_per_oem"], "refers": ["form_maf"], "rules": ["R014"]},
-      {"id": "pq_blacklisting", "title": "No blacklisting or insolvency", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["declaration_period"], "refers": ["form_blacklisting", "form_insolvency"], "rules": ["ATC-06"]},
+      {"id": "pq_blacklisting", "title": "No blacklisting or insolvency", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "refers": ["form_blacklisting", "form_insolvency"], "rules": ["ATC-06"]},
       {"id": "land_border", "title": "Bidders from countries sharing a land border", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-23"], "refers": ["form_land_border"], "rules": []},
       {"id": "mii", "title": "Make in India preference", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-24"], "refers": ["form_local_content"], "rules": []},
       {"id": "mse_startup", "title": "Micro and small enterprises, and startups", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["mse_relaxation", "startup_relaxation"], "rules": ["MSE-05", "MSE-06", "ATC-02", "ATC-17"]},
@@ -127,7 +127,7 @@
       {"id": "price_schedule", "title": "Price schedule", "layout": "fields", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["price_lines", "tax_treatment"], "gem_adds": ["taxes", "price_basis"], "rules": ["ATC-14"]}
     ]},
     {"id": "annexures", "title": "Annexures: forms for the bidder", "number": "annexure", "sections": [
-      {"id": "form_covering_letter", "title": "Covering letter", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-06"], "rules": []},
+      {"id": "form_covering_letter", "title": "Covering letter", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-06"], "refers": ["form_compliance_sheet"], "rules": []},
       {"id": "form_bidder_info", "title": "Bidder information", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-01"], "rules": []},
       {"id": "form_prebid", "title": "Pre-bid query format", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "form_pq_checklist", "title": "Eligibility checklist", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},

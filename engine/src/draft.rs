@@ -229,6 +229,8 @@ pub struct Paragraph {
     when: Option<When>,
     /// Blank and answer.
     answer: Option<(String, String)>,
+    /// Used in place of the text if an optional blank in it has no value.
+    pub without: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -251,7 +253,10 @@ struct Conditional {
     rows: Vec<String>,
     /// Empty, numbered rows, in place of `rows`.
     #[serde(default)]
-    blank_rows: usize,
+    blank_rows: u8,
+    /// Used in place of the text if an optional blank in it has no value.
+    #[serde(default)]
+    without: Option<String>,
     #[serde(default)]
     when: Option<When>,
     #[serde(default)]
@@ -263,7 +268,7 @@ impl TryFrom<ParagraphEntry> for Paragraph {
 
     fn try_from(p: ParagraphEntry) -> Result<Paragraph, String> {
         let c = match p {
-            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, answer: None }),
+            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, answer: None, without: None }),
             ParagraphEntry::Sometimes(c) => c,
         };
         let text = match c.text {
@@ -271,18 +276,22 @@ impl TryFrom<ParagraphEntry> for Paragraph {
             Some(_) => return Err("a paragraph is text or a table, not both".into()),
             None => table(c.columns, c.rows, c.blank_rows)?,
         };
-        Ok(Paragraph { text, when: c.when, answer: c.answer })
+        if c.without.as_ref().is_some_and(|w| w.contains('{')) {
+            return Err("the text in 'without' cannot hold a blank".into());
+        }
+        Ok(Paragraph { text, when: c.when, answer: c.answer, without: c.without })
     }
 }
 
 /// A table for the bidder to fill in, as Markdown.
-fn table(mut columns: Vec<String>, rows: Vec<String>, blank_rows: usize) -> Result<String, String> {
-    if columns.is_empty() || rows.is_empty() == (blank_rows == 0) {
-        return Err("a table needs columns, and either rows or blank_rows".into());
+fn table(mut columns: Vec<String>, rows: Vec<String>, blank_rows: u8) -> Result<String, String> {
+    if columns.is_empty() || (columns.len() == 1 && !rows.is_empty()) || rows.is_empty() == (blank_rows == 0) {
+        return Err("a table needs columns for the bidder to fill in, and either rows or blank_rows".into());
     }
     // An answer could hold a bar or a line break, which would break the row.
-    if let Some(cell) = columns.iter().chain(&rows).find(|c| c.contains(['|', '{', '\n'])) {
-        return Err(format!("a table cell cannot hold a bar, a blank or a line break: '{cell}'"));
+    let breaks = |c: char| c.is_control() || ['|', '{', '\u{2028}', '\u{2029}'].contains(&c);
+    if let Some(cell) = columns.iter().chain(&rows).find(|c| c.trim().is_empty() || c.contains(breaks)) {
+        return Err(format!("a table cell cannot be empty, or hold a bar, a blank or a line break: '{cell}'"));
     }
     let first: Vec<String> = if rows.is_empty() {
         columns.insert(0, "No.".into());
@@ -828,6 +837,7 @@ impl<'a> Filler<'a> {
                 empty |= slot.optional && matches!(self.answer(slot)?, Answer::Missing);
             }
             if empty {
+                out.extend(p.without.clone());
                 continue;
             }
             let named: Vec<String> = BLANK.captures_iter(paragraph).filter(|m| m.get(1).is_some()).map(|m| m[2].to_string()).collect();
