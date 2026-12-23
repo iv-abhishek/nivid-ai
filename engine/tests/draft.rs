@@ -1,0 +1,651 @@
+//! Templates by tier (TASK-008). Numbers follow the task's test table.
+//! Every figure in a test project is made up. Nothing here comes from a real bid.
+
+use nivid_engine::*;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+const TIERS: [(&str, f64); 5] = [("T1", 0.7), ("T2", 2.0), ("T3", 4.0), ("T4", 8.0), ("T5", 40.0)];
+const TYPES: [&str; 2] = ["goods", "turnkey"];
+
+fn data_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")
+}
+
+fn data() -> Data {
+    Data::load(&data_dir()).unwrap()
+}
+
+fn templates(d: &Data) -> Templates {
+    Templates::load(d, &data_dir()).unwrap()
+}
+
+fn read(name: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(data_dir().join(name)).unwrap()).unwrap()
+}
+
+/// The data with one file edited, loaded from a copy.
+fn load_with(name: &str, file: &str, edit: impl Fn(&mut Value)) -> Result<(Data, Templates), String> {
+    let dir = std::env::temp_dir().join(format!("nivid-draft-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("templates")).unwrap();
+    for sub in ["", "templates"] {
+        for f in std::fs::read_dir(data_dir().join(sub)).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
+            std::fs::copy(&f, dir.join(sub).join(f.file_name().unwrap())).unwrap();
+        }
+    }
+    let path = dir.join(file);
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    edit(&mut v);
+    std::fs::write(&path, v.to_string()).unwrap();
+    let loaded = Data::load(&dir).and_then(|d| Templates::load(&d, &dir).map(|t| (d, t)));
+    std::fs::remove_dir_all(&dir).unwrap();
+    loaded
+}
+
+fn sections() -> Vec<Value> {
+    let f = read("templates/sections.json");
+    f["parts"].as_array().unwrap().iter().flat_map(|p| p["sections"].as_array().unwrap().clone()).collect()
+}
+
+fn list(v: &Value) -> Vec<String> {
+    v.as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default()
+}
+
+fn all_modules() -> Vec<String> {
+    read("modules.json")["modules"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()).collect()
+}
+
+fn project(kind: &str, value: f64, modules: &[String]) -> Value {
+    json!({"value_cr": value, "quantity": 120, "items": {"Item A": 120}, "warranty_months": 24, "delivery_days": 45, "modules": modules,
+        "terms": {"rule_set": "central", "channel": "gem", "method": "bid", "bid_date": "2026-12-23", "bid_validity_days": 60,
+                  "emd_pct": 2, "pbg_pct": 4, "payment_days": 9, "ra": false, "main_place": "Town A"},
+        "document": {"type": kind, "values": {"bid_title": "Supply of Item A"}}})
+}
+
+fn make_with(d: &Data, t: &Templates, p: Value) -> Draft {
+    draft(d, t, &serde_json::from_value(p).unwrap(), None).unwrap()
+}
+
+fn make(p: Value) -> Draft {
+    let d = data();
+    make_with(&d, &templates(&d), p)
+}
+
+fn small(kind: &str) -> Value {
+    let mut p = project(kind, 0.004, &[]);
+    p["small_purchase"] = json!(true);
+    p["terms"]["method"] = json!("l1");
+    p
+}
+
+fn ids(x: &Draft) -> Vec<String> {
+    x.sections().map(|s| s.id.clone()).collect()
+}
+
+fn is_form(id: &str) -> bool {
+    id.starts_with("form_")
+}
+
+fn section<'a>(x: &'a Draft, id: &str) -> &'a DraftSection {
+    x.sections().find(|s| s.id == id).unwrap_or_else(|| panic!("no section {id}"))
+}
+
+fn body(x: &Draft, id: &str) -> String {
+    section(x, id).body.join("\n")
+}
+
+/// What a section's data says about a tier, type and set of modules.
+fn fits(s: &Value, tier: &str, kind: &str, modules: &[String]) -> bool {
+    let need = list(&s["modules"]);
+    let has = |m: &String| modules.contains(m);
+    let modules_fit = need.is_empty() || if s["all_modules"] == true { need.iter().all(has) } else { need.iter().any(has) };
+    list(&s["tiers"]).contains(&tier.to_string()) && list(&s["types"]).contains(&kind.to_string()) && modules_fit
+}
+
+// 1
+#[test]
+fn each_tier_has_exactly_its_sections_in_order_and_without_a_gap() {
+    let d = data();
+    let t = templates(&d);
+    for kind in TYPES {
+        for modules in [vec![], all_modules()] {
+            for (tier, value) in TIERS {
+                let x = make_with(&d, &t, project(kind, value, &modules));
+                assert_eq!(x.tier, tier);
+                let all = sections();
+                let body_ids: Vec<String> = ids(&x).into_iter().filter(|i| !is_form(i)).collect();
+                let want: Vec<String> = all.iter().filter(|s| fits(s, tier, kind, &modules)).map(|s| s["id"].as_str().unwrap().to_string()).filter(|i| !is_form(i)).collect();
+                assert_eq!(body_ids, want, "{kind} {tier}");
+                let order: Vec<usize> = ids(&x).iter().map(|i| all.iter().position(|s| s["id"] == i.as_str()).unwrap()).collect();
+                assert!(order.is_sorted(), "{kind} {tier}");
+                numbered_without_gap(&x);
+            }
+        }
+    }
+}
+
+fn numbered_without_gap(x: &Draft) {
+    let (mut annexure, mut schedule, mut part_no) = (0, 0, 0);
+    for part in &x.parts {
+        assert!(!part.sections.is_empty(), "an empty part: {}", part.title);
+        let mut n = 0;
+        for s in &part.sections {
+            if s.id == "cover" {
+                assert_eq!(s.number, "");
+            } else if is_form(&s.id) {
+                annexure += 1;
+                assert_eq!(s.number, format!("Annexure {annexure}"));
+            } else if s.number.starts_with("Schedule") {
+                assert_eq!(s.number, format!("Schedule {}", (b'A' + schedule) as char));
+                schedule += 1;
+            } else {
+                if n == 0 {
+                    part_no += 1;
+                }
+                n += 1;
+                assert_eq!(s.number, format!("{part_no}.{n}"));
+            }
+        }
+    }
+}
+
+// 2
+#[test]
+fn a_smaller_tier_has_no_core_section_that_a_larger_one_lacks() {
+    let sets: Vec<BTreeSet<String>> = TIERS.iter().map(|(_, v)| ids(&make(project("goods", *v, &[]))).into_iter().collect()).collect();
+    for w in sets.windows(2) {
+        assert!(w[0].is_subset(&w[1]), "{:?}", w[0].difference(&w[1]).collect::<Vec<_>>());
+        assert!(w[0].len() < w[1].len());
+    }
+}
+
+// 3
+#[test]
+fn the_smallest_purchase_gets_its_five_parts_on_two_pages() {
+    for kind in TYPES {
+        let x = make(small(kind));
+        assert_eq!(x.tier, "T0");
+        assert_eq!(ids(&x), ["requirement_note", "schedule_specs", "delivery", "warranty", "short_atc"]);
+        let numbers: Vec<&str> = x.sections().map(|s| s.number.as_str()).collect();
+        assert_eq!(numbers, ["1", "2", "3", "4", "5"]);
+        assert!(!x.text().contains("Annexure") && !x.text().contains("Schedule "), "{}", x.text());
+        assert!(x.words <= x.page_words, "{} words, {} fit", x.words, x.page_words);
+        assert!(body(&x, "warranty").contains("24 months"), "the period is nowhere else in this tier");
+    }
+}
+
+// 4, 5
+#[test]
+fn the_largest_tier_has_every_section_that_fits_and_none_of_a_module_not_ticked() {
+    let skeleton = read("templates/master-skeleton.json");
+    let known: Vec<String> = skeleton["parts"].as_array().unwrap().iter().flat_map(|p| p["sections"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap().to_string())).collect();
+    let full: BTreeSet<String> = ids(&make(project("turnkey", 40.0, &all_modules()))).into_iter().collect();
+    let left_out: Vec<&String> = known.iter().filter(|i| !full.contains(*i)).collect();
+    assert!(left_out.is_empty(), "{left_out:?}");
+
+    let goods: BTreeSet<String> = ids(&make(project("goods", 40.0, &all_modules()))).into_iter().collect();
+    for s in sections() {
+        let id = s["id"].as_str().unwrap();
+        let wanted = list(&s["types"]).contains(&"goods".to_string()) && list(&s["tiers"]).contains(&"T5".to_string());
+        assert_eq!(goods.contains(id), wanted, "{id}");
+    }
+    let plain = make(project("goods", 40.0, &[]));
+    for s in sections().iter().filter(|s| !list(&s["modules"]).is_empty()) {
+        assert!(!ids(&plain).iter().any(|i| s["id"] == i.as_str()), "{} needs a module", s["id"]);
+    }
+}
+
+// 6
+#[test]
+fn a_module_adds_only_its_own_sections_at_the_depth_of_the_tier() {
+    let before: BTreeSet<String> = ids(&make(project("goods", 0.7, &[]))).into_iter().collect();
+    let after: BTreeSet<String> = ids(&make(project("goods", 0.7, &["installation".into()]))).into_iter().collect();
+    assert!(before.is_subset(&after));
+    let added: Vec<&String> = after.difference(&before).collect();
+    assert!(!added.is_empty());
+    for id in added {
+        let s = sections().into_iter().find(|s| s["id"] == id.as_str()).unwrap();
+        assert!(list(&s["modules"]).contains(&"installation".to_string()) && list(&s["tiers"]).contains(&"T1".to_string()), "{id}");
+    }
+}
+
+// 7
+#[test]
+fn no_clause_belongs_to_another_type() {
+    for kind in TYPES {
+        for modules in [vec![], all_modules()] {
+            let x = make(project(kind, 40.0, &modules));
+            assert!(!x.findings.iter().any(|f| f.rule == "R014"), "{kind}: {:?}", x.findings);
+        }
+    }
+    let goods = make(project("goods", 40.0, &all_modules()));
+    for id in ["manpower", "pmu", "labour_compliance", "form_cv"] {
+        assert!(!ids(&goods).iter().any(|i| i == id), "{id}");
+    }
+    assert!(goods.notes.iter().any(|n| n.contains("manpower")), "a ticked module that adds nothing is named: {:?}", goods.notes);
+}
+
+// 8
+#[test]
+fn a_type_without_a_template_says_so() {
+    for t in read("procurement_types.json")["types"].as_array().unwrap().iter().filter(|t| !TYPES.contains(&t["id"].as_str().unwrap())) {
+        let x = make(project(t["id"].as_str().unwrap(), 2.0, &[]));
+        assert_eq!(x.not_covered.as_deref(), Some("No template yet \u{2013} needs reference RFPs of this type"));
+        assert!(x.parts.is_empty() && !x.blocked.is_empty());
+    }
+    let d = data();
+    let t = templates(&d);
+    for bad in [json!({"type": "nonsense"}), json!({}), Value::Null] {
+        let mut p = project("goods", 2.0, &[]);
+        p["document"] = bad;
+        assert!(draft(&d, &t, &serde_json::from_value(p).unwrap(), None).unwrap_err().contains("type"));
+    }
+}
+
+// 9
+#[test]
+fn nothing_refers_to_a_section_that_is_left_out() {
+    for kind in TYPES {
+        for (_, value) in TIERS {
+            for modules in [vec![], vec!["om".to_string()], all_modules()] {
+                let x = make(project(kind, value, &modules));
+                let labels: BTreeSet<&str> = x.sections().map(|s| s.number.as_str()).collect();
+                for s in x.sections() {
+                    for r in &s.refers_to {
+                        assert!(labels.contains(r.as_str()), "{} refers to {r}", s.id);
+                    }
+                    assert!(!s.body.iter().any(|b| b.contains('{') || b.contains('}')), "{}: {:?}", s.id, s.body);
+                }
+            }
+        }
+    }
+}
+
+// 10
+#[test]
+fn every_form_and_schedule_is_mentioned() {
+    for kind in TYPES {
+        for (_, value) in TIERS {
+            for modules in [vec![], all_modules()] {
+                let x = make(project(kind, value, &modules));
+                let found: Vec<_> = x.findings.iter().filter(|f| f.rule == "R016").collect();
+                assert!(found.is_empty(), "{kind} {value}: {found:?}");
+                for s in x.sections().filter(|s| is_form(&s.id) || s.number.starts_with("Schedule")) {
+                    assert!(x.sections().any(|o| o.id != s.id && o.refers_to.contains(&s.number)), "{} is not mentioned", s.id);
+                }
+            }
+        }
+    }
+}
+
+// 11
+#[test]
+fn a_value_equals_its_source() {
+    let d = data();
+    let profile: Profile = serde_json::from_value(json!({"name": "Department A", "rule_set": "central", "title_format": "{department}: {title}"})).unwrap();
+    let p: Project = serde_json::from_value(project("goods", 40.0, &[])).unwrap();
+    let x = draft(&d, &templates(&d), &p, Some(&profile)).unwrap();
+    assert_eq!(x.title, "Department A: Supply of Item A");
+    let text = x.text();
+    assert!(text.contains("Department A") && text.contains("45 days") && text.contains("24 months") && text.contains("60 days"));
+    assert!(body(&x, "emd").contains("Rs. 80 lakh") && body(&x, "emd").contains("2%"), "{}", body(&x, "emd"));
+    for f in compute(&d, &p).iter().filter(|f| f.id == "bidder_turnover") {
+        assert!(body(&x, "pq_turnover").contains(&format!("Rs. {} crore", f.value)), "{}", body(&x, "pq_turnover"));
+    }
+    assert!(!x.missing.iter().any(|m| ["bid_title", "department_name", "delivery_days", "bidder_turnover", "emd_amount"].contains(&m.slot.as_str())));
+}
+
+#[test]
+fn an_amount_is_exact_to_the_rupee() {
+    let mut p = project("goods", 7.12345, &[]);
+    p["terms"]["emd_pct"] = json!(1.5);
+    let x = make(p);
+    assert!(body(&x, "emd").contains("Rs. 10.68517 lakh") || body(&x, "emd").contains("Rs. 10.68518 lakh"), "{}", body(&x, "emd"));
+    assert!(!x.findings.iter().any(|f| f.rule == "R017"), "{:?}", x.findings);
+}
+
+// 12
+#[test]
+fn a_missing_value_is_shown_and_listed_with_its_question() {
+    let mut p = project("goods", 2.0, &[]);
+    p.as_object_mut().unwrap().remove("delivery_days");
+    p["terms"].as_object_mut().unwrap().remove("emd_pct");
+    let x = make(p);
+    for slot in ["delivery_days", "emd_percent"] {
+        let m = x.missing.iter().find(|m| m.slot == slot).unwrap_or_else(|| panic!("{slot} is not listed"));
+        assert!(m.question.ends_with('?') && !m.sections.is_empty());
+        assert!(x.text().contains(&format!("[Missing: {}]", m.label)), "{}", m.label);
+    }
+    let shown: BTreeSet<&str> = x.missing.iter().map(|m| m.slot.as_str()).collect();
+    assert_eq!(shown.len(), x.missing.len(), "each slot is listed once");
+}
+
+#[test]
+fn a_blank_answer_is_missing_and_a_wrong_one_is_refused() {
+    let d = data();
+    let t = templates(&d);
+    let with = |slot: &str, v: Value| {
+        let mut p = project("goods", 2.0, &[]);
+        p["document"]["values"][slot] = v;
+        draft(&d, &t, &serde_json::from_value(p).unwrap(), None)
+    };
+    assert!(with("bid_title", json!("  ")).unwrap().missing.iter().any(|m| m.slot == "bid_title"));
+    assert!(with("nonsense", json!("x")).unwrap_err().contains("nonsense"));
+    assert!(with("delivery_days", json!(30)).unwrap_err().contains("delivery_days"), "it comes from the project, so it cannot differ");
+    assert!(with("agreement_days", json!("soon")).unwrap_err().contains("agreement_days"), "a number is needed");
+    let x = with("agreement_days", json!(1)).unwrap();
+    assert!(x.text().contains("1 day") && !x.text().contains("1 days"));
+    let x = with("need_statement", json!("First line\n## 99. False heading")).unwrap();
+    assert!(!x.markdown().lines().any(|l| l.contains("99") && l.starts_with('#')), "an answer cannot add a heading");
+}
+
+// 13
+#[test]
+fn the_same_figure_is_the_same_everywhere() {
+    for kind in TYPES {
+        for (_, value) in TIERS {
+            for channel in ["gem", "outside_gem"] {
+                let mut p = project(kind, value, &all_modules());
+                p["terms"]["channel"] = json!(channel);
+                p["document"]["values"]["pbg_validity_months"] = json!(30);
+                let x = make(p);
+                let bad: Vec<_> = x.findings.iter().filter(|f| ["R017", "R018", "R019"].contains(&f.rule.as_str())).collect();
+                assert!(bad.is_empty(), "{kind} {value} {channel}: {bad:?}");
+            }
+        }
+    }
+}
+
+// 14
+#[test]
+fn a_missing_value_or_unwritten_text_blocks_the_publish_copy() {
+    let x = make(project("goods", 40.0, &[]));
+    assert!(!x.missing.is_empty() && !x.not_written.is_empty());
+    assert!(x.blocked.iter().any(|b| b.contains("missing")) && x.blocked.iter().any(|b| b.contains("no text")), "{:?}", x.blocked);
+    for id in &x.not_written {
+        assert!(body(&x, id).contains("[Text not written yet]"), "{id}");
+    }
+}
+
+fn verify_all_clauses(v: &mut Value) {
+    for c in v["clauses"].as_array_mut().unwrap() {
+        c["verified"] = json!(true);
+        c["reference"] = json!("Order A, para B");
+    }
+}
+
+// 15
+#[test]
+fn an_unverified_clause_is_marked_and_blocks_until_it_is_verified() {
+    let p = project("goods", 2.0, &[]);
+    let x = make(p.clone());
+    let s = section(&x, "emd");
+    assert!(!s.clauses.is_empty() && s.clauses.iter().all(|c| !c.verified && c.reference.is_none()));
+    assert!(body(&x, "emd").contains("[Not verified: "));
+    assert!(x.blocked.iter().any(|b| b.contains("clause")));
+
+    let (d, t) = load_with("verified", "clauses.json", verify_all_clauses).unwrap();
+    let x = make_with(&d, &t, p);
+    let s = section(&x, "emd");
+    assert!(s.clauses.iter().all(|c| c.verified && c.reference.as_deref() == Some("Order A, para B")));
+    assert!(!body(&x, "emd").contains("Not verified"));
+    assert!(!x.blocked.iter().any(|b| b.contains("clause")), "{:?}", x.blocked);
+}
+
+#[test]
+fn a_draft_with_nothing_open_can_be_published() {
+    let (d, t) = load_with("open", "clauses.json", verify_all_clauses).unwrap();
+    let mut p = small("goods");
+    p["terms"]["channel"] = json!("outside_gem");
+    let profile: Profile = serde_json::from_value(json!({"name": "Department A", "rule_set": "central"})).unwrap();
+    let make = |p: &Value| draft(&d, &t, &serde_json::from_value(p.clone()).unwrap(), Some(&profile)).unwrap();
+    for _ in 0..2 {
+        let x = make(&p);
+        for m in x.missing.iter().filter(|m| !m.from_project) {
+            let slot = t.slots.iter().find(|s| s.id == m.slot).unwrap();
+            p["document"]["values"][&m.slot] = if slot.unit.is_some() { json!(5) } else { json!("Text") };
+        }
+        if x.missing.iter().any(|m| m.from_project) {
+            p["terms"]["contract"] = json!({"warranty_repair_days": 5, "spare_parts_years": 4});
+        }
+    }
+    let x = make(&p);
+    assert!(x.blocked.is_empty(), "{:?} {:?}", x.blocked, x.missing);
+}
+
+#[test]
+fn no_clause_in_the_library_is_marked_verified() {
+    for c in read("clauses.json")["clauses"].as_array().unwrap() {
+        assert_eq!(c["verified"], false, "{}", c["id"]);
+        assert!(c["reference"].is_null(), "{}", c["id"]);
+    }
+}
+
+// 16
+#[test]
+fn an_unknown_id_in_the_data_fails_to_load_and_is_named() {
+    type Edit = fn(&mut Value);
+    let cases: [(&str, &str, Edit); 11] = [
+        ("slot", "templates/sections.json", |v| v["parts"][0]["sections"][1]["slots"] = json!(["ghost"])),
+        ("clause", "templates/sections.json", |v| v["parts"][0]["sections"][1]["clauses"] = json!(["ghost"])),
+        ("form", "templates/sections.json", |v| v["parts"][0]["sections"][1]["refers"] = json!(["ghost"])),
+        ("module", "templates/sections.json", |v| v["parts"][0]["sections"][1]["modules"] = json!(["ghost"])),
+        ("tier", "templates/sections.json", |v| v["parts"][0]["sections"][1]["tiers"] = json!(["ghost"])),
+        ("type", "templates/sections.json", |v| v["parts"][0]["sections"][1]["types"] = json!(["ghost"])),
+        ("rule", "templates/sections.json", |v| v["parts"][0]["sections"][1]["rules"] = json!(["ghost"])),
+        ("point", "templates/sections.json", |v| v["parts"][0]["sections"][1]["gem_adds"] = json!(["ghost"])),
+        ("text", "clauses.json", |v| v["clauses"][0]["text"] = json!(["See {ghost}."])),
+        ("cross", "clauses.json", |v| v["clauses"][0]["text"] = json!(["See {section:ghost}."])),
+        ("source", "templates/slots.json", |v| v["slots"][0]["source"] = json!("formula:ghost")),
+    ];
+    for (name, file, edit) in cases {
+        let e = load_with(name, file, edit).err().unwrap_or_else(|| panic!("{name} loads"));
+        assert!(e.contains("ghost"), "{name}: {e}");
+    }
+    let twice = |v: &mut Value| {
+        let first = v["clauses"][0].clone();
+        v["clauses"].as_array_mut().unwrap().push(first);
+    };
+    assert!(load_with("twice", "clauses.json", twice).is_err());
+}
+
+// 17
+#[test]
+fn templates_and_clauses_hold_no_figure_name_or_symbol() {
+    let sections_file = read("templates/sections.json");
+    let mut texts: Vec<String> = Vec::new();
+    for c in read("clauses.json")["clauses"].as_array().unwrap() {
+        texts.extend(list(&c["text"]));
+        texts.push(c["title"].as_str().unwrap().into());
+    }
+    for p in sections_file["parts"].as_array().unwrap() {
+        texts.push(p["title"].as_str().unwrap().into());
+        texts.extend(p["sections"].as_array().unwrap().iter().map(|s| s["title"].as_str().unwrap().to_string()));
+    }
+    // "Two orders" is the shape of the experience formula. A number with a unit is a limit.
+    let number_word = ["two", "three", "four", "five", "six", "seven", "ten", "fifteen", "thirty", "sixty", "ninety", "hundred"];
+    let units = ["day", "days", "week", "weeks", "month", "months", "year", "years", "per", "percent", "times", "lakh", "crore"];
+    for t in &texts {
+        let t = &t.replace("L1", "the lowest bidder");
+        // A slot's name may hold a number. The text around it may not.
+        let outside: String = t.split('{').enumerate().map(|(n, s)| if n == 0 { s } else { s.split_once('}').unwrap().1 }).collect();
+        assert!(!outside.chars().any(|c| c.is_ascii_digit() || c == '%' || c == '\u{20b9}'), "{t}");
+        let words: Vec<String> = outside.to_lowercase().split(|c: char| !c.is_alphabetic()).map(Into::into).collect();
+        assert!(!words.windows(2).any(|w| number_word.contains(&w[0].as_str()) && units.contains(&w[1].as_str())), "a limit in: {t}");
+        for name in ["Pradesh", "Smart Class", "CSAUAT", "Madhyamik", "Lucknow", "Kennisor"] {
+            assert!(!t.contains(name), "{t}");
+        }
+    }
+}
+
+// 18
+#[test]
+fn outside_gem_nothing_points_to_gem() {
+    let gem_rows: BTreeSet<String> = read("terms.json")["rows"].as_array().unwrap().iter().filter(|r| r["channel"] == "gem").map(|r| r["id"].as_str().unwrap().to_string()).collect();
+    for kind in TYPES {
+        for mut p in [project(kind, 40.0, &all_modules()), small(kind)] {
+            p["terms"]["channel"] = json!("outside_gem");
+            let x = make(p.clone());
+            assert!(!x.text().contains("GeM") && !x.text().contains("GTC"), "{}", x.text().lines().filter(|l| l.contains("GeM") || l.contains("GTC")).collect::<Vec<_>>().join("\n"));
+            assert!(!x.sections().flat_map(|s| &s.rules).any(|r| gem_rows.contains(&r.id)));
+            p["terms"]["channel"] = json!("gem");
+            assert!(make(p).sections().flat_map(|s| &s.rules).any(|r| gem_rows.contains(&r.id)));
+        }
+    }
+}
+
+// 19
+#[test]
+fn a_covered_point_is_one_line_on_gem_and_a_full_clause_outside() {
+    let mut p = project("goods", 40.0, &[]);
+    let x = make(p.clone());
+    let s = section(&x, "force_majeure");
+    let line = &s.body[0];
+    assert!(line.contains("General Terms and Conditions of GeM") && line.contains("Force majeure"), "{line}");
+    assert!(s.clauses.is_empty() && !line.contains("para"), "no para for an unverified row");
+    assert_eq!(s.body.len(), 2, "the line and its mark: {:?}", s.body);
+    p["terms"]["channel"] = json!("outside_gem");
+    p["terms"]["contract"] = json!({"fm_notice_days": 12, "fm_termination_days": 75});
+    let x = make(p);
+    assert!(body(&x, "force_majeure").contains("12 days") && body(&x, "force_majeure").contains("75 days"));
+    assert_eq!(section(&x, "force_majeure").clauses.len(), 1);
+}
+
+#[test]
+fn a_verified_row_gives_its_para() {
+    let (d, t) = load_with("para", "terms.json", |v| {
+        for r in v["rows"].as_array_mut().unwrap().iter_mut().filter(|r| r["point"] == "force_majeure") {
+            r["verified"] = json!(true);
+        }
+    })
+    .unwrap();
+    let x = make_with(&d, &t, project("goods", 40.0, &[]));
+    assert!(body(&x, "force_majeure").contains("para") && !body(&x, "force_majeure").contains("Not verified"));
+}
+
+// 20
+#[test]
+fn the_departments_own_clause_is_used_in_full_and_compared() {
+    let rows = read("terms.json");
+    let limit = rows["rows"].as_array().unwrap().iter().find(|r| r["point"] == "force_majeure").unwrap()["figures"][0]["value"].as_f64().unwrap();
+    let mut p = project("goods", 40.0, &[]);
+    p["document"]["own_clauses"] = json!(["force_majeure"]);
+    p["terms"]["contract"] = json!({"fm_notice_days": limit + 5.0});
+    let x = make(p.clone());
+    let s = section(&x, "force_majeure");
+    assert_eq!(s.clauses.len(), 1);
+    assert!(s.body[0].len() > 60 && !body(&x, "force_majeure").contains("Terms and Conditions of GeM"));
+    assert!(body(&x, "force_majeure").contains(&format!("{} days", limit + 5.0)));
+    assert!(x.findings.iter().any(|f| f.rule.starts_with("CON-") && f.detail.contains("force majeure")), "{:?}", x.findings);
+
+    p["document"]["own_clauses"] = json!([]);
+    let x = make(p.clone());
+    assert!(x.notes.iter().any(|n| n.contains("Notice of force majeure")), "the figure is not in the draft: {:?}", x.notes);
+    let d = data();
+    p["document"]["own_clauses"] = json!(["ghost"]);
+    assert!(draft(&d, &templates(&d), &serde_json::from_value(p).unwrap(), None).unwrap_err().contains("ghost"));
+}
+
+// 21
+#[test]
+fn a_point_without_a_row_is_not_claimed() {
+    let (d, t) = load_with("norow", "terms.json", |v| {
+        for r in v["rows"].as_array_mut().unwrap().iter_mut().filter(|r| r["point"] == "force_majeure") {
+            r["effective_from"] = json!("2099-01-01");
+        }
+    })
+    .unwrap();
+    let x = make_with(&d, &t, project("goods", 40.0, &[]));
+    let text = body(&x, "force_majeure");
+    assert!(text.contains("[Check: GTC cover not confirmed") && !text.contains("apply"), "{text}");
+    assert!(x.not_confirmed.iter().any(|c| c.contains("Force majeure")));
+    assert!(x.blocked.iter().any(|b| b.contains("not confirmed")));
+}
+
+#[test]
+fn the_points_gem_does_not_cover_get_a_full_clause_on_gem() {
+    let x = make(project("goods", 40.0, &[]));
+    for id in ["risk_purchase", "quantity_variation", "subletting", "insurance", "confidentiality"] {
+        assert_eq!(section(&x, id).clauses.len(), 1, "{id}");
+        assert!(!body(&x, id).contains("Terms and Conditions of GeM"), "{id}");
+        assert!(body(&x, id).contains("[Not verified: "), "{id}");
+    }
+}
+
+#[test]
+fn the_courts_follow_the_main_place_and_a_missing_one_is_asked_for() {
+    let mut p = project("goods", 40.0, &[]);
+    assert!(body(&make(p.clone()), "jurisdiction").contains("Town A"));
+    p["terms"].as_object_mut().unwrap().remove("main_place");
+    let x = make(p);
+    assert!(x.missing.iter().any(|m| m.slot == "court_place"));
+    assert!(body(&x, "jurisdiction").contains("[Missing: "));
+}
+
+#[test]
+fn a_security_that_is_not_due_is_not_asked_for() {
+    // Find a purchase for which the rules take no EMD, without naming the limit here.
+    let d = data();
+    let t = templates(&d);
+    let mut seen = BTreeMap::new();
+    for value in [0.004, 0.7, 40.0] {
+        let mut p = project("goods", value, &[]);
+        p["terms"].as_object_mut().unwrap().remove("emd_pct");
+        let q: Project = serde_json::from_value(p).unwrap();
+        let due = securities(&d, &q).unwrap()[0].status != Status::NotDue;
+        let x = draft(&d, &t, &q, None).unwrap();
+        assert_eq!(x.missing.iter().any(|m| m.slot == "emd_percent"), due, "{value}");
+        assert_eq!(body(&x, "emd").contains("No earnest money deposit"), !due, "{value}");
+        seen.insert(due, value);
+    }
+    assert_eq!(seen.len(), 2, "both cases are tested");
+}
+
+#[test]
+fn spec_sections_and_the_integrity_pact_are_named() {
+    let x = make(project("goods", 40.0, &all_modules()));
+    let from_spec: Vec<&str> = x.sections().filter(|s| s.from_spec).map(|s| s.id.as_str()).collect();
+    assert_eq!(from_spec, ["extended_warranty"]);
+    assert!(x.notes.iter().any(|n| n.contains("ntegrity pact")), "{:?}", x.notes);
+    assert!(body(&x, "code_of_integrity").contains("Integrity pact"));
+}
+
+#[test]
+fn the_draft_reads_as_clean_text() {
+    // Blanks are shown as [Missing: ...], so no check finds a leftover note or a repeated word.
+    for kind in TYPES {
+        for channel in ["gem", "outside_gem"] {
+            let mut p = project(kind, 40.0, &all_modules());
+            p["terms"]["channel"] = json!(channel);
+            let x = make(p);
+            let bad: Vec<_> = x.findings.iter().filter(|f| f.rule.starts_with('R')).collect();
+            assert!(bad.is_empty(), "{kind} {channel}: {bad:#?}");
+        }
+    }
+}
+
+#[test]
+fn a_rule_that_blocks_also_blocks_the_draft() {
+    let mut p = project("goods", 2.0, &[]);
+    p["document"]["values"]["need_statement"] = json!("\u{0915}\u{0916}");
+    let x = make(p);
+    assert!(x.findings.iter().any(|f| f.rule == "R012"));
+    assert!(x.blocked.iter().any(|b| b.contains("R012")));
+}
+
+#[test]
+fn the_program_prints_a_draft() {
+    let file = std::env::temp_dir().join(format!("nivid-draft-cli-{}.json", std::process::id()));
+    std::fs::write(&file, project("goods", 2.0, &[]).to_string()).unwrap();
+    let run = |more: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_nivid-engine")).arg("--data").arg(data_dir()).arg("draft").arg(&file).args(more).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let text = run(&[]);
+    assert!(text.starts_with("# Supply of Item A") && text.contains("Publish copy: blocked"), "{text}");
+    let v: Value = serde_json::from_str(&run(&["--json"])).unwrap();
+    assert_eq!(v["draft"]["tier"], "T2");
+    std::fs::remove_file(&file).unwrap();
+}
