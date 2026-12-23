@@ -5,11 +5,11 @@
   "no_template": "No template yet – needs reference RFPs of this type",
   "words_per_page": 350,
   "texts": {"pointer": "On the following, the General Terms and Conditions of GeM apply: {labels}.", "not_confirmed": "[Check: GTC cover not confirmed: {labels}]", "not_verified": "[Not verified: {labels}]", "not_written": "[Text not written yet]", "missing": "[Missing: {labels}]", "not_due": "Not required", "see": "See {labels}."},
-  "fixed_order": {"T0": ["requirement_note", "schedule_specs", "delivery", "warranty", "short_atc"]},
+  "fixed_order": {"T0": ["requirement_note", "schedule_specs", "delivery", "warranty", "short_atc", "short_terms"]},
   "parts": [
     {"id": "front", "title": "Front matter", "sections": [
       {"id": "cover", "title": "Cover and bid title", "layout": "title", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["department_name", "bid_title", "bid_number", "issue_date"], "rules": []},
-      {"id": "data_sheet", "title": "Data sheet", "layout": "fields", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["bid_number", "key_dates", "estimated_value", "emd_amount", "pbg_percent", "bid_validity_days", "delivery_days", "warranty_period", "ra_enabled"], "rules": ["EMD-02", "EMD-05", "PBG-02", "PBG-07", "RA-02"]},
+      {"id": "data_sheet", "title": "Data sheet", "layout": "fields", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["bid_number", "key_dates", "estimated_value", "emd_amount", "pbg_percent", "bid_validity_days", "delivery_days", "warranty_period", "ra_enabled", "ra_rule"], "rules": ["EMD-02", "EMD-05", "PBG-02", "PBG-07", "RA-02"]},
       {"id": "contents", "title": "Table of contents", "layout": "contents", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "abbreviations", "title": "Abbreviations", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "definitions", "title": "Definitions", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["purchaser_name", "end_user_department"], "rules": []}
@@ -26,7 +26,7 @@
       {"id": "code_of_integrity", "title": "Code of integrity", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-01"], "gem_adds": ["integrity_pact"], "rules": [], "note": "Integrity pact: check whether your department's own limit or CVC guidance calls for a separate pact. No verified rule on this is in the table yet."},
       {"id": "prebid", "title": "Pre-bid queries, replies and corrigenda", "layout": "fields", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["prebid_date", "query_deadline", "query_contact"], "refers": ["form_prebid"], "rules": []},
       {"id": "terminate_process", "title": "Right to cancel the bid process", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
-      {"id": "tender_fee", "title": "Tender fee", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": ["ATC-03"]},
+      {"id": "tender_fee", "title": "Tender fee", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-45", "CL-46"], "rules": ["ATC-03"]},
       {"id": "emd", "title": "Earnest money deposit", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-31", "CL-32"], "refers": ["form_emd_bg"], "rules": ["EMD-01", "EMD-02", "EMD-05", "EMD-07", "EMD-14", "ATC-01", "ATC-02", "ATC-17", "MSE-05", "MSE-06", "EMD-04"]},
       {"id": "subletting", "title": "Consortium, sub-letting and sub-contracting", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-30"], "refers": ["form_subletting"], "rules": []},
       {"id": "submission", "title": "Bid submission and signing", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["submission_mode", "bid_end_date"], "refers": ["form_covering_letter", "form_poa"], "rules": ["ATC-07"]},
@@ -48,13 +48,13 @@
       {"id": "mse_startup", "title": "Micro and small enterprises, and startups", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["mse_relaxation", "startup_relaxation"], "rules": ["MSE-05", "MSE-06", "ATC-02", "ATC-17"]},
       {"id": "technical_compliance", "title": "Technical compliance check", "layout": "fields", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["compliance_items"], "refers": ["form_compliance_sheet", "form_no_deviation"], "rules": []},
       {"id": "technical_scoring_poc", "title": "Technical scoring and proof of concept", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["turnkey"], "modules": ["software"], "slots": ["scoring_table", "qualifying_marks", "poc_scenarios"], "rules": []},
-      {"id": "financial_evaluation", "title": "Financial evaluation and arithmetic errors", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["price_basis", "l1_basis"], "gem_adds": ["price_basis"], "refers": ["price_schedule"], "rules": ["ATC-15"]},
-      {"id": "reverse_auction", "title": "Reverse auction", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-41", "CL-42"], "rules": ["RA-01", "RA-02", "RA-03", "RA-04"]}
+      {"id": "financial_evaluation", "title": "Financial evaluation and arithmetic errors", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["price_basis", "l1_basis"], "gem_adds": ["price_basis"], "refers": ["price_schedule"], "rules": ["ATC-15"], "covers": ["price_basis"]},
+      {"id": "reverse_auction", "title": "Reverse auction", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["ra_enabled"], "clauses": ["CL-41", "CL-42"], "rules": ["RA-01", "RA-02", "RA-03", "RA-04"]}
     ]},
     {"id": "award", "title": "Award and signing", "sections": [
       {"id": "award_criteria", "title": "Award criteria and right to reject", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "matching_rounds", "title": "If L1 withdraws", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "slots": ["matching_rule"], "rules": ["ATC-14"]},
-      {"id": "split_award", "title": "Split of the order for local suppliers", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "slots": ["split_percent", "price_margin"], "gem_adds": ["split_award"], "rules": []},
+      {"id": "split_award", "title": "Split of the order for local suppliers", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "slots": ["split_percent", "price_margin"], "gem_adds": ["split_award"], "rules": [], "covers": ["split_award"]},
       {"id": "signing", "title": "Notice of award and signing", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["agreement_days", "stamp_paper_value"], "rules": ["PBG-09"]},
       {"id": "fraud_conflict", "title": "Fraud, corruption and conflict of interest", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-11", "CL-12"], "rules": []}
     ]},
@@ -63,7 +63,7 @@
       {"id": "supply_list", "title": "Supply list or bill of material", "layout": "fields", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["item_list"], "refers": ["schedule_specs"], "rules": ["ATC-16"]},
       {"id": "sizing", "title": "Coverage and sizing", "layout": "fields", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "modules": ["multi_location"], "slots": ["site_count", "load_assumptions", "survey_basis"], "rules": []},
       {"id": "site_survey", "title": "Site survey and implementation planning", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "modules": ["installation", "multi_location"], "slots": ["survey_days", "plan_deliverables"], "refers": ["form_site_survey"], "rules": []},
-      {"id": "delivery", "title": "Delivery and packing", "layout": "clauses", "tiers": ["T0", "T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-39"], "gem_adds": ["delivery_place", "delivery_period", "new_goods"], "refers": ["schedule_locations"], "rules": []},
+      {"id": "delivery", "title": "Delivery and packing", "layout": "clauses", "tiers": ["T0", "T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-39"], "gem_adds": ["delivery_place", "delivery_period", "new_goods"], "refers": ["schedule_locations"], "rules": [], "covers": ["delivery_place", "delivery_period"]},
       {"id": "installation", "title": "Installation and configuration", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["installation"], "slots": ["installation_scope"], "rules": []},
       {"id": "functional_requirements", "title": "Functional requirements of the software", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["software"], "slots": ["function_list", "user_roles"], "rules": []},
       {"id": "device_management", "title": "Device management", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["software"], "slots": ["managed_devices"], "rules": []},
@@ -118,7 +118,7 @@
       {"id": "ld", "title": "Liquidated damages for delay", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-09"], "rules": []},
       {"id": "sla_table", "title": "Service level table", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om"], "slots": ["sla_parameter", "sla_target", "sla_penalty"], "rules": []},
       {"id": "sla_recurring", "title": "Service levels for recurring services", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "modules": ["recurring"], "slots": ["sla_parameter", "sla_target", "sla_penalty"], "rules": []},
-      {"id": "penalty_rules", "title": "Penalty rules and cap", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-10"], "rules": []},
+      {"id": "penalty_rules", "title": "Penalty rules and cap", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om", "recurring"], "clauses": ["CL-10"], "rules": []},
       {"id": "duration", "title": "Project duration", "layout": "fields", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["implementation_months", "service_years"], "rules": []}
     ]},
     {"id": "schedules", "title": "Schedules", "number": "schedule", "sections": [
@@ -132,8 +132,8 @@
       {"id": "form_prebid", "title": "Pre-bid query format", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "form_pq_checklist", "title": "Eligibility checklist", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "form_compliance_sheet", "title": "Technical compliance sheet", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
-      {"id": "form_emd_bg", "title": "EMD bank guarantee", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": ["EMD-05"]},
-      {"id": "form_pbg", "title": "PBG format", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": ["PBG-07"]},
+      {"id": "form_emd_bg", "title": "EMD bank guarantee", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": ["EMD-05"], "when": "emd_due"},
+      {"id": "form_pbg", "title": "PBG format", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": ["PBG-07"], "when": "pbg_due"},
       {"id": "form_poa", "title": "Power of attorney", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "form_no_deviation", "title": "No deviation certificate", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "form_blacklisting", "title": "No blacklisting declaration", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
@@ -155,7 +155,8 @@
     ]},
     {"id": "short", "title": "Small purchase", "sections": [
       {"id": "requirement_note", "title": "Requirement note", "layout": "fields", "tiers": ["T0"], "types": ["goods", "turnkey"], "slots": ["bid_title", "department_name", "need_statement", "item_list", "estimated_value"], "refers": ["schedule_specs"], "rules": [], "from_spec": true},
-      {"id": "short_atc", "title": "Additional terms and conditions", "layout": "clauses", "tiers": ["T0"], "types": ["goods", "turnkey"], "channel": "gem", "clauses": ["CL-44"], "gem_adds": ["delay_damages", "taxes", "acceptance_certificate"], "rules": ["ATC-01", "ATC-03"], "from_spec": true}
+      {"id": "short_atc", "title": "Additional terms and conditions", "layout": "clauses", "tiers": ["T0"], "types": ["goods", "turnkey"], "channel": "gem", "clauses": ["CL-44"], "gem_adds": ["delay_damages", "taxes", "acceptance_certificate"], "rules": ["ATC-01", "ATC-03"], "from_spec": true},
+      {"id": "short_terms", "title": "Payment and delay", "layout": "clauses", "tiers": ["T0"], "types": ["goods", "turnkey"], "channel": "outside_gem", "clauses": ["CL-40", "CL-09"], "gem_adds": ["taxes", "acceptance_certificate"], "rules": [], "from_spec": true}
     ]}
   ]
 }
