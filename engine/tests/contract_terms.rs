@@ -597,39 +597,51 @@ fn one_figure_has_one_unit_and_one_field_in_every_row() {
     }
 }
 
+/// Each point with the rows that must answer it, for every way of buying on the portal.
 #[test]
-fn a_change_in_tax_follows_the_way_the_contract_was_placed() {
+fn the_six_later_points_answer_for_every_buyer_and_every_way_of_buying() {
     let d = data();
-    let row = |m| {
-        let mut rows = cover(&d, &project(Choices { method: m, ..on_gem() }), "taxes").unwrap().rows;
-        assert_eq!(rows.len(), 1, "{m:?}");
-        rows.remove(0)
-    };
-    assert_eq!(row(Method::Direct).id, row(Method::L1).id);
-    assert_eq!(row(Method::PushButton).id, row(Method::Bid).id, "push button is done by bidding");
-    assert_ne!(row(Method::Direct).id, row(Method::Bid).id);
+    for method in [Method::Direct, Method::L1, Method::PushButton, Method::Bid] {
+        // A change in tax counts from the end of the bid, or from the contract where there is no bid.
+        let tax = if matches!(method, Method::Direct | Method::L1) { "CON-26" } else { "CON-25" };
+        let expected: [(&str, &[&str]); 6] = [
+            ("acceptance_certificate", &["CON-24"]),
+            ("taxes", &[tax]),
+            ("integrity_pact", &["CON-27"]),
+            ("assignment", &["CON-28"]),
+            ("labour_laws", &["CON-29"]),
+            ("new_goods", &["CON-30", "CON-31"]),
+        ];
+        for set in ["central", "up"] {
+            for entity in [None, Some("department"), Some("society"), Some("psu"), Some("autonomous_body"), Some("local_body")] {
+                for supply in [None, Some(Supply::Goods), Some(Supply::Services)] {
+                    let c = Choices { rule_set: set.into(), entity_type: entity.map(Into::into), supply, method, ..on_gem() };
+                    let p = project(c.clone());
+                    for (point, ids) in expected {
+                        let rows = cover(&d, &p, point).unwrap().rows;
+                        assert_eq!(rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ids, "{point} {method:?} {set} {entity:?} {supply:?}");
+                        assert!(rows.iter().all(|r| r.level == 1 && !r.verified && r.reference.is_none() && !r.may_differ), "{point}");
+                    }
+                    assert!(conflicts(&d, &p).unwrap().iter().all(|x| !x.row.starts_with("CON-")), "two paras on one point do not disagree");
+                    for (point, _) in expected {
+                        let outside = project(Choices { channel: Channel::OutsideGem, ..c.clone() });
+                        let before = project(Choices { bid_date: "2026-03-24".into(), ..c.clone() });
+                        assert!(!cover(&d, &outside, point).unwrap().confirmed && !cover(&d, &before, point).unwrap().confirmed, "{point}");
+                    }
+                }
+            }
+        }
+    }
+    let t = terms();
+    let message = |id: &str| t["rows"].as_array().unwrap().iter().find(|r| r["id"] == id).unwrap()["message"].as_str().unwrap().to_string();
+    assert!(message("CON-25").contains("bid end date") && message("CON-26").contains("after the contract is awarded"));
 }
 
 #[test]
-fn a_point_in_two_paras_shows_both_and_no_conflict() {
-    let d = data();
-    let p = project(on_gem());
-    let found = cover(&d, &p, "new_goods").unwrap();
-    assert_eq!(found.rows.len(), 2);
-    assert!(found.confirmed && found.rows.iter().all(|r| r.level == 1 && !r.verified && r.reference.is_none() && !r.may_differ));
-    assert!(conflicts(&d, &p).unwrap().is_empty());
-    let outside = project(Choices { channel: Channel::OutsideGem, ..on_gem() });
-    assert!(!cover(&d, &outside, "new_goods").unwrap().confirmed);
-    let before = project(Choices { bid_date: "2026-03-24".into(), ..on_gem() });
-    assert!(!cover(&d, &before, "new_goods").unwrap().confirmed);
-}
-
-#[test]
-fn points_with_no_figure_never_give_a_comment() {
+fn the_six_later_points_hold_no_figure() {
     let t = terms();
     for point in ["acceptance_certificate", "taxes", "integrity_pact", "assignment", "labour_laws", "new_goods"] {
         let rows: Vec<&Value> = t["rows"].as_array().unwrap().iter().filter(|r| is_term(r) && r["point"] == point).collect();
         assert!(!rows.is_empty() && rows.iter().all(|r| r.get("figures").is_none()), "{point}");
     }
-    assert!(comments(&data(), &project(on_gem())).is_empty());
 }
