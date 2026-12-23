@@ -1013,3 +1013,29 @@ fn a_point_that_the_text_deals_with_is_not_called_open() {
     assert!(body(&x, "labour_compliance").contains("labour laws"));
     assert!(!x.notes.iter().any(|n| n.contains("Outside GeM") && n.contains("Labour")), "{:?}", x.notes);
 }
+
+// ---------- faults found by the third review ----------
+
+#[test]
+fn a_rate_of_zero_does_not_hide_the_rule_behind_it() {
+    // EMD: too small for one. PBG: not taken for this way of buying.
+    for (rate, value, method) in [("emd_pct", 0.04, "bid"), ("pbg_pct", 2.0, "l1")] {
+        let with = |x: Option<f64>| {
+            let mut p = project("goods", value, &[]);
+            p["terms"]["method"] = json!(method);
+            match x {
+                Some(x) => p["terms"][rate] = json!(x),
+                None => drop(p["terms"].as_object_mut().unwrap().remove(rate)),
+            }
+            make(p)
+        };
+        let (none, zero) = (with(None), with(Some(0.0)));
+        assert_eq!(none.blocked, zero.blocked, "{rate}");
+        assert!(!zero.notes.iter().any(|n| n.contains("no rule in the table covers it") && n.contains(if rate == "emd_pct" { "Earnest" } else { "Performance" })), "{:?}", zero.notes);
+    }
+}
+
+#[test]
+fn only_figures_that_the_draft_shows_are_named_as_unrounded() {
+    assert!(!make(small("goods")).notes.iter().any(|n| n.contains("round to zero")));
+}

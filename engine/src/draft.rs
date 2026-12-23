@@ -1057,7 +1057,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     let mut unrounded = Vec::new();
     for f in figures.iter_mut().filter(|f| f.value == 0.0 && f.raw > 0.0) {
         f.value = if f.unit == Unit::Units { f.raw.ceil() } else { f.raw };
-        unrounded.push(f.label.clone());
+        unrounded.push((f.id.clone(), f.label.clone()));
     }
     let chosen = choose(t, &tier.id, kind, modules, facts);
     let all = || chosen.iter().flat_map(|p| &p.sections);
@@ -1078,20 +1078,19 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         numbers: all().map(|c| (c.entry.id.as_str(), c.number.clone())).collect(),
     };
     for (s, section) in securities.iter().filter_map(|s| Some((s, all().find(|c| c.entry.clauses.iter().any(|id| matches!((s.topic, t.clause(id).when), (Topic::Emd, Some(When::EmdNotDue)) | (Topic::Pbg, Some(When::PbgNotDue)))))?))) {
-        if s.pct == Some(0.0) && s.status != Status::NotDue {
+        if s.status == Status::NotDue {
+            // The draft says that none is asked for, on the word of these rows.
+            if !s.verified {
+                filler.unverified_rows.extend(s.rows.iter().cloned());
+            }
+        } else if s.pct == Some(0.0) {
             filler.notes.push(format!("{}: the rate entered is zero. The draft says that none is asked for.", section.entry.title));
         } else if left_out(s) {
             filler.notes.push(format!("{}: no rule in the table covers it for this way of buying, and no rate is entered. The draft says that none is asked for.", section.entry.title));
-        } else if s.status == Status::NotDue && !s.verified {
-            // The draft says that none is asked for, on the word of these rows.
-            filler.unverified_rows.extend(s.rows.iter().cloned());
         }
     }
     for id in document.own_clauses.iter().filter(|id| !all().any(|c| c.entry.id == **id)) {
         filler.notes.push(format!("Your own clause for '{id}' is not used: this draft has no such section."));
-    }
-    if !unrounded.is_empty() {
-        filler.notes.push(format!("These figures round to zero, so the draft shows them without rounding: {}.", unrounded.join("; ")));
     }
     for item in p.item_warranty_months.keys().filter(|i| !p.items.is_empty() && !p.items.contains_key(*i)) {
         filler.notes.push(format!("'{item}' has a warranty of its own, but is not in the list of items. Check the name."));
@@ -1176,6 +1175,11 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         if !labels.is_empty() {
             filler.notes.push(format!("Outside GeM, no text in this draft deals with: {}. Decide whether the document needs it.", labels.join("; ")));
         }
+    }
+    let shown = |id: &String| t.slots.iter().any(|s| s.from == From::Formula(id.clone()) && filler.used.contains(&s.id));
+    let unrounded: Vec<String> = unrounded.into_iter().filter(|(id, _)| shown(id)).map(|(_, label)| label).collect();
+    if !unrounded.is_empty() {
+        filler.notes.push(format!("These figures round to zero, so the draft shows them without rounding: {}.", unrounded.join("; ")));
     }
     for (id, _) in document.values.iter().filter(|(id, v)| !filler.used.contains(*id) && !v.is_null() && **v != "") {
         filler.notes.push(format!("{}: your answer is not used in this draft.", t.slot(id).label));

@@ -1,6 +1,6 @@
 # TASK-008 — Templates by tier
 
-**Status: draft, 23.12.2026, with the owner's four decisions. Nothing is built. The planning chat has answered its questions. The build waits for the merge of pull request #9 (TASK-R1), then for TASK-009.**
+**Status: built, 23.12.2026. It waits for the owner's review. See the [report](../reports/templates-by-tier-2026-12-23.md).**
 
 **Goal:** from a project, its tier, type and modules, the engine puts together a structured draft of the bid document: the right sections, in order, with every blank filled or listed as missing.
 

@@ -15,6 +15,6 @@ Updated by the report-writer agent at the end of every step.
 | TASK-009 GeM contract terms as rows | built, waiting for owner | [#15](https://github.com/iv-abhishek/nivid-ai/pull/15) | 2026-12-23 |
 | TASK-009b Six more GeM points | built, waiting for owner | [#16](https://github.com/iv-abhishek/nivid-ai/pull/16) | 2026-12-23 |
 | TASK-007 Document checks | built, waiting for owner | [#13](https://github.com/iv-abhishek/nivid-ai/pull/13) | 2026-12-23 |
-| TASK-008 Templates by tier | draft, waiting for owner | [#14](https://github.com/iv-abhishek/nivid-ai/pull/14) | 2026-12-23 |
+| TASK-008 Templates by tier | built, waiting for owner | task/008-templates | 2026-12-23 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
 | TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |
