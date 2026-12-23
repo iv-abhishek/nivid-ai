@@ -505,3 +505,28 @@ fn one_month_is_written_in_the_singular() {
     let all = comments(&data(), &Project { warranty_months: Some(1), ..project(on_gem()) });
     assert!(all[0].detail.contains("1 month in the draft") && all[0].detail.contains("12 months in the rule"), "{}", all[0].detail);
 }
+
+#[test]
+fn a_state_may_go_below_a_figure_only_where_the_terms_allow_a_change() {
+    let shorter = |r: &mut Value| {
+        state_row(r);
+        r["figures"][0]["value"] = json!(1.0);
+    };
+    for (point, allowed) in [("warranty", true), ("bid_period", false)] {
+        let d = plus(&format!("below-{point}"), point, shorter);
+        let p = project(up());
+        assert_eq!(cover(&d, &p, point).unwrap().rows.len(), if allowed { 2 } else { 1 }, "{point}");
+        assert_eq!(conflicts(&d, &p).unwrap().is_empty(), allowed, "{point}");
+    }
+}
+
+#[test]
+fn a_state_may_not_move_the_courts_to_another_place() {
+    let d = plus("state-courts", "courts", |r| {
+        state_row(r);
+        r["main_place"] = json!(false);
+    });
+    let clash = conflicts(&d, &project(up())).unwrap();
+    assert!(clash.len() == 1 && clash[0].row == "CON-90", "{clash:?}");
+    assert_eq!(cover(&d, &project(up()), "courts").unwrap().rows.len(), 1);
+}
