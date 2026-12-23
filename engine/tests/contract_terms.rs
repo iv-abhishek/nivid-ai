@@ -568,8 +568,10 @@ fn a_later_row_replaces_only_the_figures_it_gives() {
 #[test]
 fn two_minimum_figures_of_one_date_can_both_be_followed() {
     let days = figure("bid_period_days");
-    let d = plus("two-minimums", "bid_period", |r| r["figures"][0]["value"] = json!(days + 5.0));
-    assert!(conflicts(&d, &project(on_gem())).unwrap().is_empty());
+    for other in [days - 5.0, days + 5.0] {
+        let d = plus(&format!("two-minimums-{other}"), "bid_period", |r| r["figures"][0]["value"] = json!(other));
+        assert!(conflicts(&d, &project(on_gem())).unwrap().is_empty(), "{other}");
+    }
 }
 
 #[test]
