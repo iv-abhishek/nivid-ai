@@ -54,7 +54,7 @@ fn list(v: &Value) -> Vec<String> {
 
 /// The text of a clause. A paragraph with a condition is an object.
 fn paragraphs(clause: &Value) -> Vec<String> {
-    clause["text"].as_array().unwrap().iter().map(|p| p.as_str().or(p["text"].as_str()).unwrap().to_string()).collect()
+    clause["text"].as_array().unwrap().iter().map(|p| p.as_str().or(p["text"].as_str()).map_or_else(|| [list(&p["columns"]), list(&p["rows"])].concat().join(" "), Into::into)).collect()
 }
 
 fn all_modules() -> Vec<String> {

@@ -1,0 +1,168 @@
+//! TASK-010: the bidder forms of T1 and T2.
+
+use nivid_engine::*;
+use serde_json::{Value, json};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const TYPES: [&str; 2] = ["goods", "turnkey"];
+const CHANNELS: [&str; 2] = ["gem", "outside_gem"];
+/// Value in crore of a T1 and a T2 bid.
+const VALUES: [f64; 2] = [0.7, 2.0];
+const T1: [&str; 5] = ["form_bidder_info", "form_compliance_sheet", "form_blacklisting", "form_land_border", "form_local_content"];
+const T2: [&str; 5] = ["form_covering_letter", "form_pbg", "form_maf", "form_experience", "form_financial"];
+
+fn dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")
+}
+
+fn load(dir: &Path) -> Result<Templates, String> {
+    Templates::load(&Data::load(&self::dir()).unwrap(), dir)
+}
+
+fn project(kind: &str, channel: &str, value: f64) -> Value {
+    json!({"value_cr": value, "quantity": 120, "items": {"Item A": 120}, "warranty_months": 24, "delivery_days": 45, "modules": [],
+        "terms": {"rule_set": "central", "channel": channel, "method": "bid", "bid_date": "2026-12-23", "bid_validity_days": 60,
+            "emd_pct": 2, "pbg_pct": 4, "payment_days": 9, "ra": false, "main_place": "Town A"},
+        "document": {"type": kind, "values": {"bid_title": "Supply of Item A", "turnover_years": "Years A to C", "pbg_validity_months": 31}}})
+}
+
+fn make(p: Value) -> Draft {
+    draft(&Data::load(&dir()).unwrap(), &load(&dir()).unwrap(), &serde_json::from_value(p).unwrap(), None).unwrap()
+}
+
+fn all() -> impl Iterator<Item = (String, Draft)> {
+    TYPES.into_iter().flat_map(|k| CHANNELS.into_iter().flat_map(move |c| VALUES.into_iter().map(move |v| (format!("{k} {c} {v}"), make(project(k, c, v))))))
+}
+
+fn forms(x: &Draft) -> impl Iterator<Item = &DraftSection> {
+    x.sections().filter(|s| s.id.starts_with("form_"))
+}
+
+fn body(x: &Draft, id: &str) -> String {
+    x.sections().find(|s| s.id == id).unwrap_or_else(|| panic!("no section {id}")).body.join("\n")
+}
+
+// 1
+#[test]
+fn every_form_of_a_small_bid_has_text() {
+    for (name, x) in all() {
+        let ids: Vec<&str> = forms(&x).map(|s| s.id.as_str()).collect();
+        let want = |f: &&str| x.tier == "T2" || T1.contains(f);
+        for f in T1.iter().chain(&T2).filter(|f| want(f)) {
+            assert!(ids.contains(f), "{name}: {f}");
+        }
+        assert_eq!(ids.len(), if x.tier == "T2" { 10 } else { 5 }, "{name}");
+        assert!(!x.not_written.iter().any(|s| s.starts_with("form_")), "{name}: {:?}", x.not_written);
+    }
+}
+
+// 2
+#[test]
+fn a_form_raises_no_finding_of_the_document_checks() {
+    for (name, x) in all() {
+        let bad: Vec<_> = x.findings.iter().filter(|f| ["R009", "R013", "R015", "R016", "R017", "R018", "R019", "R020", "R021"].contains(&f.rule.as_str())).collect();
+        assert!(bad.is_empty(), "{name}: {bad:#?}");
+    }
+}
+
+// 3 and 4
+#[test]
+fn a_form_shows_the_same_values_as_the_body() {
+    let x = make(project("goods", "gem", 2.0));
+    for part in ["pbg", "form_pbg"] {
+        assert!(body(&x, part).contains("4%") && body(&x, part).contains("31 months"), "{part}");
+    }
+    for part in ["pq_turnover", "form_financial"] {
+        assert!(body(&x, part).contains("Years A to C"), "{part}");
+    }
+    assert!(body(&x, "form_covering_letter").contains("60 days"));
+}
+
+// 5
+#[test]
+fn a_form_speaks_of_gem_only_on_gem() {
+    for (name, x) in all() {
+        let text: String = forms(&x).flat_map(|s| s.body.clone()).collect();
+        assert_eq!(text.contains("GeM"), name.contains(" gem "), "{name}");
+    }
+}
+
+// 6
+#[test]
+fn a_form_speaks_of_a_security_only_if_it_is_taken() {
+    let taken = body(&make(project("goods", "gem", 2.0)), "form_covering_letter");
+    assert!(taken.contains("earnest money deposit") && taken.contains("performance bank guarantee"));
+    let mut p = project("goods", "gem", 2.0);
+    p["terms"]["method"] = json!("l1");
+    p["terms"].as_object_mut().unwrap().remove("emd_pct");
+    p["terms"].as_object_mut().unwrap().remove("pbg_pct");
+    let x = make(p);
+    assert!(!forms(&x).any(|s| s.id == "form_pbg"));
+    let text: String = forms(&x).flat_map(|s| s.body.clone()).collect::<Vec<_>>().join("\n").to_lowercase();
+    for word in ["earnest", "deposit", "emd", "pbg", "performance bank guarantee", "performance security"] {
+        assert!(!text.contains(word), "{word}");
+    }
+}
+
+// 7
+#[test]
+fn a_table_is_complete() {
+    let x = make(project("turnkey", "gem", 2.0));
+    let tables: Vec<&String> = forms(&x).flat_map(|s| &s.body).filter(|b| b.starts_with('|')).collect();
+    assert!(tables.len() > 5);
+    for t in tables {
+        let cells: Vec<usize> = t.lines().map(|l| l.matches('|').count()).collect();
+        assert!(cells.len() > 2 && cells.iter().all(|n| *n == cells[0]), "{t}");
+        assert!(t.lines().nth(1).unwrap().chars().all(|c| "|- ".contains(c)), "{t}");
+    }
+    let experience = body(&x, "form_experience");
+    assert!(experience.contains("| No. |") && experience.contains("\n| 1 |") && experience.contains("\n| 2 |"), "{experience}");
+}
+
+// 8
+#[test]
+fn a_wrong_table_fails_to_load_and_is_named() {
+    let base: Value = serde_json::from_str(&fs::read_to_string(dir().join("clauses.json")).unwrap()).unwrap();
+    let at = base["clauses"].as_array().unwrap().iter().position(|c| c["id"] == "FM-01").unwrap();
+    let cases = [
+        ("no_columns", json!({"rows": ["Name"]})),
+        ("no_rows", json!({"columns": ["Name"]})),
+        ("both", json!({"text": "Text.", "columns": ["Name"], "blank_rows": 2})),
+        ("bar", json!({"columns": ["Name | Place"], "blank_rows": 2})),
+        ("blank", json!({"columns": ["{bid_title}"], "blank_rows": 2})),
+        ("empty", json!({})),
+    ];
+    for (name, paragraph) in cases {
+        let to = std::env::temp_dir().join(format!("nivid_forms_{name}_{}", std::process::id()));
+        fs::create_dir_all(to.join("templates")).unwrap();
+        for f in ["sections.json", "slots.json"] {
+            fs::copy(dir().join("templates").join(f), to.join("templates").join(f)).unwrap();
+        }
+        let mut v = base.clone();
+        v["clauses"][at]["text"] = json!([paragraph]);
+        fs::write(to.join("clauses.json"), v.to_string()).unwrap();
+        let e = load(&to).err().unwrap_or_else(|| panic!("{name} loads"));
+        fs::remove_dir_all(&to).unwrap();
+        assert!(e.contains("FM-01"), "{name}: {e}");
+    }
+}
+
+// 9
+#[test]
+fn a_form_is_marked_and_blocks_until_it_is_verified() {
+    let x = make(project("goods", "gem", 2.0));
+    for s in forms(&x) {
+        assert!(s.clauses.iter().all(|c| c.id.starts_with("FM-") && !c.verified && c.reference.is_none()) && s.clauses.len() == 1, "{}", s.id);
+        assert!(s.body.iter().any(|b| b.contains(&format!("[Not verified: {}]", s.clauses[0].id))), "{}", s.id);
+    }
+    assert!(x.blocked.iter().any(|b| b.contains("clause")));
+}
+
+/// A line for the bidder is not a word, and nor is the frame of a table.
+#[test]
+fn blanks_and_table_frames_are_not_counted_as_words() {
+    let x = make(project("goods", "gem", 2.0));
+    let words = x.text().split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count();
+    assert_eq!(x.words, words);
+}
