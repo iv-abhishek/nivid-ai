@@ -562,6 +562,14 @@ fn a_later_row_replaces_only_the_figures_it_gives() {
     assert_eq!(of("ld_pct_per_week", 2.0), ["CON-12"]);
     assert_eq!(of("ld_cap_pct", 5.0), ["CON-90"]);
     assert!(of("ld_cap_pct", 8.0).is_empty());
+    assert!(conflicts(&d, &project(on_gem())).unwrap().is_empty(), "the earlier cap no longer counts");
+}
+
+#[test]
+fn two_minimum_figures_of_one_date_can_both_be_followed() {
+    let days = figure("bid_period_days");
+    let d = plus("two-minimums", "bid_period", |r| r["figures"][0]["value"] = json!(days + 5.0));
+    assert!(conflicts(&d, &project(on_gem())).unwrap().is_empty());
 }
 
 #[test]
