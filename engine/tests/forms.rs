@@ -137,6 +137,9 @@ fn a_wrong_table_fails_to_load_and_is_named() {
         ("empty_column", json!({"columns": ["Name", " "], "blank_rows": 2})),
         ("empty_row", json!({"columns": ["Name", "Answer"], "rows": [""]})),
         ("nothing_to_fill", json!({"columns": ["Name"], "rows": ["Signature"]})),
+        ("without_no_optional", json!({"text": "Bid: {bid_title}", "without": "Bid:"})),
+        ("without_empty", json!({"text": "Bid number: {bid_number}", "without": " "})),
+        ("without_table", json!({"columns": ["Name", "Answer"], "blank_rows": 2, "without": "Name:"})),
         ("without_blank", json!({"text": "Bid number: {bid_number}", "without": "Bid number: {bid_title}"})),
     ];
     for (name, paragraph) in cases {

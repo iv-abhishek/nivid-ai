@@ -276,8 +276,8 @@ impl TryFrom<ParagraphEntry> for Paragraph {
             Some(_) => return Err("a paragraph is text or a table, not both".into()),
             None => table(c.columns, c.rows, c.blank_rows)?,
         };
-        if c.without.as_ref().is_some_and(|w| w.contains('{')) {
-            return Err("the text in 'without' cannot hold a blank".into());
+        if c.without.as_ref().is_some_and(|w| w.trim().is_empty() || w.contains('{')) {
+            return Err("the text in 'without' cannot be empty or hold a blank".into());
         }
         Ok(Paragraph { text, when: c.when, answer: c.answer, without: c.without })
     }
@@ -445,6 +445,11 @@ impl Templates {
                         }
                     }
                 }
+            }
+            // The other text is used only when an optional blank has no value.
+            let optional = |p: &Paragraph| BLANK.captures_iter(&p.text).any(|m| m.get(1).is_none() && self.slot(&m[2]).optional);
+            if let Some(w) = c.text.iter().filter(|p| !optional(p)).find_map(|p| p.without.as_ref()) {
+                return Err(format!("{at}: '{w}' can never be used, because its paragraph has no optional blank"));
             }
         }
         Ok(())

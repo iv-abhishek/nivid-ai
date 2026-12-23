@@ -41,6 +41,9 @@ The larger tiers use the same ten. Their other 15 forms stay "Text not written y
 | 8 | A wrong table in the data fails to load, and the clause is named |
 | 9 | A form is marked as not verified, and blocks the publish copy |
 | 10 | A form has no figure, year, department or bid name of its own |
+| 11 | On GeM no form or section asks about past blacklisting (row ATC-06) |
+| 12 | A known bid number is printed in the forms; if it is not known, the bidder writes it |
+| 13 | The forms do not contradict each other or the clauses |
 
 ## Not in this task
 
