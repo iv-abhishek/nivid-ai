@@ -136,7 +136,7 @@
     {"id": "termination_events", "label": "Events of default", "source": "user", "question": "Which events are a default?"},
     {"id": "convenience_notice_days", "label": "Notice to end the contract", "unit": "days", "source": "user", "question": "How many days of notice are given to end the contract without a default?"},
     {"id": "risk_purchase_notice_days", "label": "Notice before risk purchase", "unit": "days", "source": "user", "question": "How many days of notice are given before the goods are bought elsewhere?"},
-    {"id": "liability_cap_percent", "label": "Limit of liability, as a share of the contract value", "unit": "percent", "source": "contract:liability_cap_pct", "question": "What share of the contract value is the limit of liability?"},
+    {"id": "liability_cap_percent", "label": "Limit of liability, as a share of the contract value", "unit": "percent", "source": "contract:liability_cap_pct", "question": "What share of the contract value is the limit of liability?", "above_whole": true},
     {"id": "wage_notification", "label": "Order on minimum wages", "source": "user", "question": "Which order on minimum wages applies?"},
     {"id": "sample_count", "label": "Number of samples", "unit": "number", "source": "user", "question": "How many samples are needed?"},
     {"id": "sample_days", "label": "Time to submit samples", "unit": "days", "source": "user", "question": "Within how many days are samples submitted?"},

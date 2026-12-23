@@ -111,6 +111,9 @@ struct SectionEntry {
     /// Points of the GeM terms that the section's own text deals with.
     #[serde(default)]
     covers: Vec<String>,
+    /// The section is used only together with one of these.
+    #[serde(default)]
+    only_with: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -129,6 +132,9 @@ pub struct Slot {
     /// The only answers, with the words to print.
     #[serde(default)]
     pub choices: BTreeMap<String, String>,
+    /// A percentage that can be more than the whole.
+    #[serde(default)]
+    above_whole: bool,
     #[serde(skip)]
     from: From,
 }
@@ -229,20 +235,24 @@ pub struct Paragraph {
 #[serde(untagged)]
 enum ParagraphEntry {
     Always(String),
-    Sometimes {
-        text: String,
-        #[serde(default)]
-        when: Option<When>,
-        #[serde(default)]
-        answer: Option<(String, String)>,
-    },
+    Sometimes(Conditional),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Conditional {
+    text: String,
+    #[serde(default)]
+    when: Option<When>,
+    #[serde(default)]
+    answer: Option<(String, String)>,
 }
 
 impl std::convert::From<ParagraphEntry> for Paragraph {
     fn from(p: ParagraphEntry) -> Paragraph {
         match p {
             ParagraphEntry::Always(text) => Paragraph { text, when: None, answer: None },
-            ParagraphEntry::Sometimes { text, when, answer } => Paragraph { text, when, answer },
+            ParagraphEntry::Sometimes(Conditional { text, when, answer }) => Paragraph { text, when, answer },
         }
     }
 }
@@ -280,7 +290,7 @@ struct SlotFile {
 
 #[derive(Deserialize)]
 struct ClauseFile {
-    clauses: Vec<Clause>,
+    clauses: Vec<serde_json::Value>,
 }
 
 /// `{slot}`, `{section:id}` and `{form:id}` in a clause.
@@ -306,6 +316,11 @@ impl Templates {
             s.from = From::parse(data, &s.source).map_err(|e| format!("slots.json {}: {e}", s.id))?;
         }
         let clauses = serde_json::from_str::<ClauseFile>(&read("clauses.json")?).map_err(|e| bad("clauses.json", e))?.clauses;
+        let clauses = clauses.into_iter().map(|c| {
+            let id = c["id"].as_str().unwrap_or("without an id").to_string();
+            serde_json::from_value(c).map_err(|e| format!("clauses.json {id}: {e}"))
+        });
+        let clauses = clauses.collect::<Result<Vec<Clause>, String>>()?;
         let out = Templates { sections, slots, clauses };
         out.check(data)?;
         Ok(out)
@@ -346,6 +361,7 @@ impl Templates {
             known(&at, "clause", &s.clauses, &clauses)?;
             known(&at, "contract point", &s.gem_adds, &points)?;
             known(&at, "contract point", &s.covers, &points)?;
+            known(&at, "section", &s.only_with, &sections)?;
             known(&at, "form or schedule", &s.refers, &annexed)?;
             known(&at, "rule", &s.rules, &rules)?;
         }
@@ -750,9 +766,21 @@ impl<'a> Filler<'a> {
     fn clause_text(&mut self, c: &Clause, at: &str, refers: &mut Vec<String>) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for p in &c.text {
-            let answered = |(slot, want): &(String, String)| self.document.values.get(slot).and_then(|v| v.as_str()) == Some(want);
-            if !self.facts.hold(p.when) || !p.answer.as_ref().is_none_or(answered) {
+            if !self.facts.hold(p.when) {
                 continue;
+            }
+            if let Some((slot, want)) = &p.answer {
+                let given = self.value(slot, at)?;
+                if matches!(self.answer(self.templates.slot(slot))?, Answer::Missing) {
+                    // The question is shown once, not at every paragraph that depends on it.
+                    if out.last() != Some(&given) {
+                        out.push(given);
+                    }
+                    continue;
+                }
+                if self.templates.slot(slot).choices.get(want) != Some(&given) {
+                    continue;
+                }
             }
             let paragraph = &p.text;
             let mut empty = false;
@@ -864,11 +892,12 @@ struct ChosenPart<'a> {
 
 /// The sections of this document, numbered. A dropped section leaves no gap.
 fn choose<'a>(t: &'a Templates, tier: &str, kind: &str, modules: &[String], facts: Facts) -> Vec<ChosenPart<'a>> {
-    let fits = |s: &SectionEntry| {
+    let fits_alone = |s: &SectionEntry| {
         let has = |m: &String| modules.contains(m);
         let modules_fit = s.modules.is_empty() || if s.all_modules { s.modules.iter().all(has) } else { s.modules.iter().any(has) };
         s.tiers.iter().any(|x| x == tier) && s.types.iter().any(|x| x == kind) && s.channel.is_none_or(|c| c == facts.channel) && facts.hold(s.when) && modules_fit
     };
+    let fits = |s: &SectionEntry| fits_alone(s) && (s.only_with.is_empty() || t.entries().any(|o| s.only_with.contains(&o.id) && fits_alone(o)));
     if let Some(order) = t.sections.fixed_order.get(tier) {
         let entries = order.iter().filter_map(|id| t.entries().find(|s| s.id == *id)).filter(|s| fits(s));
         let sections = entries.enumerate().map(|(n, entry)| Chosen { entry, number: (n + 1).to_string() }).collect();
@@ -930,8 +959,20 @@ fn count(n: usize, one: &str, many: &str) -> Option<String> {
 }
 
 /// A value that no document can carry. The rules check limits; this only stops nonsense.
-fn refuse_impossible(p: &Project) -> Result<(), String> {
+fn refuse_impossible(t: &Templates, p: &Project) -> Result<(), String> {
     let c = p.terms.as_ref();
+    let contract = |id: &String| c.and_then(|c| c.contract.get(id)).copied();
+    for s in &t.slots {
+        if let From::Contract(id) = &s.from
+            && let Some(x) = contract(id)
+            && (x <= 0.0 || (s.unit == Some(SlotUnit::Percent) && x > 100.0 && !s.above_whole))
+        {
+            return Err(format!("{x} is not a value that a document can carry for '{id}'"));
+        }
+    }
+    if let Some((id, x)) = p.ratio_overrides.iter().find(|(_, x)| x.is_nan() || **x <= 0.0) {
+        return Err(format!("{x} is not a valid ratio for '{id}'"));
+    }
     let above_zero = [("value_cr", Some(p.value_cr)), ("quantity", Some(p.quantity))];
     let periods = [("warranty_months", p.warranty_months), ("delivery_days", p.delivery_days), ("payment_days", c.and_then(|c| c.payment_days)), ("bid_validity_days", c.and_then(|c| c.bid_validity_days))];
     let shares = [("emd_pct", c.and_then(|c| c.emd_pct)), ("pbg_pct", c.and_then(|c| c.pbg_pct))];
@@ -961,7 +1002,9 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     if let Some(m) = modules.iter().find(|m| !data.module_ids.contains(m)) {
         return Err(format!("Unknown module '{m}'. Use: {}", data.module_ids.join(", ")));
     }
-    refuse_impossible(p)?;
+    if p.value_cr.is_nan() || p.value_cr <= 0.0 {
+        return Err("'value_cr' must be more than zero".into());
+    }
     let tier = tier(data, p);
     let mut out = Draft {
         tier: tier.id.clone(),
@@ -983,6 +1026,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         out.blocked.push(t.sections.no_template.clone());
         return Ok(out);
     }
+    refuse_impossible(t, p)?;
     for id in document.values.keys() {
         match t.slots.iter().find(|s| s.id == *id) {
             None => return Err(format!("Unknown blank '{id}' in the document's values")),
@@ -1004,9 +1048,17 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     }
     let securities = securities(data, p)?;
     // No rule covers it, the purchase is not a bid, and none is entered: none is taken.
-    let left_out = |s: &Security| s.status == Status::NoRule && s.pct.is_none() && choices.method != Method::Bid;
+    // A rate of zero says the same; the checks report it if a rule asks for one.
+    let left_out = |s: &Security| s.pct == Some(0.0) || (s.status == Status::NoRule && s.pct.is_none() && choices.method != Method::Bid);
     let due = |topic: Topic| !securities.iter().any(|s| s.topic == topic && (s.status == Status::NotDue || left_out(s)));
     let facts = Facts { emd_due: due(Topic::Emd), pbg_due: due(Topic::Pbg), ra: choices.ra, channel: choices.channel };
+    // "At least zero" is no condition. A figure that rounds to zero is used as it is.
+    let mut figures = compute(data, p);
+    let mut unrounded = Vec::new();
+    for f in figures.iter_mut().filter(|f| f.value == 0.0 && f.raw > 0.0) {
+        f.value = if f.unit == Unit::Units { f.raw.ceil() } else { f.raw };
+        unrounded.push(f.label.clone());
+    }
     let chosen = choose(t, &tier.id, kind, modules, facts);
     let all = || chosen.iter().flat_map(|p| &p.sections);
     let mut filler = Filler {
@@ -1016,7 +1068,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         choices,
         document,
         profile,
-        figures: compute(data, p),
+        figures,
         facts,
         used: BTreeSet::from(["bid_title".to_string()]),
         missing: Vec::new(),
@@ -1026,7 +1078,9 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         numbers: all().map(|c| (c.entry.id.as_str(), c.number.clone())).collect(),
     };
     for (s, section) in securities.iter().filter_map(|s| Some((s, all().find(|c| c.entry.clauses.iter().any(|id| matches!((s.topic, t.clause(id).when), (Topic::Emd, Some(When::EmdNotDue)) | (Topic::Pbg, Some(When::PbgNotDue)))))?))) {
-        if left_out(s) {
+        if s.pct == Some(0.0) && s.status != Status::NotDue {
+            filler.notes.push(format!("{}: the rate entered is zero. The draft says that none is asked for.", section.entry.title));
+        } else if left_out(s) {
             filler.notes.push(format!("{}: no rule in the table covers it for this way of buying, and no rate is entered. The draft says that none is asked for.", section.entry.title));
         } else if s.status == Status::NotDue && !s.verified {
             // The draft says that none is asked for, on the word of these rows.
@@ -1035,6 +1089,12 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     }
     for id in document.own_clauses.iter().filter(|id| !all().any(|c| c.entry.id == **id)) {
         filler.notes.push(format!("Your own clause for '{id}' is not used: this draft has no such section."));
+    }
+    if !unrounded.is_empty() {
+        filler.notes.push(format!("These figures round to zero, so the draft shows them without rounding: {}.", unrounded.join("; ")));
+    }
+    for item in p.item_warranty_months.keys().filter(|i| !p.items.is_empty() && !p.items.contains_key(*i)) {
+        filler.notes.push(format!("'{item}' has a warranty of its own, but is not in the list of items. Check the name."));
     }
     if p.modules.is_none() {
         filler.notes.push("No modules are entered, so no module section is in the draft.".into());

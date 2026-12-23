@@ -105,7 +105,9 @@ fn fits(s: &Value, tier: &str, kind: &str, modules: &[String]) -> bool {
     let need = list(&s["modules"]);
     let has = |m: &String| modules.contains(m);
     let modules_fit = need.is_empty() || if s["all_modules"] == true { need.iter().all(has) } else { need.iter().any(has) };
-    list(&s["tiers"]).contains(&tier.to_string()) && list(&s["types"]).contains(&kind.to_string()) && modules_fit
+    let with = list(&s["only_with"]);
+    let company = with.is_empty() || sections().iter().any(|o| with.iter().any(|w| o["id"] == w.as_str()) && fits(o, tier, kind, modules));
+    list(&s["tiers"]).contains(&tier.to_string()) && list(&s["types"]).contains(&kind.to_string()) && modules_fit && company
 }
 
 // 1
@@ -448,6 +450,8 @@ fn an_unknown_id_in_the_data_fails_to_load_and_is_named() {
         let e = load_with(name, file, edit).err().unwrap_or_else(|| panic!("{name} loads"));
         assert!(e.contains("ghost"), "{name}: {e}");
     }
+    let misspelt = |v: &mut Value| v["clauses"][3]["text"] = json!([{"text": "Text.", "wehn": "pbg_due"}]);
+    assert!(load_with("misspelt", "clauses.json", misspelt).err().unwrap().contains("CL-04"));
     let twice = |v: &mut Value| {
         let first = v["clauses"][0].clone();
         v["clauses"].as_array_mut().unwrap().push(first);
@@ -741,6 +745,7 @@ fn the_reverse_auction_and_the_pbg_follow_the_choice() {
         make(p)
     };
     let no = with(json!(false));
+    assert!(!body(&no, "reverse_auction").contains("is held after"), "one answer only");
     assert!(body(&no, "reverse_auction").contains("No reverse auction") && !no.missing.iter().any(|m| m.slot.starts_with("ra_")));
     let yes = with(json!(true));
     assert!(body(&yes, "reverse_auction").contains("is held after") && yes.missing.iter().any(|m| m.slot == "ra_rule"));
@@ -861,6 +866,11 @@ fn an_own_clause_is_set_beside_the_gem_term() {
 fn service_level_caps_need_a_service_module() {
     assert!(!ids(&make(project("goods", 40.0, &[]))).contains(&"penalty_rules".to_string()));
     assert!(ids(&make(project("goods", 40.0, &["om".into()]))).contains(&"penalty_rules".to_string()));
+    // Recurring service levels start in a larger tier than the cap.
+    for value in [4.0, 8.0] {
+        let used = ids(&make(project("goods", value, &["recurring".into()])));
+        assert_eq!(used.contains(&"penalty_rules".to_string()), used.contains(&"sla_recurring".to_string()), "{value}");
+    }
 }
 
 #[test]
@@ -869,7 +879,9 @@ fn an_arbitrator_is_asked_for_only_with_arbitration() {
     p["terms"]["channel"] = json!("outside_gem");
     let asked = |p: &Value| make(p.clone()).missing.iter().map(|m| m.slot.clone()).filter(|s| ["arbitration", "arbitrator_method", "seat"].contains(&s.as_str())).collect::<Vec<_>>();
     assert_eq!(asked(&p), ["arbitration"]);
+    assert_eq!(body(&make(p.clone()), "disputes").matches("[Missing: Arbitration]").count(), 1);
     p["document"]["values"]["arbitration"] = json!("no");
+    assert!(body(&make(p.clone()), "disputes").contains("do not agree to arbitration"));
     assert!(asked(&p).is_empty());
     p["document"]["values"]["arbitration"] = json!("yes");
     assert_eq!(asked(&p), ["arbitrator_method", "seat"]);
@@ -930,4 +942,74 @@ fn each_figure_comes_from_its_own_field() {
     assert!(body(&x, "bid_validity").contains("60 days"));
     assert!(body(&x, "delivery").contains("45 days"));
     assert!(body(&x, "pbg").contains("4%") && body(&x, "emd").contains("2%"));
+}
+
+// ---------- faults found by the second review ----------
+
+#[test]
+fn a_figure_is_never_at_least_zero() {
+    for channel in ["gem", "outside_gem"] {
+        let mut p = project("goods", 0.04, &[]);
+        p["terms"]["channel"] = json!(channel);
+        p["quantity"] = json!(1);
+        p["items"] = json!({"Item A": 1});
+        let x = make(p);
+        let text = x.text();
+        assert!(!text.contains("Rs. 0 ") && !text.contains("at least 0"), "{}", body(&x, "pq_experience"));
+        assert!(x.notes.iter().any(|n| n.contains("round to zero")));
+        assert!(!x.findings.iter().any(|f| f.rule == "R017"), "the checks agree with the draft: {:?}", x.findings);
+    }
+    assert!(!make(project("goods", 40.0, &[])).notes.iter().any(|n| n.contains("round to zero")));
+}
+
+#[test]
+fn a_rate_of_zero_means_none_is_asked_for() {
+    for (method, channel) in [("l1", "gem"), ("bid", "outside_gem")] {
+        let mut p = project("goods", 2.0, &[]);
+        p["terms"]["method"] = json!(method);
+        p["terms"]["channel"] = json!(channel);
+        p["terms"]["emd_pct"] = json!(0);
+        p["terms"]["pbg_pct"] = json!(0);
+        let x = make(p);
+        assert!(body(&x, "emd").contains("No earnest money deposit") && body(&x, "pbg").contains("No performance bank guarantee"));
+        assert!(!ids(&x).iter().any(|i| i == "form_pbg" || i == "form_emd_bg"));
+        assert!(x.notes.iter().any(|n| n.contains("rate entered is zero")), "{:?}", x.notes);
+    }
+}
+
+#[test]
+fn a_contract_figure_or_ratio_that_makes_no_sense_is_refused() {
+    let set = |key: &str, v: Value| {
+        let mut p = project("goods", 40.0, &[]);
+        p["terms"]["channel"] = json!("outside_gem");
+        if key == "ratio" { p["ratio_overrides"] = v } else { p["terms"]["contract"] = json!({key: v}) }
+        try_draft(p)
+    };
+    for (key, v) in [("fm_notice_days", json!(0)), ("ld_cap_pct", json!(900)), ("ld_pct_per_week", json!(0)), ("ratio", json!({"bidder_turnover": -1}))] {
+        assert!(set(key, v).is_err(), "{key}");
+    }
+    assert!(set("ld_cap_pct", json!(10)).is_ok() && set("liability_cap_pct", json!(150)).is_ok());
+}
+
+#[test]
+fn an_unknown_item_with_a_warranty_is_named() {
+    let mut p = project("goods", 40.0, &[]);
+    p["item_warranty_months"] = json!({"Item Z": 36});
+    assert!(make(p).notes.iter().any(|n| n.contains("Item Z") && n.contains("not in the list")));
+}
+
+#[test]
+fn a_type_without_a_template_says_so_first() {
+    let mut p = project("consultancy", 2.0, &[]);
+    p["quantity"] = json!(0);
+    assert!(try_draft(p).unwrap().not_covered.is_some());
+}
+
+#[test]
+fn a_point_that_the_text_deals_with_is_not_called_open() {
+    let mut p = project("turnkey", 40.0, &all_modules());
+    p["terms"]["channel"] = json!("outside_gem");
+    let x = make(p);
+    assert!(body(&x, "labour_compliance").contains("labour laws"));
+    assert!(!x.notes.iter().any(|n| n.contains("Outside GeM") && n.contains("Labour")), "{:?}", x.notes);
 }

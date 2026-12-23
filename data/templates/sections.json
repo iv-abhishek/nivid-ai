@@ -98,7 +98,7 @@
       {"id": "risk_purchase", "title": "Risk purchase", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-17"], "rules": []},
       {"id": "limitation_of_liability", "title": "Limitation of liability", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-27"], "rules": []},
       {"id": "indemnity", "title": "Indemnity", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-28"], "rules": []},
-      {"id": "labour_compliance", "title": "Labour law compliance", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["turnkey"], "modules": ["manpower"], "clauses": ["CL-25"], "gem_adds": ["labour_laws"], "rules": ["R014"]},
+      {"id": "labour_compliance", "title": "Labour law compliance", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["turnkey"], "modules": ["manpower"], "clauses": ["CL-25"], "gem_adds": ["labour_laws"], "rules": ["R014"], "covers": ["labour_laws"]},
       {"id": "permits", "title": "Permits and approvals", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "sample_approval", "title": "Sample approval", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["sample_count", "sample_days"], "rules": ["ATC-10"]},
       {"id": "pdi", "title": "Pre-delivery inspection", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-05"], "refers": ["form_pdi_checklist"], "rules": []},
@@ -118,7 +118,7 @@
       {"id": "ld", "title": "Liquidated damages for delay", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-09"], "rules": []},
       {"id": "sla_table", "title": "Service level table", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om"], "slots": ["sla_parameter", "sla_target", "sla_penalty"], "rules": []},
       {"id": "sla_recurring", "title": "Service levels for recurring services", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "modules": ["recurring"], "slots": ["sla_parameter", "sla_target", "sla_penalty"], "rules": []},
-      {"id": "penalty_rules", "title": "Penalty rules and cap", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om", "recurring"], "clauses": ["CL-10"], "rules": []},
+      {"id": "penalty_rules", "title": "Penalty rules and cap", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-10"], "rules": [], "only_with": ["sla_table", "sla_recurring"]},
       {"id": "duration", "title": "Project duration", "layout": "fields", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["implementation_months", "service_years"], "rules": []}
     ]},
     {"id": "schedules", "title": "Schedules", "number": "schedule", "sections": [
