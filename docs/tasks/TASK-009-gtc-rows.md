@@ -1,6 +1,6 @@
 # TASK-009 — GeM contract terms as rule rows
 
-**Status: draft, 23.12.2026. Ordered by the planning chat before TASK-008. Nothing is built. It waits for the merge of pull request #9 and the owner's decisions below.**
+**Status: approved by the owner, 23.12.2026. Not built yet. The build starts when pull request #9 is merged.**
 
 **Goal:** the rule table knows which contract points GeM's own terms cover, so a draft on GeM can point to them and a check can compare a department's own wording with them.
 
@@ -90,8 +90,8 @@ For these, a draft uses a full clause. It must not point to the GTC.
 
 - Clause text and templates (TASK-008), legal comments (TASK-L1), and STC rows.
 
-## Decisions for the owner
+## Decided by the owner
 
 1. **Purchase limits:** decided, 23.12.2026. The para 4 limits bind every buyer on GeM, also a society, PSU, autonomous or local body that has not adopted GFR.
 2. **Courts:** decided, 23.12.2026. On GeM, follow para 16(c), the buyer's principal place of business. Add a comment when the registered address (para 17) is in a different place.
-3. **New rows in `data/terms.json`,** as in the table, all unverified. Recommended: okay.
+3. **New rows in `data/terms.json`:** decided, 23.12.2026. Add them as in the table, all unverified.
