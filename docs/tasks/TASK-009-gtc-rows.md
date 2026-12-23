@@ -1,6 +1,6 @@
 # TASK-009 — GeM contract terms as rule rows
 
-**Status: approved by the owner, 23.12.2026. Not built yet. The build starts when pull request #9 is merged.**
+**Status: approved by the owner and built, 23.12.2026. Waiting for the owner's review. See the [report](../reports/gtc-rows-2026-12-23.md).**
 
 **Goal:** the rule table knows which contract points GeM's own terms cover, so a draft on GeM can point to them and a check can compare a department's own wording with them.
 
