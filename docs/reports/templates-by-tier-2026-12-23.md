@@ -65,7 +65,7 @@ No clause shares eight words in a row with any of the 12 RFPs. No clause holds a
 ## Checks
 
 - **Tests:** all 385 pass on a Mac, 61 of them new. Clippy is clean. Windows, Mac and Linux run on the pull request.
-- **Planted mistakes:** 49 mistakes were put into copies of the code. The tests now catch 48. The last one changes nothing in any draft today.
+- **Planted mistakes:** 51 mistakes were put into copies of the code, in four rounds. Tests were added for those that slipped through, and each has since been caught.
 - **Independent review:** a separate agent reviewed the work three times, each time over 1,568 combinations of type, tier, modules and route. Its faults are fixed, except two points that were left as they are: the services rejection term stays listed for goods, as the owner decided, and "taxes and changes in GST" stays in the note for purchases outside GeM, because no text covers GST changes.
 - **Not reviewed again:** the fixes for the third round were checked with tests only.
 
