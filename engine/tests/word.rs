@@ -841,11 +841,14 @@ fn a_footer_that_cannot_be_read_is_never_skipped_in_silence() {
 }
 
 #[test]
-fn a_blank_in_a_footer_or_text_box_is_asked_about_once_and_does_not_block() {
+fn each_different_blank_in_a_footer_or_text_box_is_asked_about_once_and_does_not_block() {
     let one = footer("Signature: __________");
-    let r = review(&with_footers(&p("Bid for desks"), &[footer("Page ___ of ___"), one.clone(), one.clone(), one]));
+    let r = review(&with_footers(&p("Bid for desks"), &[footer("Page ___ of ___"), one.clone(), one.clone(), one, footer("Buyer to confirm the date")]));
     let found: Vec<&Finding> = r.findings.iter().filter(|f| f.rule == "R020").collect();
-    assert_eq!(found.iter().map(|f| (f.severity.as_str(), f.blocks_publish)).collect::<Vec<_>>(), [("medium", false)]);
+    assert_eq!(found.iter().map(|f| (f.severity.as_str(), f.blocks_publish)).collect::<Vec<_>>(), [("medium", false); 3]);
+    // A note to the buyer is not hidden behind a blank, and each is quoted without more words.
+    let place = "In a header, footer, footnote or text box: ";
+    assert_eq!(found.iter().map(|f| f.detail.strip_prefix(place).unwrap()).collect::<Vec<_>>(), ["Page ___ of ___", "Signature: __________", "Buyer to confirm the date"]);
     let photo = format!("<w:r><w:pict><w:txbxContent>{}</w:txbxContent></w:pict></w:r>", p("Photo ________"));
     let r = review(&docx(&(p("Annexure 1 - Form to be filled in by the bidder") + &raw(&photo))));
     assert!(r.findings.iter().all(|f| f.severity != "high"), "{:?}", r.findings);
@@ -883,6 +886,8 @@ fn an_embedded_file_with_macros_does_not_make_the_document_one() {
     let macro_sheet = r#"<Default Extension="xlsm" ContentType="application/vnd.ms-excel.sheet.macroEnabled.12"/>"#;
     assert!(try_review(&docx_with(&p("the the"), &[], "", macro_sheet)).is_ok());
     let types = part(&docx(""), "[Content_Types].xml").replace("wordprocessingml.document.main", "wordprocessingml.template.main");
+    assert!(try_review(&with_part(&docx(""), "[Content_Types].xml", &types)).err().expect("an error").contains("template"));
+    let types = types.replace("vnd.openxmlformats-officedocument.wordprocessingml.template.main", "vnd.ms-word.template.macroEnabledTemplate.main");
     assert!(try_review(&with_part(&docx(""), "[Content_Types].xml", &types)).err().expect("an error").contains("template"));
 }
 

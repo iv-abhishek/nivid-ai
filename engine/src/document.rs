@@ -613,11 +613,13 @@ pub fn check_document(data: &Data, project: Option<&Project>, text: &str) -> Res
 }
 
 /// The same for text of headers, footers, notes and text boxes. It does not show whether such
-/// a line belongs to a form, so the user is asked who fills its blanks.
+/// a line belongs to a form, so the user is asked who fills its blanks. Each line stands alone.
 pub(crate) fn check_outside(data: &Data, text: &str) -> Result<Vec<Finding>, String> {
-    let lines: Vec<&str> = text.lines().collect();
-    let places = lines.iter().map(|_| Place { filler: Filler::Unclear, ..Place::default() }).collect();
-    check(data, None, text, lines, places)
+    let mut out = Vec::new();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        out.extend(check(data, None, line, vec![line], vec![Place { filler: Filler::Unclear, ..Place::default() }])?);
+    }
+    Ok(out)
 }
 
 fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Vec<&'a str>, places: Vec<Place>) -> Result<Vec<Finding>, String> {
@@ -646,8 +648,11 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
                     }
                 }
                 for (part, (n, first, at)) in unclear {
-                    let name = part.as_ref().map_or("A part".into(), |id| doc.name(id));
-                    out.push(Finding { blocks_publish: false, at: Some(at), ..minor(r, format!("{name}: {n} line(s). First: \"{first}\"")) });
+                    let detail = match part {
+                        None if n == 1 => first,
+                        _ => format!("{}: {n} line(s). First: \"{first}\"", part.as_ref().map_or("A part".into(), |id| doc.name(id))),
+                    };
+                    out.push(Finding { blocks_publish: false, at: Some(at), ..minor(r, detail) });
                 }
             }
             "symbol" => {
