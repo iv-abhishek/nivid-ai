@@ -2,6 +2,7 @@
 //! this module knows only the kinds of rule, never the values.
 
 use crate::precedence::{self, Adoption, Conflict, EntityType, Layer, Level, Precedence, Resolved, RuleSet};
+use crate::contract::{self, ContractPoint, ContractTerm};
 use crate::{Data, Finding, Project, SourceStatus, Strength, strength};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -19,6 +20,8 @@ pub enum Topic {
     Route,
     /// Preference for some kinds of seller.
     Preference,
+    /// What the contract says on a point.
+    Contract,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -106,6 +109,8 @@ pub enum Check {
     CustomBid { route: String },
     /// A demand must not be split to reach a lower route.
     NoSplitting,
+    /// What the terms already say on a contract point.
+    ContractTerm(ContractTerm),
 }
 
 /// Values in Rs. crore. `above_cr` is not included; `from_cr` and `up_to_cr` are.
@@ -175,7 +180,7 @@ pub struct Row {
     pub verified: bool,
     pub severity: String,
     pub message: String,
-    /// What a note is about, so that notes on different points can stand side by side.
+    /// What a note or a contract term is about, so that different points can stand side by side.
     #[serde(default)]
     pub point: Option<String>,
     /// Neutral wording for a buyer to whom this row is only guidance.
@@ -196,6 +201,7 @@ pub struct TermTable {
     pub precedence: Precedence,
     pub entity_types: Vec<EntityType>,
     pub rule_sets: Vec<RuleSet>,
+    pub contract_points: Vec<ContractPoint>,
     pub rows: Vec<Row>,
 }
 
@@ -208,6 +214,11 @@ impl TermTable {
             let limits = r.as_object().into_iter().flat_map(|o| o.keys()).filter(|k| k.ends_with("_cr"));
             if let Some(k) = limits.into_iter().find(|k| !["above_cr", "from_cr", "up_to_cr"].contains(&k.as_str())) {
                 return Err(format!("terms.json {}: unknown limit {k}", r["id"].as_str().unwrap_or("")));
+            }
+        }
+        for r in raw["rows"].as_array().into_iter().flatten() {
+            if let Some(k) = contract::unknown_field(r) {
+                return Err(format!("terms.json {}: unknown field {k}", r["id"].as_str().unwrap_or("")));
             }
         }
         let mut ids = BTreeSet::new();
@@ -245,6 +256,7 @@ impl TermTable {
             }
         }
         precedence::check_table(&table)?;
+        contract::check_table(&table)?;
         Ok(table)
     }
 
@@ -332,6 +344,14 @@ pub struct Choices {
     /// Answers to the RA conditions, by condition id.
     #[serde(default)]
     pub ra_conditions: std::collections::BTreeMap<String, bool>,
+    /// The department's own contract figures, by figure id in `terms.json`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub contract: std::collections::BTreeMap<String, f64>,
+    /// The town of the buyer's main place of business, and of its registered address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_place: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registered_place: Option<String>,
 }
 
 /// What is wrong with the answer on the State department over a body.
@@ -379,6 +399,9 @@ impl Choices {
             ra_rule: None,
             atc_asks: Vec::new(),
             ra_conditions: Default::default(),
+            contract: Default::default(),
+            main_place: None,
+            registered_place: None,
         }
     }
 
@@ -469,7 +492,7 @@ pub struct Security {
 
 pub(crate) const EPS: f64 = 1e-9;
 
-fn citation(r: &Row) -> Option<String> {
+pub(crate) fn citation(r: &Row) -> Option<String> {
     let s = &r.source;
     r.verified.then(|| format!("{} ({}), para {}, page {}", s.document, s.date, s.para, s.page))
 }
@@ -645,6 +668,7 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
     if let Some(id) = c.atc_asks.iter().find(|id| !listed(id)) {
         return Err(format!("Unknown ATC item '{id}'"));
     }
+    contract::refuse(data, p)?;
     let value = p.value_cr;
     let mut out = Vec::new();
 
@@ -763,10 +787,12 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
             Check::ApprovalRequired if !c.approvals.contains(&r.topic) => {
                 out.push(row_finding(r, &r.severity, &r.message, "No approval is recorded.".into()));
             }
+            Check::ContractTerm(term) => out.extend(contract::compare(r, term, p, rows)),
             Check::Note if r.topic == Topic::Preference => out.push(row_finding(r, "advisory", &r.message, String::new())),
             _ => {}
         }
     }
+    out.extend(contract::uncovered(data, p, rows).into_iter().map(|label| no_rule(&format!("this figure ({label})"))));
     out.extend(strength::suggestions(&resolved, value));
     precedence::name_levels(&data.terms, &mut out);
     Ok(out)

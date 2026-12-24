@@ -21,7 +21,7 @@ fn terms_prints_figures_findings_and_the_not_verified_mark() {
     let out = terms("ok", PROJECT, &["--qualified", "7"]);
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(out.status.success(), "{text}");
-    for want in ["Rs. 64.00 lakh", "allowed 0.5% to 5%", "not verified", "PBG-03", "4 of 7"] {
+    for want in ["Rs. 64 lakh", "allowed 0.5% to 5%", "not verified", "PBG-03", "4 of 7"] {
         assert!(text.contains(want), "'{want}' is missing from:\n{text}");
     }
     assert!(!text.contains("page "), "no citation for an unverified rule:\n{text}");

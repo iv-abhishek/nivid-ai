@@ -238,11 +238,53 @@ fn c13_one_make_shows_the_conditions_and_is_never_suggested() {
 #[test]
 fn c14_a_changed_limit_changes_the_route() {
     let d = load_with("limit", "terms.json", |t| {
-        row(t, "ROUTE-02")["up_to_cr"] = json!(0.03);
-        row(t, "ROUTE-04")["above_cr"] = json!(0.03);
+        for id in ["ROUTE-02", "ROUTE-20"] {
+            row(t, id)["up_to_cr"] = json!(0.03);
+        }
+        for id in ["ROUTE-04", "ROUTE-22"] {
+            row(t, id)["above_cr"] = json!(0.03);
+        }
     })
     .unwrap();
     assert_eq!(intake(&d, &need("central", OnGem::Yes, 0.02)).unwrap().suggested.as_deref(), Some("direct"));
+}
+
+/// The terms of the portal stand above the central rules, so a looser central limit opens nothing.
+#[test]
+fn a_looser_central_limit_does_not_open_a_route_on_gem() {
+    let d = load_with("central-loose", "terms.json", |t| row(t, "ROUTE-02")["up_to_cr"] = json!(0.03)).unwrap();
+    let r = intake(&d, &need("central", OnGem::Yes, 0.02)).unwrap();
+    assert_eq!(route(&r, "direct").status, RouteStatus::NotAllowed);
+    assert_eq!(r.suggested.as_deref(), Some("l1"));
+    // Below the higher limit nothing changes, and the rule for automobiles is not read as the general one.
+    for value in [0.002, limit("ROUTE-20", "up_to_cr")] {
+        let small = intake(&d, &need("central", OnGem::Yes, value)).unwrap();
+        assert_eq!(small.suggested.as_deref(), Some("direct"), "{value}: {:?}", route(&small, "direct").reasons);
+    }
+    assert!(r.conflicts.iter().any(|c| c.row == "ROUTE-02" && c.against == "ROUTE-20" && !c.undecided), "{:?}", r.conflicts);
+}
+
+#[test]
+fn a_later_central_limit_replaces_the_earlier_central_one() {
+    let d = load_with("later-central", "terms.json", |t| {
+        let mut r = row(t, "ROUTE-02").clone();
+        r["id"] = json!("ROUTE-92");
+        r["up_to_cr"] = json!(0.003);
+        r["effective_from"] = json!("2026-06-01");
+        t["rows"].as_array_mut().unwrap().push(r);
+    })
+    .unwrap();
+    for (date, open) in [("2026-05-31", true), ("2026-06-01", false)] {
+        let r = intake(&d, &Intake { date: Some(date.into()), ..need("central", OnGem::Yes, 0.004) }).unwrap();
+        assert_eq!(allowed(&r).contains(&"direct"), open, "{date}");
+    }
+}
+
+/// The terms of the portal compare different makes, so L1 does not fit a need for one make.
+#[test]
+fn one_make_closes_l1_on_gem_for_a_state_buyer_too() {
+    let r = run(&Intake { one_make: Some(true), ..need("up", OnGem::Yes, 0.02) });
+    assert_eq!(route(&r, "l1").status, RouteStatus::NotAllowed);
 }
 
 #[test]
@@ -407,11 +449,13 @@ fn a_lower_level_may_tighten_a_limit_and_never_loosen_it() {
 #[test]
 fn a_later_limit_of_the_same_level_replaces_the_earlier_one() {
     let d = load_with("later", "terms.json", |t| {
-        let mut r = row(t, "ROUTE-02").clone();
+        let mut r = row(t, "ROUTE-20").clone();
         r["id"] = json!("ROUTE-91");
         r["up_to_cr"] = json!(0.03);
         r["effective_from"] = json!("2026-06-01");
         t["rows"].as_array_mut().unwrap().push(r);
+        // The central limit may be wider only if the higher one is.
+        row(t, "ROUTE-02")["up_to_cr"] = json!(0.03);
     })
     .unwrap();
     for (date, expected) in [("2026-05-31", false), ("2026-06-01", true)] {
@@ -618,4 +662,24 @@ fn the_profile_fills_in_the_buyer() {
     assert_eq!(i.state_department.as_deref(), Some("Department of Lanterns"));
     let other = Intake { rule_set: Some("central".into()), ..blank };
     assert!(p.apply_to_intake(&data(), &other).unwrap_err().contains("different rule set"));
+}
+
+#[test]
+fn a_limit_for_one_item_class_counts_when_the_general_one_is_not_applied() {
+    let d = load_with("class-cap", "terms.json", |t| {
+        row(t, "ROUTE-02")["up_to_cr"] = json!(0.03);
+        let r = row(t, "ROUTE-03").as_object_mut().unwrap();
+        r.remove("no_upper_limit");
+        r.insert("up_to_cr".into(), json!(0.1));
+    })
+    .unwrap();
+    let of = |class: &str, value| {
+        let r = intake(&d, &Intake { item_class: Some(class.into()), ..need("central", OnGem::Yes, value) }).unwrap();
+        route(&r, "direct").clone()
+    };
+    assert_eq!(of("automobile", 0.1).status, RouteStatus::Allowed);
+    let above = of("automobile", 1.0);
+    assert_eq!(above.status, RouteStatus::NotAllowed);
+    assert!(above.reasons.iter().any(|x| x.contains("Rs. 10,00,000")), "{:?}", above.reasons);
+    assert_eq!(of("other", 0.002).status, RouteStatus::Allowed);
 }

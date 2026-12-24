@@ -62,6 +62,16 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Put a draft document together from a project file (JSON), as Markdown
+    Draft {
+        file: PathBuf,
+        /// Department profile (JSON) that fills in what the project does not say
+        #[arg(long)]
+        profile: Option<PathBuf>,
+        /// Print JSON instead of Markdown
+        #[arg(long)]
+        json: bool,
+    },
     /// Check a document's text (plain text file) for rule findings
     CheckText {
         file: PathBuf,
@@ -153,7 +163,7 @@ fn print_security(s: &Security) {
     let name = if s.topic == Topic::Emd { "EMD" } else { "PBG" };
     let range = format!("allowed {}", range_text(s.min_pct, s.max_pct));
     let text = match (s.status, s.pct, s.amount_cr) {
-        (Status::Set, Some(pct), Some(cr)) => format!("Rs. {:.2} lakh = {pct}% of the estimated value; {range}", cr * 100.0),
+        (Status::Set, Some(pct), Some(cr)) => format!("{} = {pct}% of the estimated value; {range}", money(cr)),
         (Status::NotDue, ..) => "not due".into(),
         (Status::NoRule, ..) => "the rule table does not cover this buyer, route and date".into(),
         _ => {
@@ -212,6 +222,26 @@ fn print_intake(r: &IntakeResult) {
     print_notes(&Some(r.notes.clone()));
 }
 
+/// The draft first, then what is still open.
+fn print_draft(d: &Draft) {
+    if let Some(text) = &d.not_covered {
+        println!("{text}");
+        return;
+    }
+    println!("{}\n---\n", d.markdown());
+    println!("Tier {}. About {} words; {} fit the most pages of this tier. The bidder forms add about {} words.", d.tier, d.words, d.page_words, d.form_words);
+    d.missing.iter().for_each(|m| println!("[missing] {} ({}): {}", m.label, m.sections.join(", "), m.question));
+    d.not_written.iter().for_each(|s| println!("[no text yet] {s}"));
+    d.not_confirmed.iter().for_each(|c| println!("[not confirmed] {c}"));
+    d.findings.iter().for_each(print_finding);
+    d.notes.iter().for_each(|n| println!("[note] {n}"));
+    if d.blocked.is_empty() {
+        println!("Publish copy: nothing stops it.");
+    } else {
+        println!("Publish copy: blocked. {}.", d.blocked.join(". "));
+    }
+}
+
 fn main() {
     let cli = Cli::parse();
     let data = Data::load(&cli.data).unwrap_or_else(|e| fail(&format!("Cannot load data: {e}")));
@@ -233,7 +263,7 @@ fn main() {
             println!("Tier {} - {} ({}, about {}-{} pages)\n", t.id, t.label, t.output, t.pages[0], t.pages[1]);
             for f in &figs {
                 let v = match f.unit {
-                    Unit::Crore => format!("Rs. {:.2} Cr", f.value),
+                    Unit::Crore => money(f.value),
                     Unit::Units => format!("{} units", f.value),
                 };
                 println!("{:<62} {:>16}   (ratio {})", f.label, v, f.ratio);
@@ -290,6 +320,18 @@ fn main() {
                 println!("{}", serde_json::to_string(&r).unwrap_or_else(|e| fail(&e.to_string())));
             } else {
                 print_intake(&r);
+            }
+        }
+        Cmd::Draft { file, profile, json } => {
+            let templates = Templates::load(&data, &cli.data).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
+            let who = profile.as_deref().map(|f| load_profile(&data, f));
+            let (p, notes) = with_profile(&data, profile.as_deref(), load_project(&file));
+            let d = draft(&data, &templates, &p, who.as_ref()).unwrap_or_else(|e| fail(&e));
+            if json {
+                println!("{}", serde_json::json!({"draft": d, "buyer_notes": notes}));
+            } else {
+                print_draft(&d);
+                print_notes(&notes);
             }
         }
         Cmd::CheckText { file, kind, project } => {

@@ -76,7 +76,7 @@ The procurement type is chosen first and decides the clause set, evaluation meth
 
 **GeM categories.** GeM lists over 10,660 product and 350 service categories (PIB, August 2026). The category master holds, per category: name and code, product or service, specification parameters, standards, category ATC notes and procurement type. It is built in stages: the categories the first departments buy, then categories parsed from published bid PDFs, with a person confirming anything new on the GeM portal. GeM offers no open API.
 
-**Document tiers.** Budget sets the baseline length in six slabs; the cut-offs are editable rules. Page counts are indicative for a plain supply bid.
+**Document tiers.** Budget sets the baseline length in six slabs; the cut-offs are editable rules. Page counts are indicative for a plain supply bid. They cover the body with its schedules; the bidder forms are counted apart.
 
 | Tier | Budget | Baseline output |
 | --- | --- | --- |
