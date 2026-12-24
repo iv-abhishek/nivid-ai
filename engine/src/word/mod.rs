@@ -48,6 +48,8 @@ fn findings(data: &Data, doc: &Document, options: &Options) -> Result<Vec<Findin
         out.extend(check_terms(data, p)?);
     }
     // Comments cannot stand in these places in every version of Word.
-    out.extend(check_text(data, &doc.outside).into_iter().map(|f| Finding { at: None, detail: format!("{}: \"{}\"", data.comments.outside, f.detail), ..f }));
+    let outside_checks = |f: &Finding| data.comments.outside_checks.contains(&f.rule);
+    let outside = check_text(data, &doc.outside).into_iter().chain(check_document(data, None, &doc.outside)?.into_iter().filter(outside_checks));
+    out.extend(outside.map(|f| Finding { at: None, detail: format!("{}: \"{}\"", data.comments.outside, f.detail), ..f }));
     Ok(out)
 }

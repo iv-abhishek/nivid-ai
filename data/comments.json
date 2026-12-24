@@ -12,19 +12,23 @@
   ],
   "labels": {"why": "Why it matters: ", "advice": "What you can do: ", "source": "Source: "},
   "no_rule": "Advisory – no specific rule",
+  "suggestion_advice": "Follow it if it suits this purchase. Otherwise leave your text as it is.",
   "not_verified": "Not verified yet",
   "outside": "In a header, footer, footnote or text box",
+  "outside_checks": ["R020", "R021"],
   "topics": {
+    "no_rule": {"why": "Nivid cannot say whether the choice is allowed.", "advice": "Find out which rule applies to this buyer, and check the choice against it.", "place": "^$"},
     "emd": {"why": "A wrong EMD can keep bidders out, or leave the department without cover. Bidders may question it.", "advice": "Correct the EMD or its validity. If you keep it, record the reason and the approval.", "place": "(?i)\\b(?:emd|earnest money|bid security)\\b"},
     "pbg": {"why": "The PBG protects the department until the obligations of the contract are over.", "advice": "Correct the PBG or its validity. If you keep it, record the reason and the approval.", "place": "(?i)\\b(?:pbg|performance (?:bank )?(?:guarantee|security))\\b"},
     "payment": {"why": "Unclear or late payment leads to higher prices and disputes.", "advice": "Correct the payment terms. If you keep them, record the reason and the approval.", "place": "(?i)\\bpayments?\\b"},
-    "ra": {"why": "The method of choosing the price must be decided before the bid is published.", "advice": "Decide on the reverse auction, and record the approval if the rule asks for one.", "place": "(?i)\\breverse auction\\b"},
+    "ra": {"why": "Bidders plan their price by the method. A late change leads to questions.", "advice": "Decide on the reverse auction, and record the approval if the rule asks for one.", "place": "(?i)\\breverse auction\\b"},
     "atc": {"why": "On GeM, an extra condition that goes against GeM's own terms may have no effect, or may be questioned.", "advice": "Remove the condition or change it. If you keep it, record the reason.", "place": "(?i)\\b(?:additional terms|atc|special conditions)\\b"},
     "route": {"why": "A purchase by the wrong route may be questioned in audit.", "advice": "Check the route, and record the reason and the approval.", "place": "(?i)\\b(?:mode of (?:purchase|procurement|tender)|method of (?:purchase|procurement)|introduction|background)\\b"},
-    "preference": {"why": "Bidders must know before they bid whether anyone gets a preference.", "advice": "State the preference that applies, or say that none applies.", "place": "(?i)\\b(?:preference|make in india|micro and small)\\b"},
+    "preference": {"why": "Bidders need to know whether anyone gets a preference. If it is not clear, it leads to disputes.", "advice": "State the preference that applies, or say that none applies.", "place": "(?i)\\b(?:preference|make in india|micro and small)\\b"},
     "contract": {"why": "The contract must agree with the rules and the terms that apply. A difference leads to disputes.", "advice": "Correct the figure or the term. If you keep it, record the reason.", "place": "(?i)\\b(?:conditions of (?:the )?contract|contract terms|terms and conditions|liquidated damages|warranty|delivery)\\b"}
   },
   "other": {
+    "NO-RULE": "no_rule",
     "PAY-SUM": "payment",
     "ROUTE-CHOICE": "route"
   },

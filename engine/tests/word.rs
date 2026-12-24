@@ -489,3 +489,334 @@ fn review_writes_a_copy_and_never_over_a_file() {
     assert_eq!(std::fs::read(&from).unwrap(), before);
     std::fs::remove_dir_all(&folder).unwrap();
 }
+
+// ---------- faults found in the review ----------
+
+/// One paragraph whose text is written in the file just as it is given.
+fn raw(inside: &str) -> String {
+    format!("<w:p>{inside}</w:p>")
+}
+
+fn try_review(file: &[u8]) -> Result<Reviewed, String> {
+    word::review(&data(), file, &Options::default())
+}
+
+#[test]
+fn a_blank_made_of_dots_is_covered() {
+    let f = review(&docx(&(p("Notice for desks") + &p("Name of work: ............ in the hall")))).file;
+    assert!(comment(&f, "R020").1.starts_with(&".".repeat(12)), "{:?}", comments(&f));
+}
+
+#[test]
+fn spaces_that_word_shows_are_kept() {
+    let f = review(&docx(&raw("<w:r><w:t> \u{a0}\u{2003}the the end\u{a0} </w:t></w:r>"))).file;
+    assert_eq!(text(&f).trim_end_matches('\n'), "\u{a0}\u{2003}the the end\u{a0}");
+}
+
+#[test]
+fn a_line_break_inside_the_text_is_a_space() {
+    assert_eq!(comment(&review(&docx(&raw("<w:r><w:t>the\nthe end</w:t></w:r>"))).file, "R010").1, "the the");
+}
+
+#[test]
+fn files_that_cannot_be_marked_safely_are_refused() {
+    let header = |x: &str| docx_with(&p("One"), &[("word/header1.xml", x)], &format!(r#"<Relationship Id="rId5" Type="{REL}/header" Target="header1.xml"/>"#), "");
+    assert!(try_review(&header("")).is_ok());
+    let boxes = "<w:txbxContent><w:p><w:r>".repeat(400) + &"</w:r></w:p></w:txbxContent>".repeat(400);
+    for body in ["<w:r><w:t><![CDATA[the the]]></w:t></w:r>", "<w:r><w:t>a<!-- the the --></w:t></w:r>", &format!("<w:r>{boxes}</w:r>")] {
+        assert!(try_review(&docx(&raw(body))).err().expect("an error").contains("unusual form"));
+    }
+    let change = |from: &str, to: &str| {
+        let xml = part(&docx(&p("the the")), "word/document.xml");
+        assert!(xml.contains(from));
+        with_part(&docx(&p("the the")), "word/document.xml", &xml.replace(from, to))
+    };
+    for file in [with_part(&docx(""), "word/document.xml", ""), with_part(&docx(""), "word/document.xml", "<?xml version=\"1.0\"?>"), change("w:document xmlns:w", "document xmlns")] {
+        assert!(try_review(&file).err().expect("an error").contains("unusual form"));
+    }
+    let types = part(&docx(""), "[Content_Types].xml").replace("vnd.openxmlformats-officedocument.wordprocessingml.document.main", "vnd.ms-word.document.macroEnabled.main");
+    assert!(try_review(&with_part(&docx(""), "[Content_Types].xml", &types)).err().unwrap().contains("macros"));
+}
+
+/// The file with one part changed.
+fn with_part(file: &[u8], name: &str, text: &str) -> Vec<u8> {
+    let mut from = ZipArchive::new(Cursor::new(file)).unwrap();
+    let names: Vec<String> = (0..from.len()).map(|i| from.by_index(i).unwrap().name().unwrap().into_owned()).collect();
+    let mut to = ZipWriter::new(Cursor::new(Vec::new()));
+    for n in names {
+        let old = part(file, &n);
+        to.start_file(n.as_str(), SimpleFileOptions::default()).unwrap();
+        to.write_all(if n == name { text } else { &old }.as_bytes()).unwrap();
+    }
+    to.finish().unwrap().into_inner()
+}
+
+#[test]
+fn a_suggestion_does_not_tell_the_user_to_correct_anything() {
+    let base = check_text(&data(), "the the").remove(0);
+    let doc = Document::read(&docx(&p("the the"))).unwrap();
+    let f = Finding { rule: data().terms.rows[0].id.clone(), kind: Kind::Suggestion, severity: "suggestion".into(), ..base };
+    let said = word::comments_for(&data(), &doc, &[f])[0].paragraphs.join("\n");
+    assert!(said.contains("Otherwise leave your text as it is.") && !said.contains("Delete one") && !said.contains("Correct"), "{said}");
+}
+
+#[test]
+fn list_settings_that_change_the_number_are_followed() {
+    let level = |n: u8, format: &str, text: &str, more: &str| format!(r#"<w:lvl w:ilvl="{n}"><w:start w:val="1"/><w:numFmt w:val="{format}"/>{more}<w:lvlText w:val="{text}"/></w:lvl>"#);
+    let numbering = format!(
+        r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="1">{}{}{}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">{}</w:lvlOverride></w:num></w:numbering>"#,
+        level(0, "upperRoman", "%1", ""),
+        level(1, "decimal", "%1.%2", "<w:isLgl/>"),
+        level(2, "lowerLetter", "(%3)", r#"<w:lvlRestart w:val="0"/>"#),
+        level(0, "decimal", "Annexure %1", ""),
+    );
+    let rels = format!(r#"<Relationship Id="rId1" Type="{REL}/numbering" Target="numbering.xml"/>"#);
+    let body = listed(1, 0, "A") + &listed(1, 1, "B") + &listed(1, 2, "C") + &listed(1, 1, "D") + &listed(1, 2, "E") + &listed(2, 0, "F");
+    let t = text(&docx_with(&body, &[("word/numbering.xml", &numbering)], &rels, ""));
+    assert_eq!(t.lines().filter(|l| !l.is_empty()).collect::<Vec<_>>(), ["I A", "1.1 B", "(a) C", "1.2 D", "(b) E", "Annexure 2 F"]);
+}
+
+#[test]
+fn roman_numbers_and_letters_after_z() {
+    let numbering = |format: &str, start: u32| format!(r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="{start}"/><w:numFmt w:val="{format}"/><w:lvlText w:val="%1"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#);
+    let rels = format!(r#"<Relationship Id="rId1" Type="{REL}/numbering" Target="numbering.xml"/>"#);
+    for (format, start, shown) in [("lowerRoman", 14, "xiv"), ("upperRoman", 49, "XLIX"), ("lowerLetter", 26, "z"), ("lowerLetter", 27, "aa"), ("upperLetter", 28, "BB"), ("decimalZero", 7, "07"), ("none", 3, "")] {
+        let t = text(&docx_with(&listed(1, 0, "x"), &[("word/numbering.xml", &numbering(format, start))], &rels, ""));
+        assert_eq!(t.trim_end(), format!("{shown} x").trim_start(), "{format}");
+    }
+}
+
+#[test]
+fn a_level_can_be_tied_to_a_style() {
+    let numbering = NUMBERS.replace(r#"<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/>"#, r#"<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:pStyle w:val="Deep"/>"#);
+    assert_ne!(numbering, NUMBERS);
+    let styles = STYLES.replace("</w:styles>", r#"<w:style w:type="paragraph" w:styleId="Deep"><w:name w:val="Deep"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style></w:styles>"#);
+    let rels = format!(r#"<Relationship Id="rId1" Type="{REL}/numbering" Target="numbering.xml"/><Relationship Id="rId2" Type="{REL}/styles" Target="styles.xml"/>"#);
+    let t = text(&docx_with(&(listed(1, 0, "Scope") + &styled("Deep", "Supply")), &[("word/numbering.xml", &numbering), ("word/styles.xml", &styles)], &rels, ""));
+    assert_eq!(t.trim_end(), "1. Scope\n\n1.a) Supply");
+}
+
+#[test]
+fn bookmarks_left_by_an_older_copy_do_not_clash() {
+    let old = r#"<w:p><w:bookmarkStart w:id='0' w:name='_Nivid1'/><w:r><w:t>to to</w:t></w:r><w:bookmarkEnd w:id='0'/></w:p>"#;
+    let xml = part(&review(&docx(&(p("the the") + old))).file, "word/document.xml");
+    for (name, n) in [("w:name=\"_Nivid1\"", 0), ("w:name=\"_Nivid2\"", 1), ("w:name=\"_Nivid3\"", 1), ("PAGEREF _Nivid2 ", 1), ("PAGEREF _Nivid3 ", 1), ("bookmarkStart w:id=\"0\"", 0)] {
+        assert_eq!(xml.matches(name).count(), n, "{name}");
+    }
+}
+
+#[test]
+fn blanks_and_the_rupee_symbol_are_found_in_headers_footers_and_notes() {
+    for (kind, root) in [("header", "hdr"), ("footer", "ftr"), ("footnotes", "footnotes"), ("endnotes", "endnotes")] {
+        let inside = p("Cost \u{20b9} 500 and ______ to pay");
+        let inside = if root.ends_with("notes") { let one = root.trim_end_matches('s'); format!("<w:{one} w:id=\"1\">{inside}</w:{one}>") } else { inside };
+        let x = format!(r#"<w:{root} xmlns:w="{W}">{inside}</w:{root}>"#);
+        let rels = format!(r#"<Relationship Id="rId5" Type="{REL}/{kind}" Target="x.xml"/>"#);
+        let r = review(&docx_with(&p("Bid for desks"), &[("word/x.xml", &x)], &rels, ""));
+        for rule in ["R020", "R021"] {
+            assert!(comment(&r.file, rule).2.contains("In a header, footer, footnote or text box"), "{kind} {rule}");
+        }
+    }
+}
+
+#[test]
+fn very_large_ids_do_not_stop_the_review() {
+    let big = r#"<w:p><w:bookmarkStart w:id="18446744073709551615" w:name="a"/><w:bookmarkEnd w:id="18446744073709551615"/><w:bookmarkStart w:id="2147483647" w:name="b"/><w:bookmarkEnd w:id="2147483647"/><w:r><w:t>the the</w:t></w:r></w:p>"#;
+    assert!(part(&review(&docx(big)).file, "word/document.xml").contains(r#"<w:bookmarkStart w:id="0" w:name="_Nivid1"/>"#));
+}
+
+#[test]
+fn a_gap_between_ids_must_hold_all_the_new_ones() {
+    let body = raw(r#"<w:bookmarkStart w:id="1" w:name="a"/><w:bookmarkEnd w:id="1"/><w:r><w:t>the the</w:t></w:r>"#) + &p("to to");
+    let xml = part(&review(&docx(&body)).file, "word/document.xml");
+    for id in 1..=3 {
+        assert_eq!(xml.matches(&format!("bookmarkStart w:id=\"{id}\"")).count(), 1, "{id}");
+    }
+}
+
+#[test]
+fn every_form_of_the_comments_part_can_take_more() {
+    let rels = format!(r#"<Relationship Id="rId8" Type="{REL}/comments" Target="comments.xml"/>"#);
+    let types = r#"<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>"#;
+    let with = |x: &str| docx_with(&p("the the"), &[("word/comments.xml", x)], &rels, types);
+    let missing = docx_with(&p("the the"), &[], &rels, types);
+    for file in [with(&OWN.replace("</w:comments>", "</w:comments >\n")), with(&format!(r#"<w:comments xmlns:w="{W}"/>"#)), with(&format!(r#"<x:comments xmlns:x="{W}"></x:comments>"#)), missing] {
+        let f = review(&file).file;
+        assert_eq!(comment(&f, "R010").1, "the the");
+        assert_eq!(part(&f, "word/_rels/document.xml.rels").matches("/comments\"").count(), 1);
+        assert_eq!(part(&f, "[Content_Types].xml").matches("comments+xml").count(), 1);
+    }
+}
+
+#[test]
+fn a_document_without_text_still_gets_its_summary() {
+    let header = format!(r#"<w:hdr xmlns:w="{W}">{}</w:hdr>"#, p("the the"));
+    let rels = format!(r#"<Relationship Id="rId5" Type="{REL}/header" Target="header1.xml"/>"#);
+    let r = review(&docx_with("<w:p/>", &[("word/header1.xml", &header)], &rels, ""));
+    assert_eq!(r.findings.len(), 1);
+    assert!(part(&r.file, "word/document.xml").contains("R010"));
+    assert!(ZipArchive::new(Cursor::new(&r.file)).unwrap().by_name("word/comments.xml").is_err());
+}
+
+fn mark(kind: &str) -> String {
+    format!(r#"<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>"#)
+}
+
+#[test]
+fn a_field_inside_the_code_of_another_is_not_read() {
+    let run = |s: &str| format!("<w:r><w:t>{s}</w:t></w:r>");
+    let body = raw(&(mark("begin") + &mark("begin") + &mark("separate") + &run("the the") + &mark("end") + &mark("separate") + &run("Shown") + &mark("end")));
+    assert_eq!(text(&docx(&body)).trim_end(), "Shown");
+    // A field that never ends does not hide the next paragraph.
+    assert_eq!(text(&docx(&(raw(&mark("begin")) + &p("Next")))).trim_end(), "Next");
+}
+
+#[test]
+fn words_with_a_reading_aid_above_them_do_not_move_the_comment() {
+    let body = raw("<w:r><w:t>the the end </w:t><w:ruby><w:rubyPr/><w:rt><w:r><w:t>aid</w:t></w:r></w:rt><w:rubyBase><w:r><w:t>base</w:t></w:r></w:rubyBase></w:ruby></w:r>");
+    assert_eq!(comment(&review(&docx(&body)).file, "R010").1, "the the");
+}
+
+// ---------- mistakes that the first tests did not catch ----------
+
+#[test]
+fn every_piece_of_a_split_run_keeps_its_look() {
+    let look = "<w:rPr><w:b/><w:sz w:val=\"30\"/></w:rPr>";
+    let body = raw(&format!("<w:r>{look}<w:t>Before the the after</w:t></w:r>"));
+    let xml = part(&review(&docx(&body)).file, "word/document.xml");
+    for words in ["Before ", "the the", " after"] {
+        assert!(xml.contains(&format!(r#"<w:r>{look}<w:t xml:space="preserve">{words}</w:t></w:r>"#)), "{words}: {xml}");
+    }
+}
+
+#[test]
+fn a_run_with_more_than_one_text_is_marked_in_the_right_place() {
+    let body = raw("<w:r><w:t>One</w:t><w:tab/><w:t>the the</w:t><w:tab/><w:t>two</w:t></w:r>");
+    let before = docx(&body);
+    let f = review(&before).file;
+    assert_eq!(comment(&f, "R010").1, "the the");
+    assert_eq!(text(&f), text(&before));
+}
+
+#[test]
+fn other_prefixes_and_strict_files_work() {
+    let strict = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+    let mut file = docx(&p("the the"));
+    for name in ["word/document.xml", "_rels/.rels"] {
+        let x = part(&file, name).replace(W, strict).replace(REL, "http://purl.oclc.org/ooxml/officeDocument/relationships");
+        let x = x.replace("<w:", "<q:").replace("</w:", "</q:").replace(" w:", " q:").replace("xmlns:w=", "xmlns:q=");
+        file = with_part(&file, name, &x);
+    }
+    let f = review(&file).file;
+    assert_eq!(comment(&f, "R010").1, "the the");
+    assert!(part(&f, "word/document.xml").contains("<q:commentRangeStart q:id="));
+    assert!(part(&f, "word/comments.xml").contains(strict));
+    assert!(part(&f, "word/_rels/document.xml.rels").contains("http://purl.oclc.org/ooxml/officeDocument/relationships/comments"));
+}
+
+/// The cells of the summary, row by row.
+fn summary(file: &[u8]) -> Vec<Vec<String>> {
+    let xml = part(file, "word/document.xml");
+    let table = &xml[xml.find("Findings summary").unwrap()..];
+    let row = |r: &str| r.split("<w:tc>").skip(1).map(|c| c.split("PAGEREF ").nth(1).map_or_else(|| c.split("preserve\">").nth(1).unwrap().split('<').next().unwrap(), |f| f.split(' ').next().unwrap()).to_string()).collect();
+    table.split("<w:tr>").skip(2).map(row).collect()
+}
+
+#[test]
+fn a_row_of_the_summary_shows_its_own_clause_and_page() {
+    let r = review(&docx_numbered(&(p("Intro to to all") + &styled("Ann", "Bid form") + &styled("H1", "Payment") + &p("As the the contract says"))));
+    let rows = summary(&r.file);
+    let shown: Vec<_> = rows.iter().map(|r| (r[0].as_str(), r[1].as_str(), r[3].as_str())).collect();
+    assert!(shown.contains(&("R016", "Medium", "Annexure 1 Bid form")), "{shown:?}");
+    assert!(shown.contains(&("R010", "Advisory", "")) && shown.contains(&("R010", "Advisory", "Payment")), "{shown:?}");
+    let xml = part(&r.file, "word/document.xml");
+    for row in &rows {
+        // The bookmark that the page field names is on the words of a comment with this id.
+        let id = xml.split(&format!("w:name=\"{}\"/><w:commentRangeStart w:id=\"", row[2])).nth(1).unwrap().split('"').next().unwrap().to_string();
+        assert!(Document::read(&r.file).unwrap().comments().iter().any(|c| c.id == id && c.text.starts_with(&row[0])), "{row:?}");
+    }
+}
+
+#[test]
+fn text_that_was_moved_away_is_not_read_and_a_table_in_a_cell_stays_in_it() {
+    let moved = raw(r#"<w:moveFrom w:id="1" w:author="x"><w:r><w:t>Old</w:t></w:r></w:moveFrom><w:moveTo w:id="2" w:author="x"><w:r><w:t>New</w:t></w:r></w:moveTo>"#);
+    assert_eq!(text(&docx(&moved)).trim_end(), "New");
+    let inner = format!("<w:tbl><w:tr>{}{}</w:tr></w:tbl><w:p/>", cell(&p("a")), cell(&p("b")));
+    assert_eq!(text(&docx(&format!("<w:tbl><w:tr>{}{}</w:tr></w:tbl>", cell(&inner), cell(&p("c"))))).trim_end(), "| a\nb | c |");
+}
+
+#[test]
+fn a_line_of_the_contents_list_is_not_the_heading() {
+    let styles = STYLES.replace("</w:styles>", r#"<w:style w:type="paragraph" w:styleId="T1"><w:name w:val="toc 1"/></w:style></w:styles>"#);
+    let rels = format!(r#"<Relationship Id="rId2" Type="{REL}/styles" Target="styles.xml"/>"#);
+    let body = p("Bid for desks") + &styled("T1", "Earnest Money Deposit 4") + &p("Text.") + &p("Earnest Money Deposit");
+    let mut project = central(20.0);
+    project.terms.as_mut().unwrap().emd_pct = Some(9.0);
+    let r = word::review(&data(), &docx_with(&body, &[("word/styles.xml", &styles)], &rels, ""), &Options { project: Some(&project), ..Options::default() }).unwrap();
+    let emd = r.findings.iter().find(|f| f.rule.starts_with("EMD")).unwrap().rule.clone();
+    assert_eq!(comment(&r.file, &format!("{emd} \u{b7}")).1, "Earnest Money Deposit");
+}
+
+#[test]
+fn each_check_puts_its_comment_on_its_own_words() {
+    let warranty = "The warranty shall be 36 months from the date of installation.";
+    let body = p("Opening words") + &p(warranty) + &p("The PBG shall be valid for 24 months.") + &p("The cost is \u{20b9} 500.") + &p("The agency shall deposit EPF for its staff.");
+    let r = word::review(&data(), &docx(&body), &Options { kind: Some("goods"), ..Options::default() }).unwrap();
+    assert_eq!(comment(&r.file, "R018").1, "24 months");
+    assert_eq!(comment(&r.file, "R021").1, "\u{20b9}");
+    assert!(comment(&r.file, "R014").1.contains("EPF"));
+}
+
+#[test]
+fn an_annexure_that_is_never_mentioned_has_its_own_reason() {
+    let f = review(&docx(&(p("Bid for desks") + &p("Annexure 7") + &p("Name of the bidder")))).file;
+    let (_, words, said) = comment(&f, "R016");
+    assert_eq!(words, "Annexure 7");
+    assert!(said.contains("Bidders may not know when to use it.") && !said.contains("cannot find"), "{said}");
+}
+
+#[test]
+fn a_rule_that_rests_on_a_document_is_not_verified_until_it_is() {
+    let doc = Document::read(&docx(&p("the the"))).unwrap();
+    let f = Finding { verified: None, level: Some(2), source: Some("Order of the Moon".into()), ..check_text(&data(), "the the").remove(0) };
+    let said = word::comments_for(&data(), &doc, &[f])[0].paragraphs.join("\n");
+    assert!(said.contains("Source: Not verified yet") && !said.contains("Moon"), "{said}");
+}
+
+#[test]
+fn review_uses_the_type_and_the_project() {
+    let folder = std::env::temp_dir().join(format!("nivid-review-more-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let (from, project) = (folder.join("Bid.docx"), folder.join("project.json"));
+    std::fs::write(&from, docx(&p("The agency shall deposit EPF for its staff."))).unwrap();
+    std::fs::write(&project, r#"{"value_cr": 20, "quantity": 100, "terms": {"rule_set": "central", "channel": "gem", "method": "bid", "bid_date": "2026-12-01", "emd_pct": 9}}"#).unwrap();
+    let run = |name: &str, more: &[&str]| {
+        let to = folder.join(name);
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_nivid-engine")).arg("--data").arg(dir()).arg("review").arg(&from).arg("--out").arg(&to).args(more).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        comments(&std::fs::read(to).unwrap()).into_iter().map(|c| c.2).collect::<String>()
+    };
+    assert_eq!(run("a.docx", &[]), "");
+    assert!(run("b.docx", &["--type", "goods"]).contains("R014"));
+    assert!(run("c.docx", &["--project", project.to_str().unwrap()]).contains("EMD-"));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Not the full Word schema: every part must be well formed, with its elements closed in order.
+#[test]
+fn every_part_that_is_written_is_well_formed() {
+    let body = p("the the end &amp; more") + &format!("<w:tbl><w:tr>{}</w:tr></w:tbl>", cell(&p("[insert x] TBD")));
+    let f = review(&docx(&body)).file;
+    for name in ["word/document.xml", "word/comments.xml", "[Content_Types].xml", "word/_rels/document.xml.rels"] {
+        let xml = part(&f, name);
+        let mut reader = quick_xml::Reader::from_str(&xml);
+        loop {
+            match reader.read_event().unwrap_or_else(|e| panic!("{name}: {e}")) {
+                quick_xml::events::Event::Eof => break,
+                quick_xml::events::Event::Start(e) | quick_xml::events::Event::Empty(e) => e.attributes().for_each(|a| drop(a.unwrap())),
+                _ => {}
+            }
+        }
+        assert!(!xml.contains('\u{e000}'), "{name}");
+    }
+}

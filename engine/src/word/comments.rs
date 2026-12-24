@@ -72,8 +72,11 @@ pub struct CommentTable {
     severities: Vec<Severity>,
     labels: Labels,
     no_rule: String,
+    suggestion_advice: String,
     not_verified: String,
     pub(super) outside: String,
+    /// The checks of a whole document that also make sense for a header or a footnote.
+    pub(super) outside_checks: Vec<String>,
     topics: BTreeMap<String, Words>,
     /// Findings that rest on no row -> their topic.
     other: BTreeMap<String, String>,
@@ -142,16 +145,21 @@ impl CommentTable {
     }
 
     /// One finding, a paragraph for each part.
-    fn section(&self, data: &Data, doc: &Document, f: &Finding) -> Vec<String> {
-        let (why, advice) = self.words(data, &f.rule);
+    fn section(&self, data: &Data, doc: &Document, f: &Finding, own_words: bool) -> Vec<String> {
+        let (why, mut advice) = self.words(data, &f.rule);
+        let mut own_advice = f.advice.as_deref();
+        if f.kind == Kind::Suggestion {
+            // A suggestion never tells the user to correct something.
+            (advice, own_advice) = (&self.suggestion_advice, None);
+        }
         let mut out = vec![
             self.title(&f.rule, &f.severity),
             f.message.clone(),
             format!("{}{}", self.labels.why, f.why.as_deref().unwrap_or(why)),
-            format!("{}{}", self.labels.advice, f.advice.as_deref().unwrap_or(advice)),
+            format!("{}{}", self.labels.advice, own_advice.unwrap_or(advice)),
             format!("{}{}", self.labels.source, self.source(f)),
         ];
-        if !f.detail.is_empty() && !shown_already(doc, f) {
+        if !f.detail.is_empty() && !(own_words && shown_already(doc, f)) {
             let used: usize = out.iter().map(|s| s.chars().count() + 1).sum();
             out[1] = format!("{} {}", out[1], shorten(&f.detail, self.max_chars.saturating_sub(used)));
         }
@@ -216,7 +224,7 @@ pub fn comments_for(data: &Data, doc: &Document, findings: &[Finding]) -> Vec<Co
         }
     }
     groups.sort_by_key(|g| g.at.as_ref().map_or((usize::MAX, 0), |r| (r.start, r.end)));
-    let build = |Group { at, findings: mut list, .. }: Group| {
+    let build = |Group { at, own_words, findings: mut list }: Group| {
         list.sort_by_key(|f| t.rank(&f.severity));
         let mut paragraphs = Vec::new();
         if list.len() > 1 {
@@ -224,7 +232,7 @@ pub fn comments_for(data: &Data, doc: &Document, findings: &[Finding]) -> Vec<Co
             list.iter().for_each(|f| if !ids.contains(&f.rule.as_str()) { ids.push(&f.rule) });
             paragraphs.push(t.title(&ids.join(", "), &list[0].severity));
         }
-        list.iter().for_each(|f| paragraphs.extend(t.section(data, doc, f)));
+        list.iter().for_each(|f| paragraphs.extend(t.section(data, doc, f, own_words)));
         Comment { author: t.author(list[0].kind).into(), paragraphs, at, findings: list.into_iter().cloned().collect() }
     };
     groups.into_iter().map(build).collect()
@@ -237,9 +245,13 @@ impl Document {
         let text = self.text();
         let edge = |c: char| c.is_whitespace() || c == '|';
         let whole = text.get(at.clone())?;
-        let words = whole.trim_start_matches(|c| edge(c) || matches!(c, '.' | ',' | ';' | ':')).trim_end_matches(edge);
-        let start = at.end - whole.trim_start_matches(|c| edge(c) || matches!(c, '.' | ',' | ';' | ':')).len();
-        let end = start + words.len();
+        let mut words = whole.trim_start_matches(edge);
+        // ". The buyer", but not "......", which is a blank.
+        if let Some(rest) = words.strip_prefix(['.', ',', ';', ':']).filter(|r| r.starts_with(char::is_whitespace)) {
+            words = rest.trim_start_matches(edge);
+        }
+        let start = at.end - words.len();
+        let end = start + words.trim_end_matches(edge).len();
         let first = self.walk.pieces.iter().find(|p| p.text.end > start)?;
         let last = self.walk.pieces.iter().rev().find(|p| p.text.start < end)?;
         let (start, end) = (start.max(first.text.start), end.min(last.text.end));

@@ -1,7 +1,7 @@
 //! Reads the text of a Word file, and remembers where each piece of it stands in the file.
 
 use super::write::PAGES;
-use super::xml::{Node, Package, links, prefix, unescape};
+use super::xml::{Node, UNUSUAL, Package, links, prefix, unescape};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::collections::{BTreeMap, HashMap};
@@ -66,6 +66,36 @@ struct ListLevel {
     format: String,
     text: String,
     style: Option<String>,
+    /// All its numbers are written as 1, 2, 3.
+    legal: bool,
+    /// The level, counted from 1, after which it starts again. 0: never. None: after any higher one.
+    restart: Option<usize>,
+}
+
+impl ListLevel {
+    fn read(l: &Node) -> Option<(usize, ListLevel)> {
+        let of = |name: &str| l.val(name).unwrap_or("").to_string();
+        let on = |n: &Node| !matches!(n.attr("val"), Some("0" | "false" | "off"));
+        let level = ListLevel {
+            start: of("start").parse().unwrap_or(0),
+            format: of("numFmt"),
+            text: of("lvlText"),
+            style: l.val("pStyle").map(str::to_string),
+            legal: l.child("isLgl").is_some_and(on),
+            restart: l.val("lvlRestart").and_then(|v| v.parse().ok()),
+        };
+        Some((l.attr("ilvl")?.parse().ok()?, level))
+    }
+}
+
+/// A list as a paragraph names it.
+#[derive(Debug, Default)]
+struct Numbering {
+    /// Its definition.
+    list: String,
+    /// The levels that start again, and the levels that it defines itself.
+    again: BTreeMap<usize, u32>,
+    own: BTreeMap<usize, ListLevel>,
 }
 
 #[derive(Debug, Default)]
@@ -80,8 +110,7 @@ struct Style {
 #[derive(Debug, Default)]
 pub(super) struct Settings {
     lists: HashMap<String, BTreeMap<usize, ListLevel>>,
-    /// List number -> its definition, and the levels that start again.
-    numbers: HashMap<String, (String, BTreeMap<usize, u32>)>,
+    numbers: HashMap<String, Numbering>,
     styles: HashMap<String, Style>,
     default_style: Option<String>,
     counted: HashMap<String, BTreeMap<usize, u32>>,
@@ -118,12 +147,7 @@ impl Settings {
         let mut linked = Vec::new();
         for n in root().flat_map(|r| r.all("abstractNum")) {
             let Some(id) = n.attr("abstractNumId") else { continue };
-            let level = |l: &Node| {
-                let of = |name: &str| l.val(name).unwrap_or("").to_string();
-                let level = ListLevel { start: of("start").parse().unwrap_or(0), format: of("numFmt"), text: of("lvlText"), style: l.val("pStyle").map(str::to_string) };
-                Some((l.attr("ilvl")?.parse().ok()?, level))
-            };
-            s.lists.insert(id.into(), n.all("lvl").filter_map(level).collect());
+            s.lists.insert(id.into(), n.all("lvl").filter_map(ListLevel::read).collect());
             if let Some(style) = n.val("numStyleLink") {
                 linked.push((id.to_string(), style.to_string()));
             }
@@ -131,14 +155,15 @@ impl Settings {
         for n in root().flat_map(|r| r.all("num")) {
             let (Some(id), Some(list)) = (n.attr("numId"), n.val("abstractNumId")) else { continue };
             let again = n.all("lvlOverride").filter_map(|o| Some((o.attr("ilvl")?.parse().ok()?, o.val("startOverride")?.parse().ok()?)));
-            s.numbers.insert(id.into(), (list.into(), again.collect()));
+            let own = n.all("lvlOverride").filter_map(|o| ListLevel::read(o.child("lvl")?));
+            s.numbers.insert(id.into(), Numbering { list: list.into(), again: again.collect(), own: own.collect() });
         }
         // A list may only point to a style that holds the real list.
         for (id, style) in linked {
-            let real = s.styles_or(&style).and_then(|(_, num)| s.numbers.get(&num?)).map(|(list, _)| list.clone());
-            let real = real.or_else(|| numbering_style(&styles, &style).and_then(|num| s.numbers.get(&num)).map(|(list, _)| list.clone()));
+            let real = s.styles_or(&style).and_then(|(_, num)| s.numbers.get(&num?)).map(|n| n.list.clone());
+            let real = real.or_else(|| numbering_style(&styles, &style).and_then(|num| s.numbers.get(&num)).map(|n| n.list.clone()));
             if let Some(real) = real.filter(|r| *r != id) {
-                s.numbers.values_mut().filter(|(list, _)| *list == id).for_each(|(list, _)| *list = real.clone());
+                s.numbers.values_mut().filter(|n| n.list == id).for_each(|n| n.list = real.clone());
             }
         }
         Ok(s)
@@ -162,8 +187,9 @@ impl Settings {
         let (style_level, style_num) = from_style.unwrap_or_default();
         let by_style = own_num.is_none();
         let num = own_num.or(style_num).filter(|n| n != "0")?;
-        let (list, again) = self.numbers.get(&num)?;
-        let levels = self.lists.get(list)?;
+        let Numbering { list, again, own } = self.numbers.get(&num)?;
+        let shared = self.lists.get(list)?;
+        let levels: BTreeMap<usize, &ListLevel> = shared.iter().chain(own).map(|(n, l)| (*n, l)).collect();
         // A list level can name the style that uses it.
         let tied = || style.and_then(|s| self.chain_ids(s).find_map(|id| levels.iter().find(|(_, l)| l.style.as_deref() == Some(id)).map(|(n, _)| *n)));
         let level = own_level.or_else(|| if by_style { tied() } else { None }).or(style_level).unwrap_or(0).min(LEVELS - 1);
@@ -180,7 +206,8 @@ impl Settings {
         let start = |l: usize| levels.get(&l).map_or(1, |x| x.start);
         let next = counts.get(&level).map_or(start(level), |n| n + 1);
         counts.insert(level, next);
-        counts.retain(|k, _| *k <= level);
+        let stays = |k: usize| levels.get(&k).and_then(|l| l.restart).is_some_and(|after| level + 1 > after);
+        counts.retain(|k, _| *k <= level || stays(*k));
         let this = levels.get(&level)?;
         if this.format == "bullet" {
             return Some("\u{2022}".into());
@@ -190,7 +217,7 @@ impl Settings {
             let mark = format!("%{}", l + 1);
             if label.contains(&mark) {
                 let n = *counts.entry(l).or_insert(start(l));
-                label = label.replace(&mark, &written(n, levels.get(&l).map_or("decimal", |x| x.format.as_str())));
+                label = label.replace(&mark, &written(n, levels.get(&l).filter(|_| !this.legal).map_or("decimal", |x| x.format.as_str())));
             }
         }
         Some(label.trim().to_string()).filter(|l| !l.is_empty())
@@ -248,8 +275,12 @@ struct Walker<'a> {
     opening: Vec<String>,
     tables: usize,
     paragraph: Option<Paragraph>,
-    /// The run that is open, and how many things it holds so far.
-    run: Option<(Run, usize)>,
+    /// The runs that are open, and how many things each holds so far.
+    open_runs: Vec<(usize, usize)>,
+    /// The fields that are open. True: still in its code, which is not shown.
+    fields: Vec<bool>,
+    /// How many text boxes this one is inside.
+    boxes: usize,
 }
 
 impl Walker<'_> {
@@ -281,10 +312,11 @@ impl Walker<'_> {
     }
 
     fn held(&mut self) {
-        if let Some((_, n)) = &mut self.run {
+        if let Some((run, n)) = self.open_runs.last_mut() {
             *n += 1;
-            let n = self.out.runs.len();
-            self.out.pieces.iter_mut().rev().take_while(|p| p.run == n).for_each(|p| p.last = false);
+            // A run inside this one has a higher number.
+            let run = *run;
+            self.out.pieces.iter_mut().rev().take_while(|p| p.run >= run).filter(|p| p.run == run).for_each(|p| p.last = false);
         }
     }
 
@@ -321,6 +353,8 @@ impl Walker<'_> {
 
     fn end_paragraph(&mut self) {
         let Some(p) = self.paragraph.take() else { return };
+        // A damaged field must not hide the rest of the document.
+        self.fields.iter_mut().for_each(|code| *code = false);
         if p.text.is_empty() {
             // A number without words is not shown to the checks.
             if !p.number.is_empty() {
@@ -371,20 +405,23 @@ impl Walker<'_> {
                             self.properties(&xml[from..reader.buffer_position() as usize])?;
                             continue;
                         }
-                        Some("r") => self.run = Some((Run { all: from..from, tag: from..at, properties: at..at }, 0)),
+                        Some("r") => {
+                            self.open_runs.push((self.out.runs.len(), 0));
+                            self.out.runs.push(Run { all: from..from, tag: from..at, properties: at..at });
+                        }
                         Some("rPr") => {
                             skip()?;
-                            if let Some((r, _)) = &mut self.run {
-                                r.properties = from..reader.buffer_position() as usize;
+                            if let Some((r, _)) = self.open_runs.last() {
+                                self.out.runs[*r].properties = from..reader.buffer_position() as usize;
                             }
                             continue;
                         }
                         Some("t") => {
                             let outer = skip()?;
-                            self.piece(&e, from..at, outer);
+                            self.piece(&e, from..at, outer)?;
                             continue;
                         }
-                        Some("del" | "moveFrom" | "instrText" | "delText" | "tblPr" | "trPr" | "tcPr" | "tblGrid" | "sdtPr" | "sectPr") => {
+                        Some("del" | "moveFrom" | "rt" | "instrText" | "delText" | "tblPr" | "trPr" | "tcPr" | "tblGrid" | "sdtPr" | "sectPr") => {
                             skip()?;
                             if own == Some("sectPr") && body.is_some_and(|b| depth == b + 1) {
                                 self.out.end = Some(from);
@@ -392,8 +429,14 @@ impl Walker<'_> {
                             continue;
                         }
                         Some("txbxContent") => {
+                            const DEEPEST: usize = 10;
                             let inner = skip()?;
-                            let box_ = Walker::new(&xml[inner], self.prefix, self.settings).walk()?;
+                            if self.boxes == DEEPEST {
+                                return Err(UNUSUAL.into());
+                            }
+                            let mut inside = Walker::new(&xml[inner], self.prefix, self.settings);
+                            inside.boxes = self.boxes + 1;
+                            let box_ = inside.walk()?;
                             self.out.outside += &format!("{}\n{}\n", box_.text.trim_end(), box_.outside.trim_end());
                             continue;
                         }
@@ -424,8 +467,17 @@ impl Walker<'_> {
                     }
                     Some("pPr") => self.start_with(None, None, false),
                     Some("sectPr") if body.is_some_and(|b| depth == b + 1) => self.out.end = Some(from),
-                    Some("tab" | "ptab") if self.run.is_some() => self.mark("\t"),
-                    Some("br" | "cr") if self.run.is_some() => self.mark("\n"),
+                    Some("fldChar") => {
+                        self.held();
+                        match self.attr(&e, "fldCharType").as_deref() {
+                            Some("begin") => self.fields.push(true),
+                            Some("separate") => self.fields.iter_mut().last().into_iter().for_each(|code| *code = false),
+                            _ => drop(self.fields.pop()),
+                        }
+                    }
+                    Some("tab" | "ptab" | "br" | "cr" | "noBreakHyphen") if self.in_code() => self.held(),
+                    Some("tab" | "ptab") if !self.open_runs.is_empty() => self.mark("\t"),
+                    Some("br" | "cr") if !self.open_runs.is_empty() => self.mark("\n"),
                     Some("noBreakHyphen") => self.mark("-"),
                     Some("rPr" | "proofErr" | "lastRenderedPageBreak") => {}
                     Some("commentRangeStart") => self.opening.extend(self.attr(&e, "id")),
@@ -443,9 +495,8 @@ impl Walker<'_> {
                     match e.name().into_inner().strip_prefix(self.prefix) {
                         Some("p") => self.end_paragraph(),
                         Some("r") => {
-                            if let Some((mut r, _)) = self.run.take() {
-                                r.all.end = at;
-                                self.out.runs.push(r);
+                            if let Some((r, _)) = self.open_runs.pop() {
+                                self.out.runs[r].all.end = at;
                             }
                         }
                         Some("tc") if self.tables == 1 => self.edge(" |", false),
@@ -476,26 +527,43 @@ impl Walker<'_> {
         settings.and_then(|s| s.split_once("sdtPr>")).is_some_and(|(s, _)| s.contains(&format!("\"{PAGES}\"")))
     }
 
-    fn piece(&mut self, e: &BytesStart, tag: Range<usize>, outer: Range<usize>) {
+    fn in_code(&self) -> bool {
+        self.fields.contains(&true)
+    }
+
+    fn piece(&mut self, e: &BytesStart, tag: Range<usize>, outer: Range<usize>) -> Result<(), String> {
         let keeps = e.attributes().flatten().any(|a| a.key.as_ref() == "xml:space" && a.value.as_ref() == "preserve");
         let inside = &self.xml[outer.clone()];
+        // A comment or a CDATA block. Marks cannot be put in it safely.
+        if inside.contains('<') {
+            return Err(UNUSUAL.into());
+        }
+        // Only these are hidden. Others, such as a no-break space, are shown.
+        const HIDDEN: [char; 4] = [' ', '\t', '\r', '\n'];
         let raw = if keeps {
             outer.clone()
         } else {
-            let start = outer.start + (inside.len() - inside.trim_start().len());
-            start..start + inside.trim().len()
+            let start = outer.start + (inside.len() - inside.trim_start_matches(HIDDEN).len());
+            start..start + inside.trim_matches(HIDDEN).len()
         };
-        let text = self.push(&decode(&self.xml[raw.clone()]).map(|(c, _)| c).collect::<String>());
-        let Some((_, held)) = &self.run else { return };
-        let first = *held == 0;
+        if self.in_code() {
+            self.held();
+            return Ok(());
+        }
+        // Word shows a line break inside the text as a space.
+        let shown = |c: char| if HIDDEN.contains(&c) { ' ' } else { c };
+        let text = self.push(&decode(&self.xml[raw.clone()]).map(|(c, _)| shown(c)).collect::<String>());
+        let Some((run, held)) = self.open_runs.last().copied() else { return Ok(()) };
+        let first = held == 0;
         self.held();
         if !text.is_empty() {
-            self.out.pieces.push(Piece { text, raw, outer, tag, run: self.out.runs.len(), first, last: true });
+            self.out.pieces.push(Piece { text, raw, outer, tag, run, first, last: true });
         }
+        Ok(())
     }
 
     fn new<'b>(xml: &'b str, prefix: &'b str, settings: &'b mut Settings) -> Walker<'b> {
-        Walker { xml, prefix, settings, out: Walk::default(), before: String::new(), opening: Vec::new(), tables: 0, paragraph: None, run: None }
+        Walker { xml, prefix, settings, out: Walk::default(), before: String::new(), opening: Vec::new(), tables: 0, paragraph: None, open_runs: Vec::new(), fields: Vec::new(), boxes: 0 }
     }
 }
 
@@ -550,7 +618,7 @@ pub struct Document {
 impl Document {
     pub fn read(file: &[u8]) -> Result<Document, String> {
         let package = Package::open(file)?;
-        let no_text = || "This .docx file has no Word text in it.".to_string();
+        let no_text = || UNUSUAL.to_string();
         let top = links(&package, "")?.into_iter().find(|l| l.kind.ends_with("/officeDocument")).ok_or_else(no_text)?;
         let link_base = top.kind.trim_end_matches("officeDocument").to_string();
         let main = top.target;

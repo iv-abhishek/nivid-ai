@@ -3,10 +3,10 @@
 
 use super::comments::{Comment, shorten};
 use super::read::{Document, Piece, decode};
-use super::xml::{links_of, prefix};
+use super::xml::{UNUSUAL, links_of, prefix};
 use crate::Data;
 use regex::Regex;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::LazyLock;
 
@@ -60,10 +60,17 @@ impl Document {
         Some((raw, Some(p)))
     }
 
+    /// An older file copy can leave its bookmarks behind, and names must differ.
+    fn first_name(&self) -> usize {
+        static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"["']_Nivid(\d{1,9})["']"#).expect("valid pattern"));
+        numbers(&NAME, &self.xml).max().map_or(1, |n| n + 1)
+    }
+
     /// The document with the marks of the comments and the added pages.
     fn marked(&self, comments: &[Comment], first_id: usize, pages: &str) -> Result<String, String> {
-        static BOOKMARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"bookmarkStart\b[^>]*?\bid="(\d+)""#).expect("valid pattern"));
-        let next_bookmark = BOOKMARK.captures_iter(&self.xml).filter_map(|c| c[1].parse::<usize>().ok()).max().map_or(0, |n| n + 1);
+        static BOOKMARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"bookmark(?:Start|End)\b[^>]*?\bid\s*=\s*["'](\d+)"#).expect("valid pattern"));
+        let next_bookmark = free_ids(numbers(&BOOKMARK, &self.xml), comments.len());
+        let names = self.first_name();
         let mut marks: BTreeMap<usize, Mark> = BTreeMap::new();
         for (n, at) in comments.iter().enumerate().filter_map(|(n, c)| Some((n, c.at.clone()?))) {
             let (id, bookmark) = (first_id + n, next_bookmark + n);
@@ -72,7 +79,7 @@ impl Document {
             };
             let start = marks.entry(from).or_default();
             start.split = start.split.or(split_from);
-            start.starts += &format!("<{P}bookmarkStart {P}id=\"{bookmark}\" {P}name=\"{}\"/><{P}commentRangeStart {P}id=\"{id}\"/>", bookmark_name(n));
+            start.starts += &format!("<{P}bookmarkStart {P}id=\"{bookmark}\" {P}name=\"{}\"/><{P}commentRangeStart {P}id=\"{id}\"/>", bookmark_name(names + n));
             let end = marks.entry(to).or_default();
             end.split = end.split.or(split_to);
             end.ends += &format!("<{P}commentRangeEnd {P}id=\"{id}\"/><{P}bookmarkEnd {P}id=\"{bookmark}\"/><{P}r><{P}commentReference {P}id=\"{id}\"/></{P}r>");
@@ -97,7 +104,7 @@ impl Document {
             edits.push((p.tag.start..p.raw.start, format!("<{P}t xml:space=\"preserve\">")));
             edits.push((p.raw.end..p.outer.end, String::new()));
         }
-        let end = self.walk.end.ok_or("This .docx file has no Word text in it.")?;
+        let end = self.walk.end.ok_or(UNUSUAL)?;
         edits.push((end..end, pages.into()));
         edits.sort_by_key(|(r, _)| (r.start, r.end));
         let mut out = String::with_capacity(self.xml.len() + edits.iter().map(|(_, s)| s.len()).sum::<usize>());
@@ -113,11 +120,15 @@ impl Document {
 
     /// The file with these comments, the help page and the summary.
     pub fn file_copy(&self, data: &Data, comments: &[Comment]) -> Result<Vec<u8>, String> {
-        let first_id = self.comments().iter().filter_map(|c| c.id.parse::<usize>().ok()).max().map_or(0, |n| n + 1);
+        static COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"comment(?:RangeStart|RangeEnd|Reference)\b[^>]*?\bid\s*=\s*["'](\d+)"#).expect("valid pattern"));
+        let used = self.comments().iter().filter_map(|c| c.id.parse().ok()).chain(numbers(&COMMENT, &self.xml));
+        let first_id = free_ids(used, comments.len());
         let mut changed = BTreeMap::new();
         changed.insert(self.main.clone(), self.marked(comments, first_id, &self.pages(data, comments))?);
-        if !comments.is_empty() {
-            let new: String = comments.iter().enumerate().map(|(n, c)| comment(c, first_id + n, &data.comments.initials)).collect();
+        // A comment without a place is only in the summary.
+        let placed = comments.iter().enumerate().filter(|(_, c)| c.at.is_some());
+        let new: String = placed.map(|(n, c)| comment(c, first_id + n, &data.comments.initials)).collect();
+        if !new.is_empty() {
             self.put_comments(&new, &mut changed)?;
         }
         self.package.with(changed)
@@ -127,28 +138,26 @@ impl Document {
         if let Some(name) = &self.comments_part
             && let Some(xml) = self.package.part(name)?
         {
-            let p = prefix(&xml).map(|(p, _)| p).ok_or("The comments of the file cannot be read.")?;
-            let close = format!("</{p}comments>");
-            let xml = match xml.rfind(&close) {
-                Some(at) => format!("{}{}{}", &xml[..at], new.replace(P, &p), &xml[at..]),
-                // An empty list: "<w:comments .../>".
-                None => {
-                    let at = xml.rfind("/>").ok_or("The comments of the file cannot be read.")?;
-                    format!("{}>{}{close}", &xml[..at], new.replace(P, &p))
-                }
-            };
-            changed.insert(name.clone(), xml);
+            prefix(&xml).ok_or(UNUSUAL)?;
+            changed.insert(name.clone(), add_inside(&xml, "comments", |p| new.replace(P, p))?);
             return Ok(());
         }
         let dir = self.main.rsplit_once('/').map_or(String::new(), |(d, _)| format!("{d}/"));
         let free = |name: &String| matches!(self.package.part(name), Ok(None));
         let names = std::iter::once(format!("{dir}comments.xml")).chain((1..).map(|n| format!("{dir}comments{n}.xml")));
-        let name = names.take(100).find(free).ok_or("There is no free name for the comments.")?;
+        let linked = self.comments_part.clone();
+        let is_linked = linked.is_some();
+        let name = linked.or_else(|| names.take(100).find(free)).ok_or(UNUSUAL)?;
         let body = new.replace(P, "w:");
         changed.insert(name.clone(), format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:comments xmlns:w=\"{}\">{body}</w:comments>", self.namespace));
 
         let types = self.package.part("[Content_Types].xml")?.unwrap_or_default();
-        changed.insert("[Content_Types].xml".into(), add_inside(&types, "Types", |p| format!("<{p}Override PartName=\"/{name}\" ContentType=\"{CONTENT_TYPE}\"/>"))?);
+        if !types.contains(&format!("\"/{name}\"")) {
+            changed.insert("[Content_Types].xml".into(), add_inside(&types, "Types", |p| format!("<{p}Override PartName=\"/{name}\" ContentType=\"{CONTENT_TYPE}\"/>"))?);
+        }
+        if is_linked {
+            return Ok(());
+        }
 
         let list = links_of(&self.main);
         let links = self.package.part(&list)?.unwrap_or_else(|| "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>".into());
@@ -185,6 +194,7 @@ impl Document {
         const WIDTHS: [usize; 6] = [1100, 1100, 700, 2200, 2700, 1200];
         let t = &data.comments;
         let cell = |n: usize, inside: &str| format!("<{P}tc><{P}tcPr><{P}tcW {P}w=\"{}\" {P}type=\"dxa\"/></{P}tcPr><{P}p>{inside}</{P}p></{P}tc>", WIDTHS[n]);
+        let names = self.first_name();
         let mut rows: Vec<(usize, usize, String)> = Vec::new();
         for (n, c) in comments.iter().enumerate() {
             let unknown = run("\u{2013}", false);
@@ -192,7 +202,7 @@ impl Document {
             // so when the file opens ("dirty"): with many comments on a long document it hangs.
             // The page marks that Word leaves in a file are not used: they can be pages out.
             let page = match c.at {
-                Some(_) => format!("<{P}fldSimple {P}instr=\" PAGEREF {} \\h \">{unknown}</{P}fldSimple>", bookmark_name(n)),
+                Some(_) => format!("<{P}fldSimple {P}instr=\" PAGEREF {} \\h \">{unknown}</{P}fldSimple>", bookmark_name(names + n)),
                 None => unknown,
             };
             let clause = c.at.as_ref().map_or(String::new(), |r| self.clause_at(r.start));
@@ -216,7 +226,23 @@ impl Document {
 }
 
 fn bookmark_name(n: usize) -> String {
-    format!("_Nivid{}", n + 1)
+    format!("_Nivid{n}")
+}
+
+fn numbers<'a>(pattern: &'a Regex, xml: &'a str) -> impl Iterator<Item = usize> + 'a {
+    pattern.captures_iter(xml).filter_map(|c| c[1].parse().ok())
+}
+
+/// The start of the first run of ids that are not used.
+fn free_ids(used: impl Iterator<Item = usize>, count: usize) -> usize {
+    let mut start = 0;
+    for id in used.collect::<BTreeSet<_>>() {
+        if id >= start + count {
+            break;
+        }
+        start = id + 1;
+    }
+    start
 }
 
 fn comment(c: &Comment, id: usize, initials: &str) -> String {
@@ -232,7 +258,7 @@ fn add_inside(xml: &str, root: &str, new: impl Fn(&str) -> String) -> Result<Str
         return Ok(format!("{}{}{}", &xml[..at], new(&c[1]), &xml[at..]));
     }
     let empty = Regex::new(&format!(r"<((?:\w+:)?){root}\b([^>]*)/>\s*$")).map_err(|e| e.to_string())?;
-    let c = empty.captures(xml).ok_or("The Word file is damaged: a list of its parts cannot be read.")?;
+    let c = empty.captures(xml).ok_or(UNUSUAL)?;
     let at = c.get(0).map_or(xml.len(), |m| m.start());
     Ok(format!("{}<{}{root}{}>{}</{}{root}>", &xml[..at], &c[1], &c[2], new(&c[1]), &c[1]))
 }

@@ -24,7 +24,12 @@ impl Node {
     pub fn parse(xml: &str) -> Result<Node, String> {
         let mut reader = Reader::from_str(xml);
         let mut open = vec![Node::default()];
+        // No real part is nested like this. It stops a file made to fill the memory.
+        const DEEPEST: usize = 500;
         loop {
+            if open.len() > DEEPEST {
+                return Err(UNUSUAL.into());
+            }
             match reader.read_event().map_err(|e| e.to_string())? {
                 Event::Start(e) => open.push(Node::of(&e)),
                 Event::Empty(e) => {
@@ -95,15 +100,23 @@ pub fn unescape(s: &str) -> String {
     quick_xml::escape::unescape(s).map_or_else(|_| s.to_string(), |c| c.into_owned())
 }
 
+pub const UNUSUAL: &str = "The file has an unusual form that Nivid cannot read safely. Open it in Word, save it again as .docx and try once more.";
+
 /// The prefix that a part uses for Word's own elements, such as "w:", and their namespace.
+/// None: there is no element, or it has no prefix. Its attributes could not be written then.
 pub fn prefix(xml: &str) -> Option<(String, &'static str)> {
     let mut reader = Reader::from_str(xml);
     loop {
-        let (Event::Start(e) | Event::Empty(e)) = reader.read_event().ok()? else { continue };
+        let e = match reader.read_event().ok()? {
+            Event::Start(e) | Event::Empty(e) => e,
+            Event::Eof => return None,
+            _ => continue,
+        };
+        let own = e.name().into_inner().split_once(':')?.0.to_string();
         return e.attributes().flatten().find_map(|a| {
             let space = NAMESPACES.into_iter().find(|n| *n == a.value.as_ref())?;
             let name = a.key.as_ref().strip_prefix("xmlns")?.trim_start_matches(':').to_string();
-            Some((if name.is_empty() { name } else { name + ":" }, space))
+            (name == own).then_some((name + ":", space))
         });
     }
 }
@@ -121,7 +134,11 @@ impl Package {
         let bad = || "This is not a .docx file that Nivid can read. Open it in Word and save it as .docx, without a password.".to_string();
         ZipArchive::new(Cursor::new(bytes)).map_err(|_| bad())?;
         let p = Package { bytes: bytes.to_vec() };
-        if p.part("[Content_Types].xml")?.is_none() { Err(bad()) } else { Ok(p) }
+        match p.part("[Content_Types].xml")? {
+            None => Err(bad()),
+            Some(types) if types.contains("macroEnabled") => Err("This file can hold macros. Open it in Word and save it as .docx first.".into()),
+            Some(_) => Ok(p),
+        }
     }
 
     pub fn part(&self, name: &str) -> Result<Option<String>, String> {
