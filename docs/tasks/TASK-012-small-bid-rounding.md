@@ -30,9 +30,9 @@
 | 1 | In every row but the lowest, the step is at most one tenth of the smallest amount in the row |
 | 2 | Each limit between two rows is on a step of both, so a larger amount never gives a smaller figure |
 | 3 | From a bid of Rs. 1 lakh up, each figure in Rs. is within 5% of the exact one, and never zero |
-| 4 | No figure asks for more than the bid value unless its ratio is above 1 |
+| 4 | With a ratio of up to 0.95, no figure asks for more than the bid value. Closer to 1, only rounding may put it above, by at most 5% |
 | 5 | A draft for a small bid shows these figures, and the document checks agree with it |
-| 6 | The command line shows a small figure in full, not cut to two places |
+| 6 | The command line and the messages of the checks show a small amount in full, not cut |
 | 7 | The optional round-down also uses the small steps |
 
 ## Not in this task

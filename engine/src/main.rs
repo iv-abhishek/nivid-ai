@@ -163,7 +163,7 @@ fn print_security(s: &Security) {
     let name = if s.topic == Topic::Emd { "EMD" } else { "PBG" };
     let range = format!("allowed {}", range_text(s.min_pct, s.max_pct));
     let text = match (s.status, s.pct, s.amount_cr) {
-        (Status::Set, Some(pct), Some(cr)) => format!("Rs. {:.2} lakh = {pct}% of the estimated value; {range}", cr * 100.0),
+        (Status::Set, Some(pct), Some(cr)) => format!("{} = {pct}% of the estimated value; {range}", money(cr)),
         (Status::NotDue, ..) => "not due".into(),
         (Status::NoRule, ..) => "the rule table does not cover this buyer, route and date".into(),
         _ => {

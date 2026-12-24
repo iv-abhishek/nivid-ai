@@ -690,7 +690,7 @@ fn project_value(p: &Project, field: Field) -> Option<Value> {
 impl Reading {
     fn of_project(value: Value) -> Reading {
         let text = match &value {
-            Value::Money(x) => format!("Rs. {} crore", (x * 1e4).round() / 1e4),
+            Value::Money(x) => crate::money(*x),
             Value::Percent(x) => format!("{x}%"),
             Value::Days(d, _) => format!("{d} days"),
             Value::Months(m) => format!("{m} months"),

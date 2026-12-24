@@ -91,13 +91,19 @@ fn row_3_a_figure_stays_close_to_the_exact_one() {
 }
 
 #[test]
-fn row_4_no_figure_is_above_the_bid_unless_its_ratio_is_above_one() {
+fn row_4_no_figure_is_above_the_bid_up_to_a_ratio_of_95_percent() {
     let d = data();
     let mut tried = 0;
     for value in bids() {
-        for f in amounts(&d, &project(value)).iter().filter(|f| f.ratio <= 0.9) {
-            assert!(f.value <= value, "{} asks for {} in a bid of {value}", f.id, f.value);
-            tried += 1;
+        for ratio in [0.5, 0.9, 0.95, 0.96, 1.0] {
+            let mut p = project(value);
+            p.ratio_overrides.insert("bidder_turnover".into(), ratio);
+            for f in amounts(&d, &p).iter().filter(|f| f.ratio <= 1.0) {
+                // Above 0.95 the exact figure is so close to the bid that rounding alone can pass it.
+                let most = if f.ratio <= 0.95 { value } else { value * (1.0 + SHARE) };
+                assert!(f.value <= most + 1e-9, "{} asks for {} in a bid of {value}, ratio {}", f.id, f.value, f.ratio);
+                tried += 1;
+            }
         }
     }
     assert!(tried > 1000);
@@ -107,11 +113,12 @@ fn row_4_no_figure_is_above_the_bid_unless_its_ratio_is_above_one() {
 fn row_5_the_draft_of_a_small_bid_shows_the_small_figures() {
     let d = data();
     let templates = Templates::load(&d, &data_dir()).unwrap();
+    let mut shown = 0;
     for channel in ["gem", "outside_gem"] {
         for value in [0.012, 0.032, 0.047, 0.21] {
             let p: Project = serde_json::from_value(json!({
                 "value_cr": value, "quantity": 100, "items": {"Item A": 100}, "ratio_overrides": {"oem_turnover": 2},
-                "terms": {"rule_set": "central", "channel": channel, "method": "bid", "bid_date": "2026-12-24"},
+                "terms": {"rule_set": "central", "channel": channel, "method": "bid", "bid_date": "2026-12-24", "emd_pct": 2, "pbg_pct": 4},
                 "document": {"type": "goods", "values": {"bid_title": "Supply of Item A"}}
             }))
             .unwrap();
@@ -121,9 +128,17 @@ fn row_5_the_draft_of_a_small_bid_shows_the_small_figures() {
                 assert!(text.contains(&format!("at least {}", money(f.value))), "{channel} {value}: {} = {}", f.id, money(f.value));
             }
             assert!(!x.notes.iter().any(|n| n.contains("round to zero")), "{:?}", x.notes);
+            // GeM takes no EMD for the smallest bids; the draft then shows no amount.
+            for s in securities(&d, &p).unwrap().iter().filter(|s| s.topic == Topic::Emd) {
+                assert_eq!(text.contains(&money(value * 0.02)), s.status == Status::Set, "{channel} {value}: {s:?}");
+                shown += usize::from(s.status == Status::Set);
+            }
             assert!(!x.findings.iter().any(|f| f.rule == "R017"), "the checks agree with the draft: {:?}", x.findings);
+            let wrong = check_figures(&d, &p, &figures_map(&compute(&d, &p)));
+            assert!(wrong.is_empty(), "the engine's own figures break a rule: {wrong:?}");
         }
     }
+    assert!(shown > 4, "an EMD is due in most of these");
 }
 
 #[test]
@@ -151,4 +166,28 @@ fn row_7_rounding_down_uses_the_small_steps_too() {
             assert!(f.value > 0.0 && f.raw - f.value <= f.raw * 2.0 * SHARE + 1e-9, "{}: {} is too far below {}", f.id, f.value, f.raw);
         }
     }
+}
+
+#[test]
+fn row_6_the_other_commands_and_messages_show_a_small_amount_in_full() {
+    let project = json!({"value_cr": 0.012, "quantity": 10, "terms": {
+        "rule_set": "central", "channel": "outside_gem", "method": "bid", "bid_date": "2026-12-24", "emd_pct": 2}});
+    let file = std::env::temp_dir().join(format!("nivid-rounding-{}.json", std::process::id()));
+    std::fs::write(&file, project.to_string()).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_nivid-engine")).arg("--data").arg(data_dir()).arg("terms").arg(&file).output().unwrap();
+    std::fs::remove_file(&file).unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("Rs. 0.024 lakh = 2%"), "{text}");
+
+    let p: Project = serde_json::from_value(project).unwrap();
+    let found = check_document(&data(), Some(&p), "EMD Amount: Rs. 2,900").unwrap();
+    let r = found.iter().find(|f| f.rule == "R017").expect("the amounts differ");
+    assert!(r.detail.contains("Rs. 0.024 lakh"), "{}", r.detail);
+}
+
+#[test]
+fn money_is_exact_to_the_rupee() {
+    assert_eq!(money(7.1234567), "Rs. 7.1234567 crore");
+    assert_eq!(money(0.0000001), "Rs. 0.00001 lakh");
+    assert_eq!(money(1.0), "Rs. 1 crore");
 }
