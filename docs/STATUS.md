@@ -18,5 +18,6 @@ Updated by the report-writer agent at the end of every step.
 | TASK-008 Templates by tier | built, waiting for owner | [#17](https://github.com/iv-abhishek/nivid-ai/pull/17) | 2026-12-23 |
 | TASK-010 Bidder forms for T1 and T2 | built, waiting for owner | [#18](https://github.com/iv-abhishek/nivid-ai/pull/18) | 2026-12-23 |
 | TASK-011 Body sections for T1 and T2 | built, waiting for owner | [#19](https://github.com/iv-abhishek/nivid-ai/pull/19) | 2026-12-24 |
+| TASK-012 Smaller rounding step for small amounts | built, waiting for owner | (PR to be linked) | 2026-12-24 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
 | TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |

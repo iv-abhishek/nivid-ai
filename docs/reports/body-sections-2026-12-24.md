@@ -69,6 +69,8 @@ With every blank filled by a short answer, a T2 body has 2,795 to 3,427 words. T
 
 ## For your decision (okay / not okay)
 
+**Owner, 24.12.2026: okay to all three.** Point 3 is done in TASK-012.
+
 1. **Money held back together with a PBG:** keep it possible, but only if the department enters an amount? Recommended: okay. On GeM, check it against the PBG limit in row PBG-02.
 2. **Open questions in the clauses:** answer them when you fill in the [verification sheet](../verify/TASK-011.md), under "To check"? Recommended: okay. The clauses block publishing until then.
 3. **Next task:** the smaller rounding step for very small bids, which you have already approved? Recommended: okay.
