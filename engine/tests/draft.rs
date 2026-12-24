@@ -27,7 +27,10 @@ fn read(name: &str) -> Value {
 
 /// The data with one file edited, loaded from a copy.
 fn load_with(name: &str, file: &str, edit: impl Fn(&mut Value)) -> Result<(Data, Templates), String> {
-    let dir = std::env::temp_dir().join(format!("nivid-draft-{name}-{}", std::process::id()));
+    // Tests run side by side, so each call has a folder of its own, also when two use the same name.
+    static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let run = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("nivid-draft-{name}-{}-{run}", std::process::id()));
     std::fs::create_dir_all(dir.join("templates")).unwrap();
     for sub in ["", "templates"] {
         for f in std::fs::read_dir(data_dir().join(sub)).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {

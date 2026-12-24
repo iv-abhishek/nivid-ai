@@ -2,9 +2,13 @@
 
 use std::path::Path;
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn terms(name: &str, project: &str, more: &[&str]) -> Output {
-    let file = std::env::temp_dir().join(format!("nivid-cli-{name}-{}.json", std::process::id()));
+    // Tests run side by side, so each run has a file of its own, also when two use the same name.
+    static RUN: AtomicUsize = AtomicUsize::new(0);
+    let run = RUN.fetch_add(1, Ordering::Relaxed);
+    let file = std::env::temp_dir().join(format!("nivid-cli-{name}-{}-{run}.json", std::process::id()));
     std::fs::write(&file, project).unwrap();
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data");
     let out = Command::new(env!("CARGO_BIN_EXE_nivid-engine")).arg("--data").arg(data).arg("terms").arg(&file).args(more).output().unwrap();
