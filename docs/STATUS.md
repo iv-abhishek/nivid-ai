@@ -22,3 +22,4 @@ Updated by the report-writer agent at the end of every step.
 | TASK-012 Smaller rounding step for small amounts | built, waiting for owner | [#20](https://github.com/iv-abhishek/nivid-ai/pull/20) | 2026-12-24 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
 | TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |
+| TASK-W1 Word comments | draft, waiting for owner | [#10](https://github.com/iv-abhishek/nivid-ai/pull/10) | 2026-12-23 |
