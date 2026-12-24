@@ -1,6 +1,6 @@
 # TASK-013 — Round-down never goes above the nearest step
 
-**Status: building. Approved by the owner on 24.12.2026 (TASK-012 report, decision 1). It is built on TASK-012, pull request #20.**
+**Status: built, waiting for the owner's review. Approved by the owner on 24.12.2026 (TASK-012 report, decision 1). It is built on TASK-012, pull request #20.**
 
 **Goal:** the optional "round down" never gives a larger figure than normal rounding. Today it can, above about Rs. 50 crore: there 0.5% of the figure is more than half a step. A bid of Rs. 13.06 crore with an OEM ratio of 4 gives Rs. 52.5 crore, where normal rounding gives Rs. 52 crore, and the engine then reports its own figure as over the limit.
 
