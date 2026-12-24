@@ -428,6 +428,12 @@ impl Walker<'_> {
                             }
                             continue;
                         }
+                        // Usually written without an end tag, but a form field has its settings inside.
+                        Some("fldChar" | "tab" | "ptab" | "br" | "cr" | "noBreakHyphen") => {
+                            skip()?;
+                            self.sign(&e);
+                            continue;
+                        }
                         Some("txbxContent") => {
                             const DEEPEST: usize = 10;
                             let inner = skip()?;
@@ -467,18 +473,7 @@ impl Walker<'_> {
                     }
                     Some("pPr") => self.start_with(None, None, false),
                     Some("sectPr") if body.is_some_and(|b| depth == b + 1) => self.out.end = Some(from),
-                    Some("fldChar") => {
-                        self.held();
-                        match self.attr(&e, "fldCharType").as_deref() {
-                            Some("begin") => self.fields.push(true),
-                            Some("separate") => self.fields.iter_mut().last().into_iter().for_each(|code| *code = false),
-                            _ => drop(self.fields.pop()),
-                        }
-                    }
-                    Some("tab" | "ptab" | "br" | "cr" | "noBreakHyphen") if self.in_code() => self.held(),
-                    Some("tab" | "ptab") if !self.open_runs.is_empty() => self.mark("\t"),
-                    Some("br" | "cr") if !self.open_runs.is_empty() => self.mark("\n"),
-                    Some("noBreakHyphen") => self.mark("-"),
+                    Some("fldChar" | "tab" | "ptab" | "br" | "cr" | "noBreakHyphen") => self.sign(&e),
                     Some("rPr" | "proofErr" | "lastRenderedPageBreak") => {}
                     Some("commentRangeStart") => self.opening.extend(self.attr(&e, "id")),
                     Some("commentRangeEnd") => {
@@ -525,6 +520,29 @@ impl Walker<'_> {
     fn own_pages(&self, inside: &str) -> bool {
         let settings = inside.trim_start().strip_prefix(&format!("<{}sdtPr>", self.prefix));
         settings.and_then(|s| s.split_once("sdtPr>")).is_some_and(|(s, _)| s.contains(&format!("\"{PAGES}\"")))
+    }
+
+    /// A sign that stands in a run beside the text.
+    fn sign(&mut self, e: &BytesStart) {
+        let shown = match self.name(e) {
+            Some("fldChar") => {
+                self.held();
+                match self.attr(e, "fldCharType").as_deref() {
+                    Some("begin") => self.fields.push(true),
+                    Some("separate") => self.fields.iter_mut().last().into_iter().for_each(|code| *code = false),
+                    _ => drop(self.fields.pop()),
+                }
+                return;
+            }
+            Some("tab" | "ptab") => "\t",
+            Some("br" | "cr") => "\n",
+            _ => "-",
+        };
+        if self.in_code() || self.open_runs.is_empty() {
+            self.held();
+        } else {
+            self.mark(shown);
+        }
     }
 
     fn in_code(&self) -> bool {
@@ -638,7 +656,13 @@ impl Document {
             }
             seen.push(l.target.clone());
             let Some(x) = package.part(&l.target)? else { continue };
-            let Some((p, _)) = prefix(&x) else { continue };
+            let Some((p, _)) = prefix(&x) else {
+                // An empty part has nothing to read. Anything else is not left out in silence.
+                if x.contains("xmlns") {
+                    return Err(UNUSUAL.into());
+                }
+                continue;
+            };
             let part = Walker::new(&x, &p, &mut settings).walk()?;
             outside += &format!("{}\n{}\n", part.text.trim_end(), part.outside.trim_end());
         }

@@ -136,7 +136,10 @@ impl Package {
         let p = Package { bytes: bytes.to_vec() };
         match p.part("[Content_Types].xml")? {
             None => Err(bad()),
-            Some(types) if types.contains("macroEnabled") => Err("This file can hold macros. Open it in Word and save it as .docx first.".into()),
+            // The type of the document itself. An embedded sheet may have macros of its own.
+            Some(types) if types.contains("macroEnabled.main+xml") || types.contains("wordprocessingml.template.main+xml") => {
+                Err("This file is a template or can hold macros. Open it in Word and save it as .docx first.".into())
+            }
             Some(_) => Ok(p),
         }
     }

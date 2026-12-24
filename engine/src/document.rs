@@ -609,6 +609,18 @@ impl Document<'_> {
 pub fn check_document(data: &Data, project: Option<&Project>, text: &str) -> Result<Vec<Finding>, String> {
     let lines: Vec<&str> = text.lines().collect();
     let places = layout(data, &lines);
+    check(data, project, text, lines, places)
+}
+
+/// The same for text of headers, footers, notes and text boxes. It does not show whether such
+/// a line belongs to a form, so the user is asked who fills its blanks.
+pub(crate) fn check_outside(data: &Data, text: &str) -> Result<Vec<Finding>, String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let places = lines.iter().map(|_| Place { filler: Filler::Unclear, ..Place::default() }).collect();
+    check(data, None, text, lines, places)
+}
+
+fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Vec<&'a str>, places: Vec<Place>) -> Result<Vec<Finding>, String> {
     let doc = Document { table: &data.document, text, lines, places };
     let mut out = Vec::new();
     for r in &data.rules {

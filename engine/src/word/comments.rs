@@ -246,9 +246,11 @@ impl Document {
         let edge = |c: char| c.is_whitespace() || c == '|';
         let whole = text.get(at.clone())?;
         let mut words = whole.trim_start_matches(edge);
-        // ". The buyer", but not "......", which is a blank.
-        if let Some(rest) = words.strip_prefix(['.', ',', ';', ':']).filter(|r| r.starts_with(char::is_whitespace)) {
-            words = rest.trim_start_matches(edge);
+        // ". The buyer" or ":......", but not "......", which is a blank, or ".5".
+        let mut letters = words.chars();
+        let (mark, next) = (letters.next(), letters.next());
+        if matches!(mark, Some('.' | ',' | ';' | ':')) && next.is_some_and(|n| mark != Some(n) && !n.is_ascii_digit()) {
+            words = words[1..].trim_start_matches(edge);
         }
         let start = at.end - words.len();
         let end = start + words.trim_end_matches(edge).len();

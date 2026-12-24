@@ -9,6 +9,7 @@ mod xml;
 pub use comments::{Comment, CommentTable, comments_for};
 pub use read::{Document, Existing};
 
+use crate::document::check_outside;
 use crate::{Data, Finding, Project, check_clause_types_with, check_document, check_terms, check_text};
 
 /// What is known about the bid, besides its document.
@@ -48,8 +49,10 @@ fn findings(data: &Data, doc: &Document, options: &Options) -> Result<Vec<Findin
         out.extend(check_terms(data, p)?);
     }
     // Comments cannot stand in these places in every version of Word.
-    let outside_checks = |f: &Finding| data.comments.outside_checks.contains(&f.rule);
-    let outside = check_text(data, &doc.outside).into_iter().chain(check_document(data, None, &doc.outside)?.into_iter().filter(outside_checks));
-    out.extend(outside.map(|f| Finding { at: None, detail: format!("{}: \"{}\"", data.comments.outside, f.detail), ..f }));
+    let mut seen = std::collections::HashSet::new();
+    let whole = check_outside(data, &doc.outside)?.into_iter().filter(|f| data.comments.outside_checks.contains(&f.rule));
+    // Word often keeps the same footer once for each section.
+    let outside = check_text(data, &doc.outside).into_iter().chain(whole).filter(|f| seen.insert((f.rule.clone(), f.detail.clone())));
+    out.extend(outside.map(|f| Finding { at: None, detail: format!("{}: {}", data.comments.outside, f.detail), ..f }));
     Ok(out)
 }

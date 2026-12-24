@@ -820,3 +820,94 @@ fn every_part_that_is_written_is_well_formed() {
         assert!(!xml.contains('\u{e000}'), "{name}");
     }
 }
+
+// ---------- faults found in the second review ----------
+
+fn with_footers(body: &str, footers: &[String]) -> Vec<u8> {
+    let names: Vec<String> = (0..footers.len()).map(|n| format!("word/footer{n}.xml")).collect();
+    let parts: Vec<(&str, &str)> = names.iter().zip(footers).map(|(n, x)| (n.as_str(), x.as_str())).collect();
+    let rels: String = (0..footers.len()).map(|n| format!(r#"<Relationship Id="rId5{n}" Type="{REL}/footer" Target="footer{n}.xml"/>"#)).collect();
+    docx_with(body, &parts, &rels, "")
+}
+
+fn footer(inside: &str) -> String {
+    format!(r#"<w:ftr xmlns:w="{W}">{}</w:ftr>"#, p(inside))
+}
+
+#[test]
+fn a_footer_that_cannot_be_read_is_never_skipped_in_silence() {
+    let x = format!(r#"<ftr xmlns="{W}"><p><r><t>TBD</t></r></p></ftr>"#);
+    assert!(try_review(&with_footers(&p("Bid for desks"), &[x])).err().expect("an error").contains("unusual form"));
+}
+
+#[test]
+fn a_blank_in_a_footer_or_text_box_is_asked_about_once_and_does_not_block() {
+    let one = footer("Signature: __________");
+    let r = review(&with_footers(&p("Bid for desks"), &[footer("Page ___ of ___"), one.clone(), one.clone(), one]));
+    let found: Vec<&Finding> = r.findings.iter().filter(|f| f.rule == "R020").collect();
+    assert_eq!(found.iter().map(|f| (f.severity.as_str(), f.blocks_publish)).collect::<Vec<_>>(), [("medium", false)]);
+    let photo = format!("<w:r><w:pict><w:txbxContent>{}</w:txbxContent></w:pict></w:r>", p("Photo ________"));
+    let r = review(&docx(&(p("Annexure 1 - Form to be filled in by the bidder") + &raw(&photo))));
+    assert!(r.findings.iter().all(|f| f.severity != "high"), "{:?}", r.findings);
+}
+
+#[test]
+fn the_same_words_in_many_footers_give_one_finding() {
+    let r = review(&with_footers(&p("Bid for desks"), &[footer("Pay the the fee"), footer("Pay the the fee")]));
+    assert_eq!(r.findings.iter().filter(|f| f.rule == "R010").count(), 1);
+}
+
+#[test]
+fn a_finding_from_a_footer_does_not_land_on_other_words() {
+    let body = p("Bid for desks") + &p("The desks shall be new and of good make.") + &p("They shall be delivered to the school.");
+    let r = review(&with_footers(&body, &[footer("Some words that come first in this footer, then the the end")]));
+    assert_eq!(comment(&r.file, "R010").1, "Bid for desks");
+}
+
+#[test]
+fn checks_that_compare_parts_leave_out_the_footers() {
+    let r = review(&with_footers(&p("Bid for desks"), &[footer("See Annexure 9 for the list")]));
+    assert!(r.findings.is_empty(), "{:?}", r.findings);
+}
+
+#[test]
+fn a_mark_before_the_words_is_not_part_of_the_comment() {
+    let f = review(&docx(&(p("Date:............ in the hall") + &p("It ends.Buyer to confirm")))).file;
+    let words: Vec<String> = comments(&f).into_iter().filter(|c| c.2.contains("R020")).map(|c| c.1).collect();
+    assert_eq!(words.len(), 2, "{words:?}");
+    assert!(words[0].starts_with("...") && words[1].starts_with("Buyer"), "{words:?}");
+}
+
+#[test]
+fn an_embedded_file_with_macros_does_not_make_the_document_one() {
+    let macro_sheet = r#"<Default Extension="xlsm" ContentType="application/vnd.ms-excel.sheet.macroEnabled.12"/>"#;
+    assert!(try_review(&docx_with(&p("the the"), &[], "", macro_sheet)).is_ok());
+    let types = part(&docx(""), "[Content_Types].xml").replace("wordprocessingml.document.main", "wordprocessingml.template.main");
+    assert!(try_review(&with_part(&docx(""), "[Content_Types].xml", &types)).err().expect("an error").contains("template"));
+}
+
+#[test]
+fn a_form_field_inside_the_code_of_another_field_is_followed() {
+    let run = |s: &str| format!("<w:r><w:t>{s}</w:t></w:r>");
+    let form = r#"<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="x"/></w:ffData></w:fldChar></w:r>"#;
+    let body = raw(&(mark("begin") + form + &mark("separate") + &run("the the") + &mark("end") + &run("the the") + &mark("separate") + &run("Shown") + &mark("end")));
+    assert_eq!(text(&docx(&body)).trim_end(), "Shown");
+}
+
+#[test]
+fn a_level_can_start_again_after_a_chosen_higher_level() {
+    let level = |n: u8, more: &str| format!(r#"<w:lvl w:ilvl="{n}"><w:start w:val="1"/><w:numFmt w:val="decimal"/>{more}<w:lvlText w:val="%{}"/></w:lvl>"#, n + 1);
+    let numbering = format!(r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="1">{}{}{}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>"#, level(0, ""), level(1, ""), level(2, r#"<w:lvlRestart w:val="1"/>"#));
+    let rels = format!(r#"<Relationship Id="rId1" Type="{REL}/numbering" Target="numbering.xml"/>"#);
+    let body: String = [0, 1, 2, 1, 2, 0, 1, 2].iter().map(|l| listed(1, *l, "x")).collect();
+    let t = text(&docx_with(&body, &[("word/numbering.xml", &numbering)], &rels, ""));
+    assert_eq!(t.split_whitespace().filter(|w| *w != "x").collect::<String>(), "11122211");
+}
+
+#[test]
+fn findings_with_the_same_start_but_another_end_stay_apart() {
+    let doc = Document::read(&docx(&p("One two three"))).unwrap();
+    let base = check_text(&data(), "the the").remove(0);
+    let c = word::comments_for(&data(), &doc, &[Finding { at: Some(0..3), ..base.clone() }, Finding { at: Some(0..7), ..base }]);
+    assert_eq!(c.iter().map(|c| c.at.clone().unwrap()).collect::<Vec<_>>(), [0..3, 0..7]);
+}
