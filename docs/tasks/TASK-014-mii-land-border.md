@@ -1,6 +1,6 @@
 # TASK-014 — Make in India and land border rows
 
-**Status: draft, 25.12.2026. Nothing is built. It waits for the owner's approval.** Asked for on #5 on 25.12.2026 as "TASK-013". That number was already used for the round-down fix, so this is TASK-014.
+**Status: approved by the owner on 25.12.2026, with all four recommended choices. It is built after TASK-W1. Nothing is built yet.** Asked for on #5 on 25.12.2026 as "TASK-013". That number was already used for the round-down fix, so this is TASK-014.
 
 **Goal:** the sections and forms on local content and on bidders from countries that share a land border rest on dated rule rows. The department no longer types limits that an order already sets.
 
@@ -99,7 +99,7 @@ Order No. 4 has no exemption for small purchases.
 | Central department, its offices and autonomous bodies | Binding: para 2, "Procuring entity" | Binding: para 6 |
 | Central PSU | Named in para 2. Para 15 adds that the ministry issues directions to those outside GFR | Binding: para 6(c) |
 | State department or body, on GeM | Only if it chooses to: GTC 4(xiii)(t), note | Binding: GTC 26 |
-| State department or body, outside GeM | Not bound by the text of the order | **For the owner.** The OM of 11.09.2023 says that the 2020 directions were issued under Article 257(1) of the Constitution. It asks States to comply |
+| State department or body, outside GeM | Not bound by the text of the order | Binding, as the owner decided on 25.12.2026. The OM of 11.09.2023 says that the 2020 directions were issued under Article 257(1) of the Constitution. It asks States to comply |
 
 ## One source of truth
 
@@ -150,9 +150,11 @@ Order No. 4 has no exemption for small purchases.
 3. Builder: classes, limits, clauses and forms.
 4. Review, report, verification sheet, pull request. Stop.
 
-It is built after TASK-W1, unless the owner says otherwise.
+It is built after TASK-W1.
 
-## Decisions for the owner
+## Decisions of the owner, 25.12.2026
+
+The owner accepted all four recommendations. The rows still start as not verified, and the copies listed above are still needed.
 
 1. **Use the orders in force** (19.07.2024 with the OM of 08.07.2025, and 23.02.2023) in place of the two that were named? Recommended: yes.
 2. **State buyers outside GeM:** is the land border order binding on them? Recommended: yes, because of the directions named in the OM of 11.09.2023. Make in India is only suggested, until a State order is supplied.
