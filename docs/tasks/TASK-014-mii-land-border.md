@@ -34,7 +34,6 @@ Order No. 4 is a scan, and its machine-read text has mistakes. One date read as 
 | MeitY notification of 07.09.2020 on electronic products, and that of 19.11.2026 | GTC 3(xix) to (xxi) says that local content of electronic products is verified under the first. The second is said to take effect six months after publication |
 | The 2026 order on suppliers of the United Kingdom | It may change who can bid. We have only a secondary source for it |
 | State orders that adopt either policy, UP first | Without them, a State department is not shown a Make in India rule as binding outside GeM. The rules catalogue has none. The larger archive of UP orders was not searched |
-| The "E2 corrigendum" clause on the auditor's certificate | Named in the request. It is not in the 12 reference RFPs. The auditor certificates there are about turnover |
 | Any amendment to Order No. 4 after 23.02.2023, if there is one | None is stored |
 
 ## Proposed rows
@@ -109,8 +108,21 @@ Order No. 4 has no exemption for small purchases.
 - `CL-23` and `FM-04` (land border) do not yet name agents or transfer of technology. The text is changed, and verified again.
 - `FM-05` (local content) asks for "a certificate, if those orders ask for it". It will say which one is needed.
 
+## A clause from the owner's own practice
+
+Supplied on #5 on 25.12.2026, from the owner's corrigendum minutes of December 2026:
+
+> A bidder / OEM claiming Class-II Local Supplier status shall submit, with the bid, a certificate from a Chartered Accountant (CA) stating the percentage of local content.
+
+It corrected a Make in India clause that did not name the proof. Bidders asked, and a corrigendum was needed.
+
+- It becomes a clause candidate: `verified: false`, source "owner's corrigendum practice". It is not a rule and is never cited as one.
+- It is a choice of the department, off by default. The default stays as in decision 4. The order asks for a self-certificate with the bid (para 9(a)), and for an accountant's certificate only above Rs. 10 crore. This clause asks for more, at any value, and only from Class-II bidders. When it is chosen, a comment says so, and the department records its reason.
+- **New document check:** a Make in India clause is there, but no proof is named. Medium. The proof can be a self-certificate or a certificate from an accountant or auditor. The words that count as proof are data.
+
 ## New inputs
 
+- Does the department want the accountant's certificate with the bid from Class-II bidders? Off by default.
 - Is this a global tender enquiry? Off by default.
 - Has a nodal ministry notified an item: a higher percentage, or Class-I only? The department enters it. Notifications for single sectors are not turned into rows here.
 - Is the quantity divisible?
@@ -136,6 +148,8 @@ Order No. 4 has no exemption for small purchases.
 | 13 | A text that cites one of the replaced orders | Suggestion that names the order in force |
 | 14 | Unverified rows | "Not verified yet", with no document, para or page |
 | 15 | The margins in the RA rows and in the new rows | Equal |
+| 16 | A Make in India clause that names no proof, and one that names a self-certificate or an accountant's certificate | Medium finding; no finding |
+| 17 | The accountant's certificate from Class-II bidders is chosen, and not chosen | The clause and a comment that it asks for more than the order; neither |
 
 ## Not in this task
 
