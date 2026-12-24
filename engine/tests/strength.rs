@@ -266,13 +266,21 @@ fn obsolete_documents_in_the_table_only_suggest() {
 #[test]
 fn the_engine_names_no_document() {
     let d = Data::load(&data_dir()).unwrap();
-    for f in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).unwrap() {
-        let text = std::fs::read_to_string(f.unwrap().path()).unwrap().to_lowercase();
+    let mut paths = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let mut files = 0;
+    while let Some(path) = paths.pop() {
+        if path.is_dir() {
+            paths.extend(std::fs::read_dir(path).unwrap().map(|f| f.unwrap().path()));
+            continue;
+        }
+        files += 1;
+        let text = std::fs::read_to_string(path).unwrap().to_lowercase();
         for r in &d.terms.rows {
             assert!(!text.contains(&r.source.document.to_lowercase()), "{}", r.source.document);
         }
         assert!(!text.contains("manual"));
     }
+    assert!(files > 10, "{files}");
 }
 
 #[test]

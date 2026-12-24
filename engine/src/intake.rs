@@ -602,7 +602,7 @@ fn find_route(data: &Data, a: &Intake, kind: &Kind, value: f64, on_gem: OnGem, o
             (RouteStatus::NotAllowed, _) => out.findings.push(choice("high", "The rules do not allow the chosen route.")),
             (RouteStatus::AgainstGuidance, Some(f)) => {
                 let base = choice(strength::SUGGESTION, "Guidance suggests another route.");
-                out.findings.push(Finding { label: f.label.clone(), level: f.level, level_label: f.level_label.clone(), source: f.source.clone(), ..base });
+                out.findings.push(Finding { kind: f.kind, label: f.label.clone(), level: f.level, level_label: f.level_label.clone(), source: f.source.clone(), ..base });
             }
             _ => {}
         }

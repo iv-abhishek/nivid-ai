@@ -2,10 +2,11 @@
 //! limits, PBG against warranty, blanks and the rupee symbol (R016 to R021).
 //! The words and patterns are in `data/document.json`.
 
-use crate::{Data, Finding, Project, Rule, finding, snippet, starts_form, terms};
+use crate::{Data, Finding, Project, Rule, finding, finding_at, snippet, starts_form, terms};
 use regex::Regex;
 use serde::{Deserialize, Deserializer};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::sync::LazyLock;
 
 // ---------- data ----------
@@ -515,6 +516,8 @@ struct Reading {
     /// The text between the label and the value, and the text after the value.
     between: String,
     after: String,
+    /// Where the value stands: in the line at first, then in the whole text. None: the project file.
+    at: Option<Range<usize>>,
 }
 
 fn read(t: &DocumentTable, m: &Measure, line: &str) -> Vec<Reading> {
@@ -558,7 +561,7 @@ fn read(t: &DocumentTable, m: &Measure, line: &str) -> Vec<Reading> {
             let written = line[start..end].trim();
             let shown = format!("{written} (\"{}\")", snippet(line, label.start().min(start)));
             let anchor = anchor.filter(|_| m.anchored).map(|(_, id)| id);
-            out.push(Reading { value, anchor, shown, between: between.into(), after: after.into() });
+            out.push(Reading { value, anchor, shown, between: between.into(), after: after.into(), at: Some(start..end) });
         }
     }
     out
@@ -575,6 +578,7 @@ impl Reading {
 
 struct Document<'a> {
     table: &'a DocumentTable,
+    text: &'a str,
     lines: Vec<&'a str>,
     places: Vec<Place>,
 }
@@ -582,7 +586,13 @@ struct Document<'a> {
 impl Document<'_> {
     fn readings(&self, m: &Measure) -> Vec<Reading> {
         let used = |p: &Place| !p.contents && !(m.body_only && self.holds_items(p));
-        self.lines.iter().zip(&self.places).filter(|(_, p)| used(p)).flat_map(|(l, _)| read(self.table, m, l)).collect()
+        self.lines.iter().zip(&self.places).filter(|(_, p)| used(p)).flat_map(|(l, _)| self.read(m, l)).collect()
+    }
+
+    fn read(&self, m: &Measure, line: &str) -> Vec<Reading> {
+        let mut found = read(self.table, m, line);
+        found.iter_mut().for_each(|x| x.at = x.at.take().map(|at| crate::place_in(self.text, line, at)));
+        found
     }
 
     fn holds_items(&self, p: &Place) -> bool {
@@ -599,7 +609,7 @@ impl Document<'_> {
 pub fn check_document(data: &Data, project: Option<&Project>, text: &str) -> Result<Vec<Finding>, String> {
     let lines: Vec<&str> = text.lines().collect();
     let places = layout(data, &lines);
-    let doc = Document { table: &data.document, lines, places };
+    let doc = Document { table: &data.document, text, lines, places };
     let mut out = Vec::new();
     for r in &data.rules {
         match r.check.as_str() {
@@ -614,25 +624,25 @@ pub fn check_document(data: &Data, project: Option<&Project>, text: &str) -> Res
             "time_limits_agree" => out.extend(data.document.events.iter().filter_map(|m| disagreement(r, m, None, doc.readings(m)))),
             "blank_or_note_outside_form" => {
                 // For a part that may be a form, the user is asked once.
-                let mut unclear: BTreeMap<&Option<PartId>, (usize, String)> = BTreeMap::new();
+                let mut unclear: BTreeMap<&Option<PartId>, (usize, String, Range<usize>)> = BTreeMap::new();
                 for (line, place) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| p.filler != Filler::Bidder && !p.contents) {
                     let Some(at) = r.regex.as_ref().and_then(|re| crate::first_hit(line, re, r.except_regex.as_ref())) else { continue };
                     if place.filler == Filler::Unclear {
-                        unclear.entry(&place.part).or_insert_with(|| (0, snippet(line, at))).0 += 1;
+                        unclear.entry(&place.part).or_insert_with(|| (0, snippet(line, at.start), crate::place_in(text, line, at))).0 += 1;
                     } else {
-                        out.push(finding(r, snippet(line, at)));
+                        out.push(finding_at(r, snippet(line, at.start), text, line, at));
                     }
                 }
-                for (part, (n, first)) in unclear {
+                for (part, (n, first, at)) in unclear {
                     let name = part.as_ref().map_or("A part".into(), |id| doc.name(id));
-                    out.push(Finding { blocks_publish: false, ..minor(r, format!("{name}: {n} line(s). First: \"{first}\"")) });
+                    out.push(Finding { blocks_publish: false, at: Some(at), ..minor(r, format!("{name}: {n} line(s). First: \"{first}\"")) });
                 }
             }
             "symbol" => {
                 let Some(re) = &r.regex else { continue };
-                let hits: Vec<(&str, usize)> = doc.lines.iter().flat_map(|l| re.find_iter(l).map(|m| (*l, m.start()))).collect();
+                let hits: Vec<(&str, Range<usize>)> = doc.lines.iter().flat_map(|l| re.find_iter(l).map(|m| (*l, m.range()))).collect();
                 if let Some((line, at)) = hits.first() {
-                    out.push(finding(r, format!("Found {} time(s). First: \"{}\"", hits.len(), snippet(line, *at))));
+                    out.push(finding_at(r, format!("Found {} time(s). First: \"{}\"", hits.len(), snippet(line, at.start)), text, line, at.clone()));
                 }
             }
             _ => {}
@@ -645,34 +655,44 @@ pub fn check_document(data: &Data, project: Option<&Project>, text: &str) -> Res
 fn minor(r: &Rule, detail: String) -> Finding {
     let f = finding(r, detail);
     match &r.minor {
-        Some(m) => Finding { severity: m.severity.clone(), message: m.message.clone(), ..f },
+        Some(m) => Finding {
+            severity: m.severity.clone(),
+            message: m.message.clone(),
+            kind: m.kind,
+            why: m.why.clone().or(f.why),
+            advice: m.advice.clone().or(f.advice),
+            ..f
+        },
         None => f,
     }
 }
 
 fn parts_mentioned(r: &Rule, doc: &Document, out: &mut Vec<Finding>) {
-    let titles: BTreeSet<&PartId> = doc.places.iter().filter(|p| p.title).filter_map(|p| p.part.as_ref()).collect();
+    let titles: BTreeMap<&PartId, &str> = doc.lines.iter().zip(&doc.places).filter(|(_, p)| p.title).filter_map(|(l, p)| Some((p.part.as_ref()?, *l))).collect();
     let rows: BTreeSet<&PartId> = doc.places.iter().filter_map(|p| p.row_title.as_ref()).collect();
     let mut named: BTreeSet<PartId> = BTreeSet::new();
-    let mut missing: BTreeMap<PartId, String> = BTreeMap::new();
+    let mut missing: BTreeMap<PartId, (&str, Range<usize>)> = BTreeMap::new();
     for (line, place) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| !p.contents && !p.title) {
         for m in mentions(doc.table, line) {
             let other = doc.table.other_document.is_match(&line[m.end..]);
             for (n, id) in m.ids.into_iter().enumerate() {
                 let body = place.part.as_ref().is_none_or(|part| *part != id && doc.table.parts[part.0].body);
-                if !titles.contains(&id) {
+                if !titles.contains_key(&id) {
                     if other || n >= m.certain || rows.contains(&id) {
                         continue;
                     }
-                    missing.entry(id).or_insert_with(|| snippet(line, m.start));
+                    missing.entry(id).or_insert((line, m.start..m.end));
                 } else if body {
                     named.insert(id);
                 }
             }
         }
     }
-    out.extend(missing.iter().map(|(id, at)| finding(r, format!("{}: \"{at}\"", doc.name(id)))));
-    out.extend(titles.into_iter().filter(|id| !named.contains(*id)).map(|id| minor(r, doc.name(id))));
+    out.extend(missing.into_iter().map(|(id, (line, at))| {
+        finding_at(r, format!("{}: \"{}\"", doc.name(&id), snippet(line, at.start)), doc.text, line, at)
+    }));
+    let unnamed = titles.into_iter().filter(|(id, _)| !named.contains(*id));
+    out.extend(unnamed.map(|(id, line)| Finding { at: Some(crate::place_in(doc.text, line, 0..line.len())), ..minor(r, doc.name(id)) }));
 }
 
 fn project_value(p: &Project, field: Field) -> Option<Value> {
@@ -696,7 +716,7 @@ impl Reading {
             Value::Months(m) => format!("{m} months"),
             Value::Place(p) => p.clone(),
         };
-        Reading { value, anchor: None, shown: format!("{text} (project file)"), between: String::new(), after: String::new() }
+        Reading { value, anchor: None, shown: format!("{text} (project file)"), between: String::new(), after: String::new(), at: None }
     }
 }
 
@@ -709,7 +729,8 @@ fn disagreement(r: &Rule, m: &Measure, own: Option<Reading>, found: Vec<Reading>
         }
     }
     let shown: Vec<&str> = kept.iter().map(|k| k.shown.as_str()).collect();
-    (kept.len() > 1).then(|| finding(r, format!("{}: {}", m.name, shown.join("; "))))
+    let at = kept.iter().find_map(|k| k.at.clone());
+    (kept.len() > 1).then(|| Finding { at, ..finding(r, format!("{}: {}", m.name, shown.join("; "))) })
 }
 
 fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Document, out: &mut Vec<Finding>) -> Result<(), String> {
@@ -739,17 +760,17 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
             continue;
         };
         if beyond < -terms::EPS {
-            out.push(finding(r, format!("The PBG ends before the warranty: {}", x.shown)));
+            out.push(Finding { at: x.at, ..finding(r, format!("The PBG ends before the warranty: {}", x.shown)) });
         } else if let Some(row) = row.as_ref().filter(|_| beyond < needed - terms::EPS) {
             let f = finding(r, format!("The PBG must last {}: {}", row.text, x.shown));
-            out.push(Finding { verified: Some(row.verified), reference: row.reference.clone(), source: Some(row.document.clone()), level: Some(row.level), level_label: data.terms.level(row.level).map(|l| l.label.clone()), ..f });
+            out.push(Finding { at: x.at, verified: Some(row.verified), reference: row.reference.clone(), source: Some(row.document.clone()), level: Some(row.level), level_label: data.terms.level(row.level).map(|l| l.label.clone()), ..f });
         }
     }
 
     let Some(warranty) = warranty else { return Ok(()) };
-    let mut items: Vec<(String, Value, String)> = Vec::new();
+    let mut items: Vec<(String, Value, String, Option<Range<usize>>)> = Vec::new();
     for (name, m) in project.iter().flat_map(|p| &p.item_warranty_months) {
-        items.push((name.clone(), Value::Months((*m).into()), format!("{m} months (project file)")));
+        items.push((name.clone(), Value::Months((*m).into()), format!("{m} months (project file)"), None));
     }
     let (mut heading, mut in_row) = ("", false);
     for (line, place) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| doc.holds_items(p) && !p.contents) {
@@ -761,15 +782,15 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
         } else if !continued && !line.trim().is_empty() && !line.contains('|') && line.chars().count() <= 100 && !crate::SENTENCE_WORD.is_match(line) {
             heading = line.trim();
         }
-        if let Some(x) = read(t, &t.item_warranty, line).into_iter().next() {
+        if let Some(x) = doc.read(&t.item_warranty, line).into_iter().next() {
             let name = if heading.is_empty() { "An item" } else { heading };
-            items.push((name.into(), x.value, x.shown));
+            items.push((name.into(), x.value, x.shown, x.at));
         }
     }
     let mut seen = BTreeSet::new();
-    for (name, value, shown) in items {
+    for (name, value, shown, at) in items {
         if !value.same(&warranty) && seen.insert((name.clone(), shown.clone())) {
-            out.push(minor(r, format!("{name}: {shown}")));
+            out.push(Finding { at, ..minor(r, format!("{name}: {shown}")) });
         }
     }
     Ok(())

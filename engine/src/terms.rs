@@ -615,6 +615,10 @@ pub(crate) fn row_finding(r: &Row, severity: &str, message: &str, detail: String
         level: Some(r.level),
         level_label: None,
         source: Some(r.source.document.clone()),
+        kind: crate::Kind::Rule,
+        why: None,
+        advice: None,
+        at: None,
     }
 }
 
@@ -633,6 +637,10 @@ pub(crate) fn plain_finding(rule: &str, severity: &str, message: &str, detail: S
         level: None,
         level_label: None,
         source: None,
+        kind: crate::Kind::Rule,
+        why: None,
+        advice: None,
+        at: None,
     }
 }
 

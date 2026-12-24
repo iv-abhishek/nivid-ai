@@ -8,6 +8,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -19,6 +20,7 @@ mod precedence;
 mod profile;
 mod strength;
 mod terms;
+pub mod word;
 pub use contract::{Agrees, ContractPoint, ContractTerm, Cover, CoverRow, Input, TermFigure, cover};
 pub use document::check_document;
 pub use draft::*;
@@ -27,6 +29,7 @@ pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType
 pub use profile::*;
 pub use strength::*;
 pub use terms::*;
+use word::CommentTable;
 
 // ---------- data files ----------
 
@@ -110,6 +113,11 @@ pub struct Rule {
     #[serde(default)]
     pub minor: Option<Minor>,
     pub severity: String,
+    #[serde(default)]
+    pub kind: Kind,
+    /// Why the point matters, and what the user can do about it. Shown in the comment.
+    pub why: String,
+    pub advice: String,
     pub level: RuleLevel,
     pub strength: Strength,
     pub source_status: SourceStatus,
@@ -125,9 +133,28 @@ pub struct Rule {
     pub decision: bool,
 }
 
+/// What a finding is. The author name of its Word comment shows it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    #[default]
+    Rule,
+    Legal,
+    Suggestion,
+    /// Something that the document needs is not there.
+    Missing,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Minor {
+    #[serde(default)]
+    pub kind: Kind,
+    /// Only where they differ from the main finding.
+    #[serde(default)]
+    pub why: Option<String>,
+    #[serde(default)]
+    pub advice: Option<String>,
     pub severity: String,
     pub message: String,
 }
@@ -219,6 +246,8 @@ pub struct Data {
     excluded: BTreeMap<String, Vec<ExcludedClause>>,
     module_ids: Vec<String>,
     document: document::DocumentTable,
+    /// How a finding reads as a Word comment.
+    pub comments: CommentTable,
 }
 
 impl Data {
@@ -292,9 +321,10 @@ impl Data {
             }
         }
         let profile: ProfileFile = serde_json::from_str(&read("profile.json")?).map_err(|e| format!("profile.json: {e}"))?;
+        let comments = CommentTable::parse(&read("comments.json")?)?;
         let types = k.types;
         let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
-        Ok(Data { intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document })
+        Ok(Data { intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {
@@ -493,12 +523,22 @@ pub struct Finding {
     /// The document behind the rule. Para and page are in `reference`, once verified.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    pub kind: Kind,
+    /// Why it matters and what to do, for the checks of `rules.json`. The words for
+    /// the other rules are in `comments.json`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub advice: Option<String>,
+    /// The words it is about, as bytes of the checked text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<Range<usize>>,
 }
 
 impl Finding {
     /// Turns the finding into a suggestion, which never warns or blocks.
     fn into_suggestion(self, document: &str, status: SourceStatus) -> Finding {
-        Finding { severity: SUGGESTION.into(), blocks_publish: false, decision: false, label: Some(suggestion_label(document, status)), ..self }
+        Finding { severity: SUGGESTION.into(), kind: Kind::Suggestion, blocks_publish: false, decision: false, label: Some(suggestion_label(document, status)), ..self }
     }
 }
 
@@ -516,11 +556,26 @@ fn finding(r: &Rule, detail: String) -> Finding {
         level: if let RuleLevel::Level(n) = r.level { Some(n) } else { None },
         level_label: if r.level == RuleLevel::Own(Own::Product) { Some(OWN_LABEL.into()) } else { None },
         source: r.document.clone(),
+        kind: r.kind,
+        why: Some(r.why.clone()),
+        advice: Some(r.advice.clone()),
+        at: None,
     };
     match r.strength {
         Strength::Binding => f,
         Strength::Advisory => f.into_suggestion(r.document.as_deref().unwrap_or(""), r.source_status),
     }
+}
+
+/// The same, on some words of a line. `line` must be a slice of `text`.
+fn finding_at(r: &Rule, detail: String, text: &str, line: &str, words: Range<usize>) -> Finding {
+    Finding { at: Some(place_in(text, line, words)), ..finding(r, detail) }
+}
+
+/// Where some bytes of `line` are in the whole text that `line` was cut from.
+fn place_in(text: &str, line: &str, words: Range<usize>) -> Range<usize> {
+    let start = line.as_ptr() as usize - text.as_ptr() as usize;
+    start + words.start..start + words.end
 }
 
 /// Checks a set of PQ figures as they appear in a draft (computed or typed by the user).
@@ -583,7 +638,7 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
                 for (line, place) in lines.iter().zip(&places) {
                     let blank = |m: &str| place.filler == document::Filler::Bidder && r.form_blank_regex.as_ref().is_some_and(|b| b.is_match(m));
                     if let Some(at) = first_hit_unless(line, re, r.except_regex.as_ref(), blank) {
-                        out.push(finding(r, snippet(line, at)));
+                        out.push(finding_at(r, snippet(line, at.start), text, line, at));
                     }
                 }
             }
@@ -591,7 +646,7 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
                 let Some(re) = &r.regex else { continue };
                 for (line, place) in lines.iter().zip(&places) {
                     if !place.in_form && let Some(m) = re.find(line) {
-                        out.push(finding(r, snippet(line, m.start())));
+                        out.push(finding_at(r, snippet(line, m.start()), text, line, m.range()));
                     }
                 }
             }
@@ -601,28 +656,31 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
                     if let Some(m) = re.find(line)
                         && !list_goes_on(&lines, i)
                     {
-                        out.push(finding(r, snippet(line, m.start())));
+                        out.push(finding_at(r, snippet(line, m.start()), text, line, m.range()));
                     }
                 }
             }
             "repeated_word" => {
                 for line in text.lines() {
                     if let Some(at) = repeated_word(line) {
-                        out.push(finding(r, snippet(line, at)));
+                        out.push(finding_at(r, snippet(line, at.start), text, line, at));
                     }
                 }
             }
             "non_english" => {
                 for line in text.lines() {
                     if let Some((i, _)) = line.char_indices().find(|(_, c)| is_indic(*c)) {
-                        out.push(finding(r, snippet(line, i)));
+                        let other = |c: char| c != '|' && (is_indic(c) || !c.is_alphanumeric());
+                        let end = line[i..].find(|c| !other(c)).map_or(line.len(), |n| i + n);
+                        out.push(finding_at(r, snippet(line, i), text, line, i..end));
                     }
                 }
             }
             "and_or_between_tests" => {
                 for cell in CELL_END.split(text) {
-                    for m in AND_BEFORE_B.find_iter(cell) {
-                        out.push(finding(r, snippet(&cell.replace('\n', " "), m.start())));
+                    for c in AND_BEFORE_B.captures_iter(cell) {
+                        let (Some(m), Some(and)) = (c.get(0), c.get(1)) else { continue };
+                        out.push(finding_at(r, snippet(&cell.replace('\n', " "), m.start()), text, cell, and.range()));
                     }
                 }
             }
@@ -655,11 +713,11 @@ pub fn check_clause_types_with(data: &Data, type_id: &str, modules: Option<&[Str
                     continue;
                 }
                 if let Some(at) = first_hit(line, &c.regex, c.except.as_ref()) {
-                    let mut detail = format!("{}: {}", c.label, snippet(line, at));
+                    let mut detail = format!("{}: {}", c.label, snippet(line, at.start));
                     if modules.is_none() && !c.allowed_with.is_empty() {
                         detail += &format!(" (allowed if the bid has the module {}; no modules are entered)", c.allowed_with.join(" or "));
                     }
-                    out.push(finding(r, detail));
+                    out.push(finding_at(r, detail, text, line, at));
                 }
             }
         }
@@ -667,18 +725,18 @@ pub fn check_clause_types_with(data: &Data, type_id: &str, modules: Option<&[Str
     Ok(out)
 }
 
-/// Start of the first match of `re` that is not inside a match of `except`.
-fn first_hit(line: &str, re: &Regex, except: Option<&Regex>) -> Option<usize> {
+/// The first match of `re` that is not inside a match of `except`.
+fn first_hit(line: &str, re: &Regex, except: Option<&Regex>) -> Option<Range<usize>> {
     first_hit_unless(line, re, except, |_| false)
 }
 
 /// The same, leaving out matches that `allowed` accepts.
-fn first_hit_unless(line: &str, re: &Regex, except: Option<&Regex>, allowed: impl Fn(&str) -> bool) -> Option<usize> {
+fn first_hit_unless(line: &str, re: &Regex, except: Option<&Regex>, allowed: impl Fn(&str) -> bool) -> Option<Range<usize>> {
     let skip: Vec<_> = except.iter().flat_map(|e| e.find_iter(line)).collect();
     re.find_iter(line)
         .filter(|m| !allowed(m.as_str()))
         .find(|m| !skip.iter().any(|s| s.start() <= m.start() && m.end() <= s.end()))
-        .map(|m| m.start())
+        .map(|m| m.range())
 }
 
 /// A new part of the document: "Annexure-C", "Section II", "Form No. 5". It is at
@@ -765,15 +823,15 @@ static AND_BEFORE_B: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)quantit\w*.{0,400}?\b(and)\b\s*\(?b\).{0,250}?(?:\bvalu|\brs\b|\u{20b9}|\bamount|\bcost)").expect("valid pattern"));
 static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\w+").expect("valid pattern"));
 
-/// Start of the first word written twice in a row, such as "any any".
+/// The first word written twice in a row, such as "any any".
 /// Numbers and single letters are ignored: they repeat in tables.
-fn repeated_word(line: &str) -> Option<usize> {
+fn repeated_word(line: &str) -> Option<Range<usize>> {
     let words: Vec<_> = WORD.find_iter(line).collect();
     words.windows(2).find_map(|w| {
         let (a, b) = (w[0], w[1]);
         let only_space_between = line[a.end()..b.start()].chars().all(char::is_whitespace);
         let is_word = a.len() > 1 && a.as_str().chars().all(char::is_alphabetic);
-        (only_space_between && is_word && a.as_str().eq_ignore_ascii_case(b.as_str())).then_some(a.start())
+        (only_space_between && is_word && a.as_str().eq_ignore_ascii_case(b.as_str())).then_some(a.start()..b.end())
     })
 }
 

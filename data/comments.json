@@ -1,0 +1,54 @@
+{
+  "_about": "How a finding reads as a Word comment. The checks of rules.json carry their own why and advice. For the rows of terms.json, the words come from the topic here. place finds the heading where a finding without words of its own belongs. The length limit is for one finding, with its id and source.",
+  "version": "2026-12-25",
+  "max_chars": 700,
+  "initials": "N",
+  "authors": {"rule": "Nivid – Rule", "legal": "Nivid – Legal", "suggestion": "Nivid – Suggestion", "missing": "Nivid – Missing"},
+  "severities": [
+    {"id": "high", "label": "High"},
+    {"id": "medium", "label": "Medium"},
+    {"id": "advisory", "label": "Advisory"},
+    {"id": "suggestion", "label": "Suggestion"}
+  ],
+  "labels": {"why": "Why it matters: ", "advice": "What you can do: ", "source": "Source: "},
+  "no_rule": "Advisory – no specific rule",
+  "not_verified": "Not verified yet",
+  "outside": "In a header, footer, footnote or text box",
+  "topics": {
+    "emd": {"why": "A wrong EMD can keep bidders out, or leave the department without cover. Bidders may question it.", "advice": "Correct the EMD or its validity. If you keep it, record the reason and the approval.", "place": "(?i)\\b(?:emd|earnest money|bid security)\\b"},
+    "pbg": {"why": "The PBG protects the department until the obligations of the contract are over.", "advice": "Correct the PBG or its validity. If you keep it, record the reason and the approval.", "place": "(?i)\\b(?:pbg|performance (?:bank )?(?:guarantee|security))\\b"},
+    "payment": {"why": "Unclear or late payment leads to higher prices and disputes.", "advice": "Correct the payment terms. If you keep them, record the reason and the approval.", "place": "(?i)\\bpayments?\\b"},
+    "ra": {"why": "The method of choosing the price must be decided before the bid is published.", "advice": "Decide on the reverse auction, and record the approval if the rule asks for one.", "place": "(?i)\\breverse auction\\b"},
+    "atc": {"why": "On GeM, an extra condition that goes against GeM's own terms may have no effect, or may be questioned.", "advice": "Remove the condition or change it. If you keep it, record the reason.", "place": "(?i)\\b(?:additional terms|atc|special conditions)\\b"},
+    "route": {"why": "A purchase by the wrong route may be questioned in audit.", "advice": "Check the route, and record the reason and the approval.", "place": "(?i)\\b(?:mode of (?:purchase|procurement|tender)|method of (?:purchase|procurement)|introduction|background)\\b"},
+    "preference": {"why": "Bidders must know before they bid whether anyone gets a preference.", "advice": "State the preference that applies, or say that none applies.", "place": "(?i)\\b(?:preference|make in india|micro and small)\\b"},
+    "contract": {"why": "The contract must agree with the rules and the terms that apply. A difference leads to disputes.", "advice": "Correct the figure or the term. If you keep it, record the reason.", "place": "(?i)\\b(?:conditions of (?:the )?contract|contract terms|terms and conditions|liquidated damages|warranty|delivery)\\b"}
+  },
+  "other": {
+    "PAY-SUM": "payment",
+    "ROUTE-CHOICE": "route"
+  },
+  "default": {"why": "The point may lead to questions from bidders or in audit.", "advice": "Check it. If you keep it, record the reason.", "place": "^$"},
+  "help": {
+    "title": "How to read Nivid comments",
+    "lines": [
+      "This page and the summary after it are only in the file copy. They are not part of the bid document.",
+      "Nivid never changes your text. It only adds comments. You decide.",
+      "The name on a comment shows its kind. In Word, open Review and filter the comments by name to see one kind at a time.",
+      "Nivid – Rule: a rule, or a check of Nivid, is touched.",
+      "Nivid – Legal: a point for a lawyer to look at.",
+      "Nivid – Suggestion: advice from an old or guidance document. It is not a binding rule.",
+      "Nivid – Missing: something that the document needs is not there, or a blank is not filled.",
+      "High: settle this before you publish. Medium: look at this, and record your reason if you keep it. Advisory and Suggestion: for your information.",
+      "If you agree, change the text. If you do not, reply to the comment with your reason and resolve it. Your reply is the record of why the text was kept.",
+      "\"Not verified yet\" means that the source of the rule has not been confirmed. Check it before you rely on it.",
+      "To fill in the page numbers in the summary, select the table and press F9. Do this again if the document changes."
+    ]
+  },
+  "summary": {
+    "title": "Findings summary",
+    "columns": ["Id", "Severity", "Page", "Clause", "Point", "Status"],
+    "pending": "Pending decision",
+    "none": "No points were found. This does not mean that the document is free of mistakes."
+  }
+}
