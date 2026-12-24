@@ -1,6 +1,6 @@
 # TASK-011 — Body sections for T1 and T2
 
-**Status: approved by the owner on 24.12.2026 ("All okay" to the four decisions in the TASK-010 report). It is built on TASK-010, pull request #18.**
+**Status: built, waiting for the owner's review. Approved by the owner on 24.12.2026 ("All okay" to the four decisions in the TASK-010 report). It is built on TASK-010, pull request #18.**
 
 **Goal:** no section of a T1 or T2 draft is a heading only. The page limit applies to the body, not to the bidder forms.
 

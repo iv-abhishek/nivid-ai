@@ -107,7 +107,7 @@ First used in: T2.
 - (Only if a PBG is taken) If the contract is given to us, we submit the performance bank guarantee in the time that the bid document gives.
 - We show our prices only in the place that the bid document gives for them.
 - The facts and documents in our bid are true and complete.
-- The person who signs this letter has the authority to sign for the bidder. We attach the proof.
+- The person who signs this letter has the authority to sign for the bidder. If the signatory is not the bidder, we attach the proof.
 - Table with the columns: Signed for the bidder; Filled in by the signatory. Rows: Signature; Name and designation; Name of the bidder; Place and date; Seal.
 
 Owner (okay / not okay):

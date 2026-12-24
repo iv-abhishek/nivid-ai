@@ -116,7 +116,7 @@ fn what_gem_settles_is_asked_only_outside_gem() {
         for id in ["bidding_process", "submission", "evaluation_process"] {
             assert!(body(&gem, id).contains("shown in the bid on GeM"), "{id}");
         }
-        assert!(body(&gem, "itb_general").contains("part of the bid on GeM"));
+        assert!(body(&gem, "itb_general").contains("also includes the bid details and the terms of GeM"));
         let filled = make(with(project(kind, "outside_gem", 2.0), &answers));
         assert!(body(&filled, "submission").contains("Way X") && !body(&filled, "submission").contains("GeM"));
         let price = body(&filled, "financial_evaluation");
@@ -146,6 +146,9 @@ fn a_bid_is_cancelled_or_rejected_only_with_reasons() {
             }
         }
         assert!(body(&x, "financial_evaluation").contains("reasons in writing"), "{name}");
+        if x.tier == "T2" {
+            assert!(body(&x, "evaluation_process").contains("gives that bidder the reasons in writing"), "{name}");
+        }
     }
 }
 
@@ -155,6 +158,7 @@ fn the_amount_held_back_is_left_out_if_there_is_none() {
     for none in [make(project("goods", "gem", 0.7)), make(with(project("goods", "gem", 0.7), &[("retention_percent", json!(0))]))] {
         assert!(!body(&none, "payment_milestones").contains("holds back"));
         assert!(!asked(&none, "retention_percent") && !asked(&none, "retention_release"));
+        assert!(!none.notes.iter().any(|n| n.contains("held back")), "{:?}", none.notes);
     }
     let x = make(with(project("goods", "gem", 0.7), &[("retention_percent", json!(6))]));
     assert!(body(&x, "payment_milestones").contains("holds back 6%") && asked(&x, "retention_release"));

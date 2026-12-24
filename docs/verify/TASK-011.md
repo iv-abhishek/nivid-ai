@@ -11,7 +11,7 @@
 First used in: T2.
 
 - The bid document is this document with its schedules, its annexures and every corrigendum. A corrigendum is published in the same place as this document.
-- (Only on GeM) It is part of the bid on GeM. The bid details and the terms of GeM also apply.
+- (Only on GeM) This document is part of the bid on GeM. On GeM, the bid document also includes the bid details and the terms of GeM.
 - The bidder reads the whole document, and checks for a corrigendum before it submits the bid. It bears all costs of preparing its bid.
 - The bid and all letters about it are in English. A document in another language comes with an English translation.
 
@@ -29,7 +29,7 @@ First used in: T2.
 - The purchaser first checks which bids meet the conditions. It then ranks those bids by the method in section {number of the part}.
 - (Only with a reverse auction) A reverse auction follows, as stated in section {number of the part}. The award is made after it.
 
-To check: On GeM, CL-48, CL-50 and CL-51 point to the bid on GeM for the type of bid, the packets, the last date and the method, so that they cannot differ from it. Is that right?
+To check: On GeM, CL-48, CL-50 and CL-51 point to the bid on GeM for the type of bid, the packets, the last date and the method, so that they cannot differ from it. Is that right? The data sheet still asks for the key dates: should it point to GeM as well?
 
 Owner (okay / not okay):
 
@@ -191,6 +191,6 @@ First used in: T1.
 - An amount is due only after the purchaser has accepted the work of that milestone. The only exception is a milestone that is an advance. It is paid after the contractor gives a bank guarantee for the amount.
 - The purchaser holds back {Amount held back} of each payment. It pays this amount at this time: {Payment of the amount held back}.
 
-To check: Compare with rows PAY-03 and PAY-06. Is another safeguard than a bank guarantee accepted for an advance? May an amount be held back in addition to a PBG, or if no PBG is taken? On GeM, compare with the limit in row PBG-02.
+To check: CL-40 counts the time for payment from acceptance. From which event does it run for an advance? Compare with rows PAY-03 and PAY-06. Is another safeguard than a bank guarantee accepted for an advance? May an amount be held back in addition to a PBG, or if no PBG is taken? On GeM, compare with the limit in row PBG-02.
 
 Owner (okay / not okay):

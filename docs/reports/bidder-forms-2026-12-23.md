@@ -73,6 +73,8 @@ At least 13 sections still have no text, so every T2 bid will pass the limit onc
 
 ## For your decision (okay / not okay)
 
+**Owner, 24.12.2026: okay to all four.** Points 1 and 2 are done in TASK-011.
+
 1. **Page limit:** count the forms apart from the document, so that the limit applies to the body only? Recommended: okay. Bidders fill in the forms, and a bank guarantee cannot be made shorter.
 2. **Body sections next:** write the sections of T1 and T2 that still have no text? Recommended: okay. After that, a T1 or T2 draft has no gap left in its text.
 3. **Open questions in the forms:** answer them when you fill in the [verification sheet](../verify/TASK-010.md), under "To check"? They are: a time for demands after the PBG ends and how a PBG is extended; who is exempt from the land border rule; past blacklisting outside GeM; and when a chartered accountant's certificate is enough. Recommended: okay. The forms block publishing until then.

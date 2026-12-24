@@ -1253,7 +1253,10 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     if !unrounded.is_empty() {
         filler.notes.push(format!("These figures round to zero, so the draft shows them without rounding: {}.", unrounded.join("; ")));
     }
-    for (id, _) in document.values.iter().filter(|(id, v)| !filler.used.contains(*id) && !v.is_null() && **v != "") {
+    for id in document.values.keys().filter(|id| !filler.used.contains(*id)) {
+        if filler.entered(t.slot(id))?.is_none() {
+            continue;
+        }
         filler.notes.push(format!("{}: your answer is not used in this draft.", t.slot(id).label));
     }
 
