@@ -82,6 +82,19 @@ enum Cmd {
         #[arg(long)]
         project: Option<PathBuf>,
     },
+    /// Check a Word file and write a copy with a comment for each finding. Your own file is not changed
+    Review {
+        file: PathBuf,
+        /// Name of the copy. Without it, "- Nivid file copy" is added to the name of your file
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Procurement type, e.g. goods or services. Needed for the wrong-type clause check
+        #[arg(long = "type")]
+        kind: Option<String>,
+        /// The project file, to compare its figures with the text and to check its terms
+        #[arg(long)]
+        project: Option<PathBuf>,
+    },
     /// Work with a department profile
     Profile {
         #[command(subcommand)]
@@ -123,6 +136,16 @@ fn load_profile(data: &Data, file: &Path) -> Profile {
 fn load_project(file: &Path) -> Project {
     let text = std::fs::read_to_string(file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
     serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())))
+}
+
+/// Writes a file, but never over one that is there.
+fn write_new(to: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::{ErrorKind, Write};
+    let mut file = std::fs::File::create_new(to).map_err(|e| match e.kind() {
+        ErrorKind::AlreadyExists => format!("{} is already there. Give another name with --out.", to.display()),
+        _ => format!("Cannot write {}: {e}", to.display()),
+    })?;
+    file.write_all(bytes).map_err(|e| format!("Cannot write {}: {e}", to.display()))
 }
 
 /// The project with the profile filled in, and notes if the profile or the project says what kind of buyer it is.
@@ -346,6 +369,21 @@ fn main() {
             }
             f.iter().for_each(print_finding);
             println!("{} finding(s)", f.len());
+        }
+        Cmd::Review { file, out, kind, project } => {
+            let bytes = std::fs::read(&file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
+            let project = project.map(|p| load_project(&p));
+            let options = word::Options { kind: kind.as_deref(), project: project.as_ref() };
+            let r = word::review(&data, &bytes, &options).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
+            if kind.is_none() {
+                eprintln!("Note: no --type given, so wrong-type clauses were not checked.");
+            }
+            let to = out.unwrap_or_else(|| {
+                let name = file.file_stem().unwrap_or_default().to_string_lossy();
+                file.with_file_name(format!("{name} - Nivid file copy.docx"))
+            });
+            write_new(&to, &r.file).unwrap_or_else(|e| fail(&e));
+            println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
         }
         Cmd::Profile { cmd: ProfileCmd::Check { file } } => {
             let review = load_profile(&data, &file).review(&data);

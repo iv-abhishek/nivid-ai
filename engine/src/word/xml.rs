@@ -1,0 +1,215 @@
+//! The few XML and package helpers that the Word reader and writer share.
+
+use quick_xml::Reader;
+use quick_xml::events::{BytesStart, Event};
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read, Write};
+use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
+
+const NAMESPACES: [&str; 2] =
+    ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"];
+
+/// An element with its attributes and children. Only for small parts, not for the document itself.
+#[derive(Debug, Default)]
+pub struct Node {
+    /// Without the prefix.
+    pub name: String,
+    attrs: Vec<(String, String)>,
+    pub children: Vec<Node>,
+    text: String,
+}
+
+impl Node {
+    pub fn parse(xml: &str) -> Result<Node, String> {
+        let mut reader = Reader::from_str(xml);
+        let mut open = vec![Node::default()];
+        // No real part is nested like this. It stops a file made to fill the memory.
+        const DEEPEST: usize = 500;
+        loop {
+            if open.len() > DEEPEST {
+                return Err(UNUSUAL.into());
+            }
+            match reader.read_event().map_err(|e| e.to_string())? {
+                Event::Start(e) => open.push(Node::of(&e)),
+                Event::Empty(e) => {
+                    let n = Node::of(&e);
+                    open.last_mut().ok_or("no root")?.children.push(n);
+                }
+                Event::End(_) => {
+                    let done = open.pop().ok_or("no root")?;
+                    open.last_mut().ok_or("no root")?.children.push(done);
+                }
+                Event::Text(t) => open.last_mut().ok_or("no root")?.text += &t,
+                Event::GeneralRef(r) => {
+                    let raw = format!("&{};", &*r);
+                    open.last_mut().ok_or("no root")?.text += &unescape(&raw);
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+        }
+        if open.len() != 1 {
+            return Err("an element is not closed".into());
+        }
+        open.pop().ok_or_else(|| "no root".into())
+    }
+
+    fn of(e: &BytesStart) -> Node {
+        let attrs = e.attributes().flatten().map(|a| (local(a.key.as_ref()), unescape(&a.value))).collect();
+        Node { name: local(e.name().as_ref()), attrs, ..Node::default() }
+    }
+
+    pub fn child(&self, name: &str) -> Option<&Node> {
+        self.children.iter().find(|n| n.name == name)
+    }
+
+    pub fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Node> {
+        self.children.iter().filter(move |n| n.name == name)
+    }
+
+    pub fn attr(&self, name: &str) -> Option<&str> {
+        self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    }
+
+    /// The `val` of a child, which is how Word stores most settings.
+    pub fn val(&self, child: &str) -> Option<&str> {
+        self.child(child)?.attr("val")
+    }
+
+    /// The words of a comment, one line for each paragraph.
+    pub fn words(&self, out: &mut String) {
+        match self.name.as_str() {
+            "t" => *out += &self.text,
+            "tab" => out.push('\t'),
+            "br" => out.push('\n'),
+            "delText" | "instrText" => {}
+            _ => self.children.iter().for_each(|c| c.words(out)),
+        }
+        if self.name == "p" {
+            out.push('\n');
+        }
+    }
+}
+
+fn local(name: &str) -> String {
+    name.rsplit(':').next().unwrap_or("").to_string()
+}
+
+pub fn unescape(s: &str) -> String {
+    quick_xml::escape::unescape(s).map_or_else(|_| s.to_string(), |c| c.into_owned())
+}
+
+pub const UNUSUAL: &str = "The file has an unusual form that Nivid cannot read safely. Open it in Word, save it again as .docx and try once more.";
+
+/// The prefix that a part uses for Word's own elements, such as "w:", and their namespace.
+/// None: there is no element, or it has no prefix. Its attributes could not be written then.
+pub fn prefix(xml: &str) -> Option<(String, &'static str)> {
+    let mut reader = Reader::from_str(xml);
+    loop {
+        let e = match reader.read_event().ok()? {
+            Event::Start(e) | Event::Empty(e) => e,
+            Event::Eof => return None,
+            _ => continue,
+        };
+        let own = e.name().into_inner().split_once(':')?.0.to_string();
+        return e.attributes().flatten().find_map(|a| {
+            let space = NAMESPACES.into_iter().find(|n| *n == a.value.as_ref())?;
+            let name = a.key.as_ref().strip_prefix("xmlns")?.trim_start_matches(':').to_string();
+            (name == own).then_some((name + ":", space))
+        });
+    }
+}
+
+/// The parts of a Word file. Parts that are not changed are copied as they are, still packed.
+pub struct Package {
+    bytes: Vec<u8>,
+}
+
+/// No text part of a real bid document comes near this. It stops a file made to fill the memory.
+const LARGEST_PART: u64 = 200 * 1024 * 1024;
+
+impl Package {
+    pub fn open(bytes: &[u8]) -> Result<Package, String> {
+        let bad = || "This is not a .docx file that Nivid can read. Open it in Word and save it as .docx, without a password.".to_string();
+        ZipArchive::new(Cursor::new(bytes)).map_err(|_| bad())?;
+        let p = Package { bytes: bytes.to_vec() };
+        match p.part("[Content_Types].xml")? {
+            None => Err(bad()),
+            // The type of the document itself. An embedded sheet may have macros of its own.
+            Some(types) if ["macroEnabled.main+xml", "macroEnabledTemplate.main+xml", "wordprocessingml.template.main+xml"].iter().any(|t| types.contains(t)) => {
+                Err("This file is a template or can hold macros. Open it in Word and save it as .docx first.".into())
+            }
+            Some(_) => Ok(p),
+        }
+    }
+
+    pub fn part(&self, name: &str) -> Result<Option<String>, String> {
+        let mut zip = ZipArchive::new(Cursor::new(&self.bytes)).map_err(|e| e.to_string())?;
+        let Ok(file) = zip.by_name(name) else { return Ok(None) };
+        let mut raw = Vec::new();
+        file.take(LARGEST_PART + 1).read_to_end(&mut raw).map_err(|e| format!("{name}: {e}"))?;
+        if raw.len() as u64 > LARGEST_PART {
+            return Err(format!("{name} is too large to read."));
+        }
+        let text = String::from_utf8(raw).map_err(|_| format!("{name} is not in UTF-8. Open the file in Word, save it again and try once more."))?;
+        Ok(Some(text.strip_prefix('\u{feff}').map(str::to_string).unwrap_or(text)))
+    }
+
+    /// The file with some parts changed or added.
+    pub fn with(&self, mut changed: BTreeMap<String, String>) -> Result<Vec<u8>, String> {
+        let bad = |e: zip::result::ZipError| format!("The Word file could not be written: {e}");
+        let mut from = ZipArchive::new(Cursor::new(&self.bytes)).map_err(bad)?;
+        let mut to = ZipWriter::new(Cursor::new(Vec::new()));
+        let put = |to: &mut ZipWriter<Cursor<Vec<u8>>>, name: &str, text: &str| {
+            to.start_file(name, SimpleFileOptions::default()).map_err(bad)?;
+            to.write_all(text.as_bytes()).map_err(|e| e.to_string())
+        };
+        for i in 0..from.len() {
+            let file = from.by_index_raw(i).map_err(bad)?;
+            let name = file.name().map_err(bad)?.into_owned();
+            match changed.remove(&name) {
+                Some(text) => put(&mut to, &name, &text)?,
+                None => to.raw_copy_file(file).map_err(bad)?,
+            }
+        }
+        for (name, text) in &changed {
+            put(&mut to, name, text)?;
+        }
+        Ok(to.finish().map_err(bad)?.into_inner())
+    }
+}
+
+/// One link from a part to another.
+pub struct Link {
+    pub kind: String,
+    pub target: String,
+}
+
+/// The file that lists the links of a part.
+pub fn links_of(part: &str) -> String {
+    let (dir, name) = part.rsplit_once('/').unwrap_or(("", part));
+    if dir.is_empty() { format!("_rels/{name}.rels") } else { format!("{dir}/_rels/{name}.rels") }
+}
+
+/// The links of a part, with full part names. Links to the web are left out.
+pub fn links(package: &Package, part: &str) -> Result<Vec<Link>, String> {
+    let Some(xml) = package.part(&links_of(part))? else { return Ok(Vec::new()) };
+    let root = Node::parse(&xml)?;
+    let dir = part.rsplit_once('/').map_or("", |(d, _)| d);
+    let read = |n: &Node| {
+        let target = n.attr("Target")?;
+        let inside = n.attr("TargetMode") != Some("External");
+        inside.then_some(())?;
+        let mut path: Vec<&str> = if target.starts_with('/') { Vec::new() } else { dir.split('/').filter(|s| !s.is_empty()).collect() };
+        for step in target.split('/').filter(|s| !s.is_empty() && *s != ".") {
+            if step == ".." {
+                path.pop();
+            } else {
+                path.push(step);
+            }
+        }
+        Some(Link { kind: n.attr("Type")?.to_string(), target: path.join("/") })
+    };
+    Ok(root.children.iter().flat_map(|r| &r.children).filter_map(read).collect())
+}

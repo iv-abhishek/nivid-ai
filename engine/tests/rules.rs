@@ -104,7 +104,7 @@ fn invalid_rule_pattern_is_refused_at_load() {
     }
     std::fs::write(
         dir.join("rules.json"),
-        r#"{"rules":[{"id":"X1","check":"text_pattern","pattern":"(","level":"product","strength":"binding","source_status":"in_force","severity":"high","message":"m"}]}"#,
+        r#"{"rules":[{"id":"X1","check":"text_pattern","pattern":"(","level":"product","strength":"binding","source_status":"in_force","severity":"high","message":"m","why":"w","advice":"a"}]}"#,
     )
     .unwrap();
     let err = Data::load(&dir).map(|_| ()).unwrap_err();
