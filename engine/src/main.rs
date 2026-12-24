@@ -229,7 +229,7 @@ fn print_draft(d: &Draft) {
         return;
     }
     println!("{}\n---\n", d.markdown());
-    println!("Tier {}. About {} words; {} fit the most pages of this tier.", d.tier, d.words, d.page_words);
+    println!("Tier {}. About {} words; {} fit the most pages of this tier. The bidder forms add about {} words.", d.tier, d.words, d.page_words, d.form_words);
     d.missing.iter().for_each(|m| println!("[missing] {} ({}): {}", m.label, m.sections.join(", "), m.question));
     d.not_written.iter().for_each(|s| println!("[no text yet] {s}"));
     d.not_confirmed.iter().for_each(|c| println!("[not confirmed] {c}"));

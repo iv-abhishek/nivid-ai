@@ -173,7 +173,7 @@ fn a_form_is_marked_and_blocks_until_it_is_verified() {
 fn blanks_and_table_frames_are_not_counted_as_words() {
     let x = make(project("goods", "gem", 2.0));
     let words = x.text().split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count();
-    assert_eq!(x.words, words);
+    assert_eq!(x.words + x.form_words, words);
 }
 
 // 3

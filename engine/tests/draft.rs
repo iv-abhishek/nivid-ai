@@ -343,7 +343,11 @@ fn a_blank_answer_is_missing_and_a_wrong_one_is_refused() {
     assert!(with("nonsense", json!("x")).unwrap_err().contains("nonsense"));
     assert!(with("delivery_days", json!(30)).unwrap_err().contains("delivery_days"), "it comes from the project, so it cannot differ");
     assert!(with("agreement_days", json!("soon")).unwrap_err().contains("agreement_days"), "a number is needed");
-    let x = with("agreement_days", json!(1)).unwrap();
+    // On GeM no separate agreement is signed, so the time for it is used only outside GeM.
+    let mut p = project("goods", 2.0, &[]);
+    p["terms"]["channel"] = json!("outside_gem");
+    p["document"]["values"]["agreement_days"] = json!(1);
+    let x = draft(&d, &t, &serde_json::from_value(p).unwrap(), None).unwrap();
     assert!(x.text().contains("1 day") && !x.text().contains("1 days"));
     let x = with("need_statement", json!("First line\n## 99. False heading")).unwrap();
     assert!(!x.markdown().lines().any(|l| l.contains("99") && l.starts_with('#')), "an answer cannot add a heading");
@@ -681,7 +685,10 @@ fn a_form_comes_only_with_a_section_that_refers_to_it() {
     let (d, t) = load_with("form", "templates/sections.json", |v| {
         for s in v["parts"].as_array_mut().unwrap().iter_mut().flat_map(|p| p["sections"].as_array_mut().unwrap()) {
             match s["id"].as_str().unwrap() {
-                "pq_maf" => s["refers"] = json!([]),
+                "pq_maf" => {
+                    s["refers"] = json!([]);
+                    s["clauses"] = json!([]);
+                }
                 "training" => s["refers"] = json!(["form_maf"]),
                 _ => {}
             }

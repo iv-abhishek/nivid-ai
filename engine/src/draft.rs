@@ -504,8 +504,10 @@ pub struct Draft {
     pub notes: Vec<String>,
     /// Why the publish copy cannot be made. Empty: nothing stops it.
     pub blocked: Vec<String>,
+    /// Words of the body with its schedules. The bidder forms are counted apart.
     pub words: usize,
-    /// The words that fit the most pages of this tier. A stand-in until pages can be counted.
+    pub form_words: usize,
+    /// The words of the body that fit the most pages of this tier. A stand-in until pages can be counted.
     pub page_words: usize,
 }
 
@@ -574,30 +576,35 @@ impl Draft {
         self.parts.iter().flat_map(|p| &p.sections)
     }
 
-    fn lines(&self, part: &str, section: &str) -> String {
-        let mut out = Vec::new();
-        for p in &self.parts {
-            let mut heading = (!p.number.is_empty()).then(|| format!("{part}{}. {}", p.number, p.title));
-            for s in &p.sections {
-                // The document's title comes before the first part.
-                let is_title = s.number.is_empty();
-                out.extend(heading.take_if(|_| !is_title));
-                let mark = if is_title && !section.is_empty() { "# " } else { section };
-                out.push(format!("{mark}{}", s.heading()));
-                out.extend(s.body.iter().cloned());
-            }
-        }
-        out.join("\n\n") + "\n"
-    }
-
     /// The draft as plain text. The checks read this.
     pub fn text(&self) -> String {
-        self.lines("", "")
+        lines(&self.parts, "", "")
     }
 
     pub fn markdown(&self) -> String {
-        self.lines("## ", "### ")
+        lines(&self.parts, "## ", "### ")
     }
+}
+
+fn lines(parts: &[DraftPart], part: &str, section: &str) -> String {
+    let mut out = Vec::new();
+    for p in parts {
+        let mut heading = (!p.number.is_empty()).then(|| format!("{part}{}. {}", p.number, p.title));
+        for s in &p.sections {
+            // The document's title comes before the first part.
+            let is_title = s.number.is_empty();
+            out.extend(heading.take_if(|_| !is_title));
+            let mark = if is_title && !section.is_empty() { "# " } else { section };
+            out.push(format!("{mark}{}", s.heading()));
+            out.extend(s.body.iter().cloned());
+        }
+    }
+    out.join("\n\n") + "\n"
+}
+
+/// The lines for the bidder and the frame of a table are not words.
+fn words(text: &str) -> usize {
+    text.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count()
 }
 
 // ---------- the draft ----------
@@ -939,6 +946,7 @@ struct Chosen<'a> {
 }
 
 struct ChosenPart<'a> {
+    is_forms: bool,
     number: String,
     title: &'a str,
     sections: Vec<Chosen<'a>>,
@@ -955,7 +963,7 @@ fn choose<'a>(t: &'a Templates, tier: &str, kind: &str, modules: &[String], fact
     if let Some(order) = t.sections.fixed_order.get(tier) {
         let entries = order.iter().filter_map(|id| t.entries().find(|s| s.id == *id)).filter(|s| fits(s));
         let sections = entries.enumerate().map(|(n, entry)| Chosen { entry, number: (n + 1).to_string() }).collect();
-        return vec![ChosenPart { number: String::new(), title: "", sections }];
+        return vec![ChosenPart { is_forms: false, number: String::new(), title: "", sections }];
     }
     // A form is brought in by a section that refers to it.
     let wanted: BTreeSet<&str> = t.entries().filter(|s| fits(s)).flat_map(|s| &s.refers).map(String::as_str).collect();
@@ -989,7 +997,7 @@ fn choose<'a>(t: &'a Templates, tier: &str, kind: &str, modules: &[String], fact
             };
             sections.push(Chosen { entry, number });
         }
-        out.push(ChosenPart { number: if p.number == Numbering::Plain { part_no.to_string() } else { String::new() }, title: &p.title, sections });
+        out.push(ChosenPart { is_forms: p.number == Numbering::Annexure, number: if p.number == Numbering::Plain { part_no.to_string() } else { String::new() }, title: &p.title, sections });
     }
     out
 }
@@ -1073,6 +1081,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         notes: Vec::new(),
         blocked: Vec::new(),
         words: 0,
+        form_words: 0,
         page_words: (tier.pages[1] * t.sections.words_per_page) as usize,
     };
     if !t.sections.types.iter().any(|x| x == kind) {
@@ -1131,6 +1140,10 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         notes: Vec::new(),
         numbers: all().map(|c| (c.entry.id.as_str(), c.number.clone())).collect(),
     };
+    // A wrong answer is refused even if this draft does not use it.
+    for id in document.values.keys() {
+        filler.entered(t.slot(id))?;
+    }
     for (s, section) in securities.iter().filter_map(|s| Some((s, all().find(|c| c.entry.clauses.iter().any(|id| matches!((s.topic, t.clause(id).when), (Topic::Emd, Some(When::EmdNotDue)) | (Topic::Pbg, Some(When::PbgNotDue)))))?))) {
         if s.status == Status::NotDue {
             // The draft says that none is asked for, on the word of these rows.
@@ -1220,6 +1233,9 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
             sections.push(section);
         }
         out.parts.push(DraftPart { number: part.number.clone(), title: part.title.into(), sections });
+        if part.is_forms {
+            out.form_words = out.parts.last().map_or(0, |p| words(&lines(std::slice::from_ref(p), "", "")));
+        }
     }
 
     if !gem {
@@ -1240,8 +1256,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     }
 
     let text = out.text();
-    // The lines for the bidder and the frame of a table are not words.
-    out.words = text.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count();
+    out.words = words(&text) - out.form_words;
     out.findings = check_figures(data, p, &figures_map(&filler.figures));
     out.findings.extend(check_terms(data, p)?);
     out.findings.extend(check_text(data, &text));
