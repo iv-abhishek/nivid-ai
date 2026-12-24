@@ -191,3 +191,61 @@ fn money_is_exact_to_the_rupee() {
     assert_eq!(money(0.0000001), "Rs. 0.00001 lakh");
     assert_eq!(money(1.0), "Rs. 1 crore");
 }
+
+// ---------- round-down never goes above the nearest step (TASK-013) ----------
+
+/// Bids from Rs. 1 lakh to Rs. 1,000 crore, close together, with uneven amounts.
+fn all_bids() -> impl Iterator<Item = f64> {
+    std::iter::successors(Some(LAKH), |v| Some(v * 1.0007)).take_while(|v| *v < 1000.0)
+}
+
+#[test]
+fn round_down_1_is_never_above_normal_rounding() {
+    let d = data();
+    for value in all_bids() {
+        let p = project(value);
+        let normal = amounts(&d, &p);
+        for (n, f) in normal.iter().zip(amounts(&d, &Project { round_down: true, ..p })) {
+            assert!(f.value <= n.value, "{}: {} goes down to {}, but normal rounding gives {}", f.id, f.raw, f.value, n.value);
+        }
+    }
+}
+
+#[test]
+fn round_down_2_raises_no_finding_of_its_own() {
+    let d = data();
+    let found = |p: &Project| -> Vec<String> { check_figures(&d, p, &figures_map(&compute(&d, p))).into_iter().map(|f| f.rule).collect() };
+    for value in all_bids() {
+        for oem in [2.0, 4.0] {
+            let mut p = project(value);
+            p.ratio_overrides = [("oem_turnover".to_string(), oem), ("bidder_turnover".to_string(), 1.0)].into();
+            let normal = found(&p);
+            p.round_down = true;
+            let own: Vec<String> = found(&p).into_iter().filter(|r| !normal.contains(r)).collect();
+            assert!(own.is_empty(), "a bid of {value} with an OEM ratio of {oem} raises {own:?}");
+        }
+    }
+}
+
+#[test]
+fn round_down_3_goes_up_only_to_a_step_that_is_very_close() {
+    let d = data();
+    let margin = d.rounding.round_down_margin;
+    let last = rows().len() - 1;
+    for (i, (from, below, step)) in rows().into_iter().enumerate().skip(1) {
+        // In the last row, also an amount where the margin is wider than a whole step.
+        let starts = if i == last { vec![from, 2.0 * step / margin] } else { vec![from] };
+        for start in starts {
+            let next = start + step;
+            assert!(below.is_none_or(|b| next <= b + 1e-9));
+            let near = (next * margin).min(step / 2.0);
+            let lowered = |raw: f64| {
+                let p = Project { round_down: true, ratio_overrides: [("bidder_turnover".to_string(), 1.0)].into(), ..project(raw) };
+                compute(&d, &p).into_iter().find(|f| f.id == "bidder_turnover").unwrap().value
+            };
+            assert!((lowered(next - near * 0.9) - next).abs() < 1e-9, "{} is very close to {next}", next - near * 0.9);
+            assert!((lowered(next - near * 1.1) - start).abs() < 1e-9, "{} is not close to {next}", next - near * 1.1);
+            assert!((lowered(start) - start).abs() < 1e-9, "a figure on a step stays as it is");
+        }
+    }
+}
