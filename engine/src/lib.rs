@@ -388,13 +388,14 @@ fn step_for(x: f64, steps: &[Step]) -> f64 {
         .unwrap_or(1.0)
 }
 
-fn two_places(x: f64) -> f64 {
-    (x * 100.0).round() / 100.0
+/// Exact to the rupee: removes what is left over from counting in steps of a crore.
+fn to_the_rupee(x: f64) -> f64 {
+    (x * 1e7).round() / 1e7
 }
 
 fn round_step(x: f64, steps: &[Step]) -> f64 {
     let step = step_for(x, steps);
-    two_places((x / step).round() * step)
+    to_the_rupee((x / step).round() * step)
 }
 
 /// Rounds down, unless the next step up is within `margin` of the figure.
@@ -404,7 +405,7 @@ fn round_step_down(x: f64, steps: &[Step], margin: f64) -> f64 {
     let low = (x / step + 1e-9).floor() * step;
     let on_step = (x - low).abs() < 1e-9;
     let next = low + step;
-    two_places(if !on_step && next - x <= x * margin { next } else { low })
+    to_the_rupee(if !on_step && next - x <= x * margin { next } else { low })
 }
 
 /// Formulas whose ratio still has to be set for this RFP. They give no figure until then.

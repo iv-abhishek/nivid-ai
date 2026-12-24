@@ -263,7 +263,7 @@ fn main() {
             println!("Tier {} - {} ({}, about {}-{} pages)\n", t.id, t.label, t.output, t.pages[0], t.pages[1]);
             for f in &figs {
                 let v = match f.unit {
-                    Unit::Crore => format!("Rs. {:.2} Cr", f.value),
+                    Unit::Crore => money(f.value),
                     Unit::Units => format!("{} units", f.value),
                 };
                 println!("{:<62} {:>16}   (ratio {})", f.label, v, f.ratio);

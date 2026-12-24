@@ -677,7 +677,7 @@ fn plain(x: f64, places: usize) -> String {
 }
 
 /// Exact to the rupee, so that the checks find no difference from the project's own figure.
-fn money(crore: f64) -> String {
+pub fn money(crore: f64) -> String {
     let (amount, unit, places) = if crore >= 1.0 { (crore, "crore", 7) } else { (crore * 100.0, "lakh", 5) };
     format!("Rs. {} {unit}", plain(amount, places))
 }
