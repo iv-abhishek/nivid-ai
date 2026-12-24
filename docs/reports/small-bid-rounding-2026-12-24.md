@@ -37,4 +37,6 @@ The optional "round down" can round up on very large figures. Its margin is 0.5%
 
 ## For your decision (okay / not okay)
 
+**Owner, 24.12.2026: okay.** Done in TASK-013.
+
 1. **Round-down fault:** fix it as the next small task, so that round-down never goes above the nearest step? Recommended: okay.

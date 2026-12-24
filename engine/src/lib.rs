@@ -57,7 +57,7 @@ pub struct Step {
 pub struct Rounding {
     pub value_cr: Vec<Step>,
     pub quantity: Vec<Step>,
-    /// Optional round-down for crore values: go up only if the next step is within this share.
+    /// Optional round-down for crore values: go up only if the next step is the nearest one and within this share.
     pub round_down_margin: f64,
 }
 
@@ -398,14 +398,12 @@ fn round_step(x: f64, steps: &[Step]) -> f64 {
     to_the_rupee((x / step).round() * step)
 }
 
-/// Rounds down, unless the next step up is within `margin` of the figure.
-/// A figure already on a step stays as it is.
+/// Rounds down. Where the next step up is within `margin` of the figure, it rounds to the
+/// nearest step, so the result is never above normal rounding.
 fn round_step_down(x: f64, steps: &[Step], margin: f64) -> f64 {
     let step = step_for(x, steps);
     let low = (x / step + 1e-9).floor() * step;
-    let on_step = (x - low).abs() < 1e-9;
-    let next = low + step;
-    to_the_rupee(if !on_step && next - x <= x * margin { next } else { low })
+    if low + step - x <= x * margin { round_step(x, steps) } else { to_the_rupee(low) }
 }
 
 /// Formulas whose ratio still has to be set for this RFP. They give no figure until then.
