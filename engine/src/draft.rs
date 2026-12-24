@@ -765,6 +765,8 @@ impl<'a> Filler<'a> {
             (Value::Number(n), unit) => match (n.as_f64(), unit) {
                 (Some(x), Some(SlotUnit::Percent)) if !(0.0..=100.0).contains(&x) => wrong("a percentage from 0 to 100"),
                 (Some(x), Some(SlotUnit::Days | SlotUnit::Months | SlotUnit::Years)) if x <= 0.0 => wrong("more than zero"),
+                // Nothing of something that is optional is the same as leaving it out.
+                (Some(x), Some(_)) if x == 0.0 && slot.optional => Ok(None),
                 (Some(x), _) if x >= 0.0 => Ok(Some(with_unit(x, unit))),
                 _ => wrong("a number that is not below zero"),
             },

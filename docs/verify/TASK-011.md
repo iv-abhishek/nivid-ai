@@ -11,10 +11,11 @@
 First used in: T2.
 
 - The bid document is this document with its schedules, its annexures and every corrigendum. A corrigendum is published in the same place as this document.
+- (Only on GeM) It is part of the bid on GeM. The bid details and the terms of GeM also apply.
 - The bidder reads the whole document, and checks for a corrigendum before it submits the bid. It bears all costs of preparing its bid.
 - The bid and all letters about it are in English. A document in another language comes with an English translation.
 
-To check: Outside GeM: may a State department take bids or letters in another language, such as Hindi, without a translation?
+To check: May a State department take bids or letters in another language, such as Hindi, without a translation?
 
 Owner (okay / not okay):
 
@@ -22,9 +23,13 @@ Owner (okay / not okay):
 
 First used in: T2.
 
-- Type of bid: {Type of bid}. Number of packets: {Number of packets}.
-- If there is more than one packet, prices are shown only in the price packet. A bid that shows a price in another packet is rejected.
-- The purchaser first checks which bids meet the conditions. It then ranks those bids by the method in {number of the part}, and makes the award.
+- (Only on GeM) The type of bid and the number of packets are shown in the bid on GeM.
+- (Only outside GeM) Type of bid: {Type of bid}. Number of packets: {Number of packets}.
+- If there is more than one packet, prices are shown only in the price packet. A bid that shows a price in another packet is rejected, and the bidder is given the reasons in writing.
+- The purchaser first checks which bids meet the conditions. It then ranks those bids by the method in section {number of the part}.
+- (Only with a reverse auction) A reverse auction follows, as stated in section {number of the part}. The award is made after it.
+
+To check: On GeM, CL-48, CL-50 and CL-51 point to the bid on GeM for the type of bid, the packets, the last date and the method, so that they cannot differ from it. Is that right?
 
 Owner (okay / not okay):
 
@@ -44,8 +49,10 @@ First used in: T2.
 
 - (Only on GeM) Bids are submitted online on GeM. The documents that show that a bidder qualifies are uploaded there, and are not sent on paper.
 - (Only outside GeM) Bids are submitted in this way: {Way of submission}.
-- Last date and time for bids: {Last date and time for bids}. A late bid is not considered. Until then, a bidder may change or withdraw its bid.
-- A person with the authority to sign for the bidder signs the bid. Proof of this authority is part of the bid.
+- (Only on GeM) The last date and time for bids is shown in the bid on GeM.
+- (Only outside GeM) Last date and time for bids: {Last date and time for bids}.
+- A late bid is not considered. Until the last date and time, a bidder may change or withdraw its bid.
+- The bidder signs the bid. If another person signs for it, proof of the authority to do so is part of the bid.
 - The bid includes the letter in {number of the part}.
 
 To check: On GeM: compare with row ATC-07. The original of an EMD instrument may still go on paper. Outside GeM: is a bid changed or withdrawn in the same way as it is submitted?
@@ -56,11 +63,13 @@ Owner (okay / not okay):
 
 First used in: T2.
 
-- Bids are opened after the last date and time for bids. Method of evaluation: {Method of evaluation}.
-- The purchaser checks each bid against the conditions of this document only. The price of a bid that does not meet them is not considered. The purchaser gives that bidder the reasons in writing.
+- Bids are opened after the last date and time for bids.
+- (Only on GeM) The method of evaluation is shown in the bid on GeM.
+- (Only outside GeM) Method of evaluation: {Method of evaluation}.
+- The purchaser checks each bid against the conditions of the bid document only. The price of a bid that does not meet them is not considered. The purchaser gives that bidder the reasons in writing.
 - The purchaser may ask a bidder in writing to explain its bid, or to give proof of a fact that was already true on the last date for bids. The answer may not change the price or the offer.
 
-To check: Is the bidder to be told the reasons at once, or only after the award? How much time does a bidder have to answer a question?
+To check: Is the bidder to be told the reasons at once, or only after the award? How much time does a bidder have to answer a question? The compliance sheet lets a bidder state a difference: is such a bid always rejected, or may a small difference be accepted?
 
 Owner (okay / not okay):
 
@@ -83,7 +92,7 @@ First used in: T2.
 - A bidder that does not make the items itself gives an authorisation from the original equipment manufacturer (OEM), in {number of the part}. It is needed for: {Items that need an authorisation}.
 - Number of bidders that one OEM may authorise: {Bidders an OEM may authorise}.
 
-To check: May an OEM and a bidder that it authorises both bid for the same item?
+To check: May an OEM and a bidder that it authorises both bid for the same item? Is an authorisation always needed? The clause asks for one in every bid of this size.
 
 Owner (okay / not okay):
 
@@ -96,7 +105,7 @@ First used in: T1.
 - The bidder is not insolvent or bankrupt, and its business is not being closed by a court or tribunal.
 - The bidder declares this in {number of the part}.
 
-To check: On GeM the clause covers the present only, because of row ATC-06. Outside GeM a past period, if any, is only in the form. Is that right?
+To check: On GeM the clause covers the present only, because of row ATC-06. Outside GeM a past period, if any, is only in the form. Is that right? Does a debarment by any one body exclude a bidder, or only one that binds your department? The form FM-03 has the same words.
 
 Owner (okay / not okay):
 
@@ -107,9 +116,9 @@ First used in: T1.
 - Conditions relaxed for micro and small enterprises: {Relaxation for micro and small enterprises}.
 - Conditions relaxed for startups that the Government of India recognises: {Relaxation for startups}.
 - The quality and the technical specifications are the same for all bidders. A bidder that asks for a relaxation uploads its valid registration or certificate.
-- (Only if an EMD is taken) Who need not pay the EMD is stated in {number of the part}.
+- (Only if an EMD is taken) Who need not pay the EMD is stated in section {number of the part}.
 
-To check: The clause does not state a purchase preference. Which preference applies depends on the buyer, for example rows MSE-03 and MSE-04. Should the draft state it?
+To check: The clause does not state a purchase preference. Which preference applies depends on the buyer, for example rows MSE-03 and MSE-04. Should the draft state it? Row MSE-02 makes tender papers free for these enterprises in UP outside GeM: should the clause on the tender fee say so?
 
 Owner (okay / not okay):
 
@@ -118,11 +127,11 @@ Owner (okay / not okay):
 First used in: T1.
 
 - (Only outside GeM) The price includes: {Price basis}. The lowest bid is decided on this basis: {Basis for the lowest bid}.
-- Prices are given in the form of {number of the part}. A price with a condition attached is rejected.
+- Prices are given in the form of {number of the part}. A bid with a condition attached to its price is rejected, and the bidder is given the reasons in writing.
 - (Only on GeM) The price entered on GeM is the price of the bid. If a price list uploaded with the bid differs from it, the price entered on GeM counts.
 - (Only outside GeM) If the unit price and the total do not agree, the unit price counts and the total is corrected. If words and figures do not agree, the words count. The purchaser tells the bidder of the correction in writing.
 
-To check: On GeM: does the price entered on GeM always count over an uploaded price list? Outside GeM: are the unit price and the words the right choice? What happens if two lowest prices are equal? On GeM, row ATC-15 covers this for services only.
+To check: On GeM: does the price entered on GeM always count over an uploaded price list? Outside GeM: are the unit price and the words the right choice? What happens if the bidder does not accept the correction, or if two lowest prices are equal? On GeM, row ATC-15 covers this for services only.
 
 Owner (okay / not okay):
 
@@ -130,10 +139,10 @@ Owner (okay / not okay):
 
 First used in: T2.
 
-- The contract is given to the bidder that meets all conditions of this document and is placed first in the evaluation, after any purchase preference that applies.
-- The purchaser may reject a bid that does not meet the conditions. It may reject all bids before the award. It records the reasons in writing, and gives them to a bidder that asks.
+- The contract is given to the bidder that meets all conditions of the bid document and is placed first in the evaluation, after any purchase preference that applies. It is given to more than one bidder only if the bid document splits the order.
+- The purchaser rejects a bid that does not meet the conditions. It may reject all bids before the award. It records the reasons in writing, and gives them to the bidders concerned.
 
-To check: Are the reasons given to every bidder, or only to one that asks? CL-51 gives them to a bidder that does not meet the conditions.
+To check: Who else is told the result and the reasons, and when?
 
 Owner (okay / not okay):
 
@@ -158,7 +167,7 @@ First used in: T1.
 - The contractor brings the staff, tools and small parts that the work needs. The purchaser gives access to the site.
 - The contractor shows that each item works. Both sides then sign an installation report with the item, its serial number, the place and the date.
 
-To check: Is installation part of the delivery period, or does it have its own time?
+To check: Is installation part of the delivery period, or does it have its own time? Is it included in the price of the bid?
 
 Owner (okay / not okay):
 
@@ -170,6 +179,8 @@ First used in: T2.
 - The contractor provides the trainer and the training material. The dates are agreed with the purchaser in advance.
 - The contractor keeps an attendance list. Training is complete when the purchaser confirms it in writing.
 
+To check: Is training included in the price of the bid? Who provides the room?
+
 Owner (okay / not okay):
 
 ## CL-61 Payment milestones
@@ -177,9 +188,9 @@ Owner (okay / not okay):
 First used in: T1.
 
 - Payment is made at these milestones: {Payment milestones}. Share of the contract value at each milestone, in the same order: {Share paid at each milestone}.
-- An amount is due only after the purchaser has accepted the work of that milestone. If a milestone is an advance, the contractor first gives a bank guarantee for the amount.
-- The purchaser holds back {Amount held back} of each payment. It pays this amount once the contractor has met all its duties.
+- An amount is due only after the purchaser has accepted the work of that milestone. The only exception is a milestone that is an advance. It is paid after the contractor gives a bank guarantee for the amount.
+- The purchaser holds back {Amount held back} of each payment. It pays this amount at this time: {Payment of the amount held back}.
 
-To check: Compare with rows PAY-03 and PAY-06. Is another safeguard than a bank guarantee accepted for an advance? When is the amount held back paid?
+To check: Compare with rows PAY-03 and PAY-06. Is another safeguard than a bank guarantee accepted for an advance? May an amount be held back in addition to a PBG, or if no PBG is taken? On GeM, compare with the limit in row PBG-02.
 
 Owner (okay / not okay):

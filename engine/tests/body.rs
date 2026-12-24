@@ -105,7 +105,7 @@ fn a_small_bid_without_modules_fits_its_pages() {
 // 4 and 5
 #[test]
 fn what_gem_settles_is_asked_only_outside_gem() {
-    let answers = [("submission_mode", json!("Way X")), ("price_basis", json!("Basis X")), ("l1_basis", json!("Lowest X")), ("agreement_days", json!(17)), ("stamp_paper_value", json!("Paper X"))];
+    let answers = [("submission_mode", json!("Way X")), ("bid_type", json!("Type X")), ("packet_count", json!(2)), ("bid_end_date", json!("Date X")), ("evaluation_method", json!("Method X")), ("price_basis", json!("Basis X")), ("l1_basis", json!("Lowest X")), ("agreement_days", json!(17)), ("stamp_paper_value", json!("Paper X"))];
     for kind in TYPES {
         let gem = make(project(kind, "gem", 2.0));
         let outside = make(project(kind, "outside_gem", 2.0));
@@ -113,6 +113,10 @@ fn what_gem_settles_is_asked_only_outside_gem() {
             assert!(!asked(&gem, slot) && asked(&outside, slot), "{kind} {slot}");
         }
         assert!(body(&gem, "submission").contains("not sent on paper"));
+        for id in ["bidding_process", "submission", "evaluation_process"] {
+            assert!(body(&gem, id).contains("shown in the bid on GeM"), "{id}");
+        }
+        assert!(body(&gem, "itb_general").contains("part of the bid on GeM"));
         let filled = make(with(project(kind, "outside_gem", 2.0), &answers));
         assert!(body(&filled, "submission").contains("Way X") && !body(&filled, "submission").contains("GeM"));
         let price = body(&filled, "financial_evaluation");
@@ -134,20 +138,53 @@ fn the_blacklisting_clause_covers_the_present_on_gem() {
 // 7
 #[test]
 fn a_bid_is_cancelled_or_rejected_only_with_reasons() {
-    for (name, x) in all().into_iter().filter(|(_, x)| x.tier == "T2") {
-        for id in ["terminate_process", "award_criteria", "evaluation_process"] {
-            assert!(body(&x, id).contains("reasons in writing"), "{name} {id}");
+    for (name, x) in all() {
+        for s in x.sections().filter(|s| !s.number.starts_with("Annexure")) {
+            let text = s.body.join("\n");
+            if ["is rejected", "rejects a bid", "reject all", "cancel the bid"].iter().any(|w| text.contains(w)) {
+                assert!(text.contains("reasons in writing"), "{name} {}: {text}", s.id);
+            }
         }
+        assert!(body(&x, "financial_evaluation").contains("reasons in writing"), "{name}");
     }
 }
 
 // 8
 #[test]
 fn the_amount_held_back_is_left_out_if_there_is_none() {
-    let none = make(project("goods", "gem", 0.7));
-    assert!(!body(&none, "payment_milestones").contains("holds back") && !asked(&none, "retention_percent"));
-    let some = body(&make(with(project("goods", "gem", 0.7), &[("retention_percent", json!(6))])), "payment_milestones");
-    assert!(some.contains("holds back 6%"), "{some}");
+    for none in [make(project("goods", "gem", 0.7)), make(with(project("goods", "gem", 0.7), &[("retention_percent", json!(0))]))] {
+        assert!(!body(&none, "payment_milestones").contains("holds back"));
+        assert!(!asked(&none, "retention_percent") && !asked(&none, "retention_release"));
+    }
+    let x = make(with(project("goods", "gem", 0.7), &[("retention_percent", json!(6))]));
+    assert!(body(&x, "payment_milestones").contains("holds back 6%") && asked(&x, "retention_release"));
+}
+
+/// Acceptance comes before every payment, except an advance.
+#[test]
+fn an_advance_is_an_exception_and_needs_a_guarantee() {
+    let text = body(&make(project("goods", "gem", 0.7)), "payment_milestones");
+    assert!(text.contains("only exception") && text.contains("bank guarantee"), "{text}");
+}
+
+#[test]
+fn the_bidding_process_names_the_reverse_auction_only_if_there_is_one() {
+    for ra in [true, false] {
+        let mut p = project("goods", "gem", 2.0);
+        p["terms"]["ra"] = json!(ra);
+        assert_eq!(body(&make(p), "bidding_process").contains("reverse auction"), ra);
+    }
+}
+
+/// A clause linked to the wrong section would be printed twice.
+#[test]
+fn no_clause_is_used_in_two_sections() {
+    for (name, x) in all() {
+        let mut seen = std::collections::BTreeSet::new();
+        for c in x.sections().flat_map(|s| &s.clauses) {
+            assert!(seen.insert(c.id.clone()), "{name}: {} twice", c.id);
+        }
+    }
 }
 
 // 9
