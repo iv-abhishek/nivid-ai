@@ -10,7 +10,7 @@
   "parts": [
     {"id": "front", "title": "Front matter", "sections": [
       {"id": "cover", "title": "Cover and bid title", "layout": "title", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["department_name", "bid_title", "bid_number", "issue_date"], "rules": []},
-      {"id": "data_sheet", "title": "Data sheet", "layout": "fields", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["bid_number", "key_dates", "estimated_value", "emd_amount", "pbg_percent", "bid_validity_days", "delivery_days", "warranty_period", "ra_enabled", "ra_rule"], "rules": ["EMD-02", "EMD-05", "PBG-02", "PBG-07", "RA-02"]},
+      {"id": "data_sheet", "title": "Data sheet", "layout": "fields", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["bid_number", "key_dates", "estimated_value", "emd_amount", "pbg_percent", "bid_validity_days", "delivery_days", "warranty_period", "om_period", "om_start", "ra_enabled", "ra_rule"], "rules": ["EMD-02", "EMD-05", "PBG-02", "PBG-07", "RA-02"]},
       {"id": "contents", "title": "Table of contents", "layout": "contents", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "abbreviations", "title": "Abbreviations", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "definitions", "title": "Definitions", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["purchaser_name", "end_user_department"], "rules": []}

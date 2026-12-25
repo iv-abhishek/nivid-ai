@@ -450,20 +450,53 @@ fn a_half_edited_mark_and_one_in_a_header_stop_the_publish_copy() {
     let settled = |file: &[u8]| edit(file, |x| mark.replace_all(x, "as agreed").into_owned());
     let who = |header: &str| Profile { header: Some(header.into()), ..profile() };
     assert!(word::publish(&k.data, &settled(&with(&k, &who("Lamps"), None)), &Options::default(), false).is_ok());
-    let stops = word::publish(&k.data, &settled(&with(&k, &who("[Missing: Name]"), None)), &Options::default(), false).err().expect("refused");
-    assert!(stops.iter().any(|s| s.starts_with("R022")), "{stops:?}");
+    for (rule, header) in [("R022", "[Missing: Name]"), ("R023", "[Text not written yet]"), ("R024", "[Not verified: CL-01]")] {
+        let file = settled(&with(&k, &who(header), None));
+        let stops = word::publish(&k.data, &file, &Options::default(), false).err().expect("refused");
+        assert!(stops.iter().any(|s| s.starts_with(rule)), "{stops:?}");
+    }
+}
+
+/// Word works these out again when the user updates the fields. They must ask for the right thing.
+#[test]
+fn the_fields_ask_word_for_the_right_things() {
+    let k = Kit::new();
+    let file = k.file(&k.draft(&project("turnkey", 8.0, "gem", &all_modules()), None));
+    let xml = main_part(&file);
+    let all = found(r#"w:instr="( REF [^"]*)""#, &xml);
+    let number = Regex::new(r"^ REF _Ref\d+ \\r \\h $").unwrap();
+    assert!(!all.is_empty() && all.iter().all(|f| number.is_match(f)), "{all:?}");
+    // Sections, schedules and annexures are at the second level.
+    assert!(xml.contains(r#" TOC \o "2-2" \h \z \u </w:instrText>"#));
+    assert_eq!(found(r#"w:instr=" (\w+) ""#, &part(&file, "word/footer1.xml")), ["PAGE", "NUMPAGES"]);
+}
+
+#[test]
+fn a_small_document_with_om_shows_its_period_and_its_start() {
+    let k = Kit::new();
+    for (value, months) in [(0.7, None), (0.7, Some(60)), (2.0, None), (2.0, Some(60))] {
+        let mut p = project("goods", value, "gem", &["om".to_string()]);
+        p["om_months"] = json!(months);
+        let d = k.draft(&p, None);
+        let text = d.text();
+        assert!(text.contains(if months.is_some() { "Period of operation and maintenance: 60 months" } else { "[Missing: Period of operation and maintenance]" }), "{text}");
+        assert!(text.contains("[Missing: Start of operation and maintenance]"));
+        for m in &d.missing {
+            assert!(text.contains(&format!("[Missing: {}]", m.label)), "{} has no place in the document", m.label);
+        }
+    }
 }
 
 #[test]
 fn lines_in_the_profile_stay_apart() {
     let k = Kit::new();
-    let mut who = Profile { header: Some("Dept of Lamps\r\nTown A".into()), footer: Some("Line one\nLine two".into()), watermark: Some("DRAFT\nCOPY".into()), ..profile() };
+    let mut who = Profile { header: Some("Dept of Lamps\r\nTown A".into()), footer: Some("Line one\rLine two".into()), watermark: Some("DRAFT\r\nCOPY".into()), ..profile() };
     who.officers[0].designation = "Director\n(Stores)".into();
     let file = with(&k, &who, None);
     let words = |name: &str| part(&file, name);
     let split = |a: &str, b: &str| format!("{a}</w:t></w:r><w:r><w:br/></w:r><w:r><w:t xml:space=\"preserve\">{b}");
     assert!(words("word/header1.xml").contains(&split("Dept of Lamps", "Town A")));
-    assert!(words("word/header1.xml").contains("string=\"DRAFT COPY\""));
+    assert!(words("word/header1.xml").contains("string=\"DRAFT  COPY\""));
     assert!(words("word/footer1.xml").contains(&split("Line one", "Line two")));
     let body = main_part(&file);
     assert!(body.contains(&split("Director", "(Stores)")) || body.contains("Director (Stores)"));
@@ -482,20 +515,26 @@ fn the_checks_know_every_mark_that_the_templates_can_leave() {
         assert!(f[0].blocks_publish);
         assert!(k.data.rules.iter().any(|r| r.id == rule && r.always_blocks));
     }
-    for prose in ["The missing part [see note] is not verified.", "These are missing: a seal and a date.", "The list of (missing) items"] {
+    for prose in ["The missing part [see note] is not verified.", "These are missing: a seal and a date.", "The list of (missing) items", "Missing: damaged or short goods are replaced within 7 days.", "Damaged or Missing: replaced free of cost",
+        "The bidder replaces [missing or damaged] parts.", "[missing pages lead to rejection]", "Status of each item (missing: yes or no)", "Verified / Not verified: ________",
+        "Result (not verified: reason to be given)", "Item | Received | Missing: | Remarks", "Missing: Needles"] {
         assert!(check_marks(&k.data, prose).is_empty(), "{prose}");
     }
     // A mark that was changed only in part is still a mark.
     for (rule, parts) in [
-        ("R022", vec!["Missing: Need", "[Missing: Need", "Missing: Need]", "[missing: Need]", "[Missing:Need]", "[Missing:\u{a0}Need]", "(Missing: Need)", "[Missing: ]", "[Missing Need]", "[ MISSING : Need ]"]),
+        ("R022", vec!["Missing: Need", "[Missing: Need", "Missing: Need]", "[missing: Need]", "[Missing:Need]", "[Missing:\u{a0}Need]", "(Missing: Need)", "[Missing: ]", "[Missing Need]", "[ MISSING : Need ]", "[Missing: Any other]", "MISSING: Need"]),
         ("R023", vec!["Text not written yet", "[text not written yet", "( Text not written yet )"]),
-        ("R024", vec!["Not verified: CL-01", "[not verified: CL-01", "(Not verified: CL-01)", "Check: GTC cover not confirmed: Warranty"]),
+        ("R024", vec!["Not verified: CL-01", "[not verified: CL-01", "(Not verified: CL-01)", "[Not verified CL-01]", "not verified: CL-01, FM-02", "Check: GTC cover not confirmed: Warranty"]),
     ] {
         for mark in parts {
             let f = check_marks(&k.data, &format!("Need: {mark}"));
             assert_eq!(f.iter().map(|f| f.rule.as_str()).collect::<Vec<_>>(), [rule], "{mark}");
         }
     }
+    // Without its closing bracket, a mark does not take in the words after it.
+    let text = "[Missing: Need The contractor packs the goods. [Missing: Standards]";
+    let found: Vec<&str> = check_marks(&k.data, text).into_iter().map(|f| &text[f.at.unwrap()]).collect();
+    assert_eq!(found, ["[Missing: Need", "[Missing: Standards]"]);
     let f = check_marks(&k.data, "Need: Missing:\u{a0}Need");
     assert!(f[0].message.contains("Why is the purchase needed?"), "the question is still found: {}", f[0].message);
 }
@@ -530,6 +569,7 @@ fn the_command_writes_the_file_with_its_comments_and_never_over_another() {
     let (code, said) = run();
     assert_eq!(code, Some(0), "{said}");
     assert!(said.contains("Bid.docx") && said.contains("value") && !said.contains(OFFICER));
+    assert!(!said.contains("F9"), "a small document has no contents list: {said}");
     let file = std::fs::read(path("Bid.docx")).unwrap();
     assert!(!Document::read(&file).unwrap().comments().is_empty() && unzip(&file).contains_key("word/media/logo.png"));
     assert!(path("Bid.nivid.json").exists());

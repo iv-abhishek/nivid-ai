@@ -299,9 +299,19 @@ impl Data {
         let t: TierFile = serde_json::from_str(&read("tiers.json")?).map_err(|e| e.to_string())?;
         let f: FormulaFile =
             serde_json::from_str(&read("formulas.json")?).map_err(|e| e.to_string())?;
+        // A file can be reviewed without the templates. A draft needs them, and says so.
+        let slots = "templates/slots.json";
+        let questions: Questions = if dir.join(slots).exists() { serde_json::from_str(&read(slots)?).map_err(|e| format!("slots.json: {e}"))? } else { Questions { slots: Vec::new() } };
+        let questions: BTreeMap<String, String> = questions.slots.into_iter().map(|q| (q.label, q.question)).collect();
+        // The longest first, so that a label inside another one does not hide it.
+        let mut labels: Vec<String> = questions.keys().map(|l| regex::escape(l)).collect();
+        labels.sort_by_key(|l| std::cmp::Reverse(l.len()));
+        let labels = if labels.is_empty() { r"[^\s\S]".to_string() } else { labels.join("|") };
         let mut r: RuleFile =
             serde_json::from_str(&read("rules.json")?).map_err(|e| e.to_string())?;
         for rule in &mut r.rules {
+            // The labels of the blanks are in the templates.
+            rule.pattern = rule.pattern.take().map(|p| p.replace("{labels}", &labels));
             let compile = |p: &Option<String>| -> Result<Option<Regex>, String> {
                 p.as_deref()
                     .map(Regex::new)
@@ -366,10 +376,6 @@ impl Data {
         }
         let profile: ProfileFile = serde_json::from_str(&read("profile.json")?).map_err(|e| format!("profile.json: {e}"))?;
         let comments = CommentTable::parse(&read("comments.json")?)?;
-        // A file can be reviewed without the templates. A draft needs them, and says so.
-        let slots = "templates/slots.json";
-        let questions: Questions = if dir.join(slots).exists() { serde_json::from_str(&read(slots)?).map_err(|e| format!("slots.json: {e}"))? } else { Questions { slots: Vec::new() } };
-        let questions = questions.slots.into_iter().map(|q| (q.label, q.question)).collect();
         let types = k.types;
         let mut prints = row_prints(&read("rules.json")?, "rules");
         prints.extend(row_prints(&read("terms.json")?, "rows"));
@@ -763,7 +769,7 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
 
 /// The marks that a draft leaves where something is still open: a missing value, a section
 /// without text, and a clause or rule that nobody has verified. A mark that was changed only
-/// in part, such as one without its brackets, still counts.
+/// in part, such as one without its brackets, still counts if it names a known blank or clause.
 pub fn check_marks(data: &Data, text: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     for r in &data.rules {

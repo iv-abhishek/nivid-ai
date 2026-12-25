@@ -1141,6 +1141,13 @@ fn the_pbg_period_stays_open_until_the_order_and_the_delivery_are_known() {
         p["om_after_warranty"] = json!(true);
     });
     assert!(both(&found, "om_period"), "{found:?}");
+    // The warranty of an item is enough.
+    let found = missing(&|p| {
+        p["om_after_warranty"] = json!(true);
+        p["warranty_months"] = json!(null);
+        p["item_warranty_months"] = json!({"Item A": 36});
+    });
+    assert!(!found.iter().any(|m| m == "pbg_validity_months"), "{found:?}");
     // Without O&M the order does not matter, and no one is asked.
     let found = missing(&|p| {
         p["om_months"] = json!(null);

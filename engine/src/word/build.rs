@@ -68,7 +68,7 @@ fn paragraph(style: &str, inside: &str) -> String {
 
 /// Text with its line breaks.
 fn run(text: &str) -> String {
-    let lines: Vec<String> = text.lines().map(|l| super::write::run(l, false)).collect();
+    let lines: Vec<String> = text.replace("\r\n", "\n").replace('\r', "\n").lines().map(|l| super::write::run(l, false)).collect();
     lines.join("<w:r><w:br/></w:r>")
 }
 
@@ -254,7 +254,7 @@ fn watermark(words: &str) -> String {
     let letters = words.chars().count().max(1);
     let width = (letters * 60).clamp(120, 520);
     let height = (width * 5 / 3 / letters).clamp(24, 130);
-    one_line(WATERMARK).replace("{width}", &width.to_string()).replace("{height}", &height.to_string()).replace("{text}", &escape(&words.lines().collect::<Vec<_>>().join(" ")))
+    one_line(WATERMARK).replace("{width}", &width.to_string()).replace("{height}", &height.to_string()).replace("{text}", &escape(&words.replace(['\r', '\n'], " ")))
 }
 
 fn footer(t: &Templates, who: Option<&Profile>) -> String {
