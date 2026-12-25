@@ -51,7 +51,8 @@ pub fn publish(data: &Data, file: &[u8], options: &Options, without_comments: bo
     let round = Round::new(data, &doc, options).map_err(one)?;
     let mut state = round.decisions(data, &doc).map_err(one)?;
     let mut stops = round.blocking(data);
-    stops.extend(round.lost_with_pages());
+    // Comments leave this copy in any case. The open ones are listed below.
+    stops.extend(round.lost_with_pages(false));
     let t = &data.comments.decisions;
     let with_words: Vec<_> = state.changes.iter().filter(|c| !c.words.is_empty()).collect();
     stops.extend(with_words.iter().take(SHOWN).map(|c| format!("Open tracked change ({}): \"{}\"", t.kind(c.kind), shorten(&c.words, 80))));

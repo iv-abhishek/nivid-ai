@@ -336,3 +336,17 @@ fn text_in_any_other_script_blocks() {
         assert!(non_english(text).is_empty(), "{text}");
     }
 }
+
+#[test]
+fn a_reference_with_its_date_and_title_is_advisory() {
+    let smart_class = "\u{938}\u{94d}\u{92e}\u{93e}\u{930}\u{94d}\u{91f} \u{915}\u{94d}\u{932}\u{93e}\u{938}";
+    for text in [
+        format!("As per G.O. No. 12/2026 dated 01.02.2026 \"{smart_class}\""),
+        format!("As per G.O. No. 12/2026, \"{smart_class}\""),
+        "Letter No. 45/\u{936}\u{93f}0/2026-27, \u{926}\u{93f}\u{928}\u{93e}\u{902}\u{915} 12.05.2026".to_string(),
+    ] {
+        let f = non_english(&text);
+        assert!(!f.is_empty() && f.iter().all(|f| !f.blocks_publish), "{text}: {f:?}");
+    }
+    assert!(non_english(&format!("Letter No. 45 dated 12.05.2026, {smart_class}")).iter().any(|f| f.blocks_publish), "words without quotes");
+}

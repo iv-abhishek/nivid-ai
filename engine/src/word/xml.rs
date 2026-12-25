@@ -115,8 +115,16 @@ impl Node {
         self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
 
-    pub fn is_text(&self, part: &str) -> bool {
-        self.text.contains(part)
+    /// The words without what a field shows, such as a page number. `open`: the fields that
+    /// are open at this place.
+    pub fn words_without_fields(&self, open: &mut usize, out: &mut String) {
+        match (self.name.as_str(), self.attr("fldCharType")) {
+            ("fldSimple" | "delText" | "instrText", _) => {}
+            ("fldChar", Some("begin")) => *open += 1,
+            ("fldChar", Some("end")) => *open = open.saturating_sub(1),
+            ("t" | "tab" | "br", _) if *open == 0 => self.words(out),
+            _ => self.children.iter().for_each(|c| c.words_without_fields(open, out)),
+        }
     }
 
     /// The `val` of a child, which is how Word stores most settings.
@@ -317,4 +325,17 @@ fn full_name(part: &str, target: &str) -> String {
         }
     }
     path.join("/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_whole;
+
+    #[test]
+    fn a_part_that_is_cut_or_mixed_up_is_not_whole() {
+        assert!(is_whole(r#"<?xml version="1.0"?><a><b c="1"/>words</a>"#));
+        for bad in ["<a><b></a>", "<a>", "<a><b", r#"<a><b c="1" c="2"/></a>"#] {
+            assert!(!is_whole(bad), "{bad}");
+        }
+    }
 }

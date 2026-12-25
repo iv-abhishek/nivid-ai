@@ -291,15 +291,12 @@ pub(super) fn page_words(n: &Node, in_table: bool, out: &mut Walk) {
         "sdtPr" => {}
         "commentRangeStart" | "commentReference" => out.page_comments.extend(n.attr("id").map(str::to_string).filter(|id| !out.page_comments.contains(id))),
         "p" => {
-            let is_number = |n: &Node| n.attr("instr").is_some_and(|i| i.contains("PAGEREF")) || (n.name == "instrText" && n.is_text("PAGEREF"));
             let mut words = String::new();
-            n.words(&mut words);
+            n.words_without_fields(&mut 0, &mut words);
             if has(n, &|n| matches!(n.name.as_str(), "drawing" | "pict" | "object")) {
                 words += " (a picture)";
             }
-            if !has(n, &is_number) {
-                out.page_words.push((words.trim().to_string(), in_table));
-            }
+            out.page_words.push((words.trim().to_string(), in_table));
             n.children.iter().for_each(|c| page_words(c, in_table, out));
         }
         name => n.children.iter().for_each(|c| page_words(c, in_table || name == "tbl", out)),

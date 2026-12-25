@@ -8,7 +8,7 @@ use super::xml::Node;
 use super::{Options, Reviewed, clean};
 use crate::{Data, Finding, Project, fingerprint, is_foreign};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 /// The form of the record. A record of another form is refused.
@@ -155,7 +155,7 @@ pub(super) struct Round {
     project: Option<serde_json::Value>,
     notes: Vec<String>,
     /// What people wrote on Nivid's own pages, where it would be lost.
-    on_pages: Vec<String>,
+    on_pages: OnPages,
 }
 
 /// Text without differences that nobody sees.
@@ -217,18 +217,34 @@ impl Document {
     }
 
     /// What people wrote on the pages that Nivid added.
-    fn on_pages(&self, t: &CommentTable, record: Option<&Record>) -> Vec<String> {
-        let texts = || [&t.help.title, &t.summary.title, &t.summary.none].into_iter().chain(&t.help.lines);
+    fn on_pages(&self, t: &CommentTable, record: Option<&Record>) -> OnPages {
         // Without the record, nothing is known about the words in the summary.
         let written = record.map(|r| &r.pages).filter(|p| !p.is_empty());
-        let known: Vec<String> = written.map_or_else(|| texts().map(|s| plain(s)).collect(), Clone::clone);
+        let texts = || [&t.help.title, &t.summary.title, &t.summary.none].into_iter().chain(&t.help.lines).map(|s| plain(s));
+        // Whole paragraphs count, each as often as Nivid wrote it. A heading that an officer
+        // types can be the same as a part of Nivid's own words.
+        let mut known: HashMap<String, usize> = HashMap::new();
+        written.map_or_else(|| texts().collect(), Clone::clone).into_iter().for_each(|s| *known.entry(s).or_default() += 1);
         let is_number = |s: &str| s.chars().all(|c| c.is_ascii_digit() || c == '\u{2013}');
-        let is_new = |s: &str, in_table: bool| !is_number(s) && (written.is_some() || !in_table) && !known.iter().any(|k| k.contains(s));
-        let words = self.walk.page_words.iter().map(|(s, in_table)| (plain(s), *in_table)).filter(|(s, in_table)| is_new(s, *in_table)).map(|(s, _)| s);
+        let mut words = Vec::new();
+        for (s, in_table) in &self.walk.page_words {
+            let s = plain(s);
+            match known.get_mut(&s).filter(|n| **n > 0) {
+                Some(n) => *n -= 1,
+                None if is_number(&s) || (written.is_none() && *in_table) => {}
+                None => words.push(s),
+            }
+        }
         let own = self.own_threads(t);
-        let comments = self.comments().iter().filter(|c| self.walk.page_comments.contains(&c.id) && !own.contains(&c.id)).map(|c| plain(&c.text));
-        words.chain(comments).collect()
+        let comments = self.comments().iter().filter(|c| self.walk.page_comments.contains(&c.id) && !own.contains(&c.id)).map(|c| plain(&c.text)).collect();
+        OnPages { words, comments }
     }
+}
+
+/// What people left on Nivid's pages.
+struct OnPages {
+    words: Vec<String>,
+    comments: Vec<String>,
 }
 
 /// The points that can be read from Nivid's comments alone.
@@ -330,7 +346,15 @@ impl Round {
         };
         let mut items: Vec<Item> = points.into_iter().zip(comments).map(|(point, comment)| Item { point, now: None, comment, again: None }).collect();
         match_findings(doc, &mut items, &found);
-        let file = State { marked: doc.has_own(t), untouched: record.is_some_and(|r| r.text == Some(doc.print())) };
+        let project = match project {
+            Some(p) => Some(serde_json::to_value(p).map_err(|e| e.to_string())?),
+            None => None,
+        };
+        let file = State {
+            marked: doc.has_own(t),
+            untouched: record.is_some_and(|r| r.text == Some(doc.print())),
+            other_project: record.is_some_and(|r| r.kind != kind || r.project != project),
+        };
         for i in &mut items {
             settle(data, doc, i, &found, &file);
         }
@@ -345,10 +369,6 @@ impl Round {
                 notes.push(format!("{}: the reason is not in English. Please write it in English in your reply. Nivid does not translate it.", p.rule));
             }
         }
-        let project = match project {
-            Some(p) => Some(serde_json::to_value(p).map_err(|e| e.to_string())?),
-            None => None,
-        };
         Ok(Round { items, found, kind, project, notes, on_pages: doc.on_pages(t, record) })
     }
 
@@ -369,7 +389,7 @@ impl Round {
         let seen = clean::scan(doc)?;
         let mut notes = self.notes.clone();
         notes.extend(seen.notes);
-        notes.extend(self.lost_with_pages());
+        notes.extend(self.lost_with_pages(true));
         notes.extend(seen.fields.iter().map(|f| field(f)));
         Ok(Decisions { points: self.items.iter().map(|i| i.point.clone()).collect(), open_comments: open.cloned().collect(), changes: seen.changes, fields: seen.fields, notes })
     }
@@ -391,11 +411,12 @@ impl Round {
 
     /// Nothing that people wrote may go with Nivid's pages.
     pub(super) fn nothing_on_pages(&self) -> Result<(), String> {
-        self.on_pages.first().map_or(Ok(()), |s| Err(lost(s)))
+        self.lost_with_pages(true).into_iter().next().map_or(Ok(()), Err)
     }
 
-    pub(super) fn lost_with_pages(&self) -> Vec<String> {
-        self.on_pages.iter().map(|s| lost(s)).collect()
+    /// `comments`: the officer's comments there count too.
+    pub(super) fn lost_with_pages(&self, comments: bool) -> Vec<String> {
+        self.on_pages.words.iter().chain(self.on_pages.comments.iter().filter(|_| comments)).map(|s| lost(s)).collect()
     }
 
     /// The next file copy: decided comments stay, open ones are written anew.
@@ -458,8 +479,8 @@ impl Round {
         let file = doc.write(data, &comments, &places, &rows, &id)?;
         let mut walk = super::read::Walk::default();
         super::read::page_words(&Node::parse(&pages(data, &rows, &id).replace(P, "w:"))?, false, &mut walk);
-        let words: BTreeSet<String> = walk.page_words.iter().map(|(s, _)| plain(s)).collect();
-        let record = self.record(&doc, id, self.items.iter().map(|i| i.point.clone()).collect(), words.into_iter().collect());
+        let words: Vec<String> = walk.page_words.iter().map(|(s, _)| plain(s)).collect();
+        let record = self.record(&doc, id, self.items.iter().map(|i| i.point.clone()).collect(), words);
         Ok(Reviewed { file, findings: self.found.into_iter().map(|f| f.finding).collect(), comments, record })
     }
 }
@@ -471,6 +492,8 @@ struct State {
     marked: bool,
     /// Nobody changed a word since the last review.
     untouched: bool,
+    /// The type or the project is another one than at the last review.
+    other_project: bool,
 }
 
 pub(super) fn field(code: &str) -> String {
@@ -478,7 +501,7 @@ pub(super) fn field(code: &str) -> String {
 }
 
 fn lost(words: &str) -> String {
-    format!("This stands on the pages that Nivid added at the end, and would be lost with them. Move it into the document first: \"{}\"", super::comments::shorten(words, 100))
+    format!("This stands on the pages that Nivid added at the end, and would be lost with them. Move it into the document, or delete it: \"{}\"", super::comments::shorten(words, 100))
 }
 
 fn blank_point() -> Point {
@@ -581,7 +604,7 @@ fn settle(data: &Data, doc: &Document, i: &mut Item, found: &[Found], file: &Sta
     p.status = match () {
         // The rule, the project or the type is another one now.
         () if file.untouched => Status::RuleChanged,
-        () if today == Some(false) && (p.words.is_empty() || same_words || paragraphs().any(|x| plain(x) == p.around)) => Status::RuleChanged,
+        () if (today == Some(false) || file.other_project) && (p.words.is_empty() || same_words || paragraphs().any(|x| plain(x) == p.around)) => Status::RuleChanged,
         () if p.words.is_empty() || at.is_some() || paragraphs().any(|x| similar(x, &p.around)) => Status::Changed,
         () => Status::Deleted,
     };

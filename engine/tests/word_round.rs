@@ -847,7 +847,11 @@ fn a_comment_on_the_pages_of_nivid_is_not_lost_in_silence() {
         let x = x.replace(mark, "").replace(r#"<w:commentRangeStart w:id="77"/>"#, "").replace(r#"<w:commentRangeEnd w:id="77"/>"#, "");
         x.replacen("<w:tc>", &format!("<w:tc><w:p>{mark}</w:p>"), 1)
     });
-    assert!(refused(&f, &r.record)[0].contains("Who fills this in?"));
+    let one = [word::review(&data(), &f, &with(&r.record)).err(), word::final_draft(&data(), &f, &with(&r.record)).err()];
+    let publish = word::publish(&data(), &f, &with(&r.record), false).err().map(|e| e.join(" "));
+    for e in one.into_iter().chain([publish]) {
+        assert!(e.unwrap().contains("Who fills this in?"));
+    }
 }
 
 #[test]
@@ -961,14 +965,14 @@ fn pictures_are_cleaned_whatever_their_end_or_name() {
     let chunk = |kind: &[u8], body: &[u8]| [&(body.len() as u32).to_be_bytes(), kind, body, &[0u8; 4]].concat();
     let png = [b"\x89PNG\r\n\x1a\n".to_vec(), chunk(b"tEXt", b"Secret"), chunk(b"IDAT", b"pixels"), chunk(b"IEND", b""), b"Secret".to_vec()].concat();
     let segment = |mark: u8, body: &[u8]| [&[0xFF, mark], ((body.len() + 2) as u16).to_be_bytes().as_slice(), body].concat();
-    let jpg = [vec![0xFF, 0xD8, 0xFF], segment(0xE1, b"Secret"), segment(0xE2, b"MPF\0"), segment(0xDA, b"scan"), b"pix\xFF\x00\xFF\xD0els".to_vec(), segment(0xC4, b"\xFF\xD9"), segment(0xDA, b"scan"), b"more\xFF\xD9Secret".to_vec()].concat();
+    let jpg = [vec![0xFF, 0xD8, 0xFF], segment(0xE1, b"Secret"), segment(0xE2, b"MPF\0"), segment(0xE2, b"ICC_PROFILE\0colours"), segment(0xDA, b"scan"), b"pix\xFF\x00\xFF\xD0els".to_vec(), segment(0xC4, b"\xFF\xD9"), segment(0xDA, b"scan"), b"more\xFF\xD9Secret".to_vec()].concat();
     let image = format!("{REL}/image");
     let f = add(&docx(&clean_body()), &[("word/media/a.png", &image, png), ("word/media/b.jfif", &image, jpg), ("word/media/c.svg", &image, b"<svg/>".to_vec())]);
     let made = word::publish(&data(), &f, &Options::default(), false).unwrap();
     assert_eq!(holds(&made.file, "Secret"), Vec::<String>::new());
     let all = unzip(&made.file);
     let b = &all.iter().find(|(n, _)| n.ends_with("b.jfif")).unwrap().1;
-    let want = [vec![0xFF, 0xD8], segment(0xDA, b"scan"), b"pix\xFF\x00\xFF\xD0els".to_vec(), segment(0xC4, b"\xFF\xD9"), segment(0xDA, b"scan"), b"more\xFF\xD9".to_vec()].concat();
+    let want = [vec![0xFF, 0xD8], segment(0xE2, b"ICC_PROFILE\0colours"), segment(0xDA, b"scan"), b"pix\xFF\x00\xFF\xD0els".to_vec(), segment(0xC4, b"\xFF\xD9"), segment(0xDA, b"scan"), b"more\xFF\xD9".to_vec()].concat();
     assert_eq!(b, &want);
     assert!(made.state.notes.iter().any(|n| n.contains("c.svg") && !n.contains("a.png")), "{:?}", made.state.notes);
 }
@@ -983,10 +987,12 @@ fn sheet() -> Vec<u8> {
         ("xl/workbook.xml", r#"<workbook xmlns:x15ac="a"><fileSharing userName="Secret"/><x15ac:absPath url="C:\Users\Secret\"/><sheets/></workbook>"#.into()),
         ("xl/_rels/workbook.xml.rels", links(&(link("rId1", &format!("{REL}/worksheet"), "worksheets/sheet1.xml") + &link("rId2", "http://schemas.microsoft.com/office/2017/10/relationships/person", "persons/person.xml")))),
         ("xl/persons/person.xml", "<p>Secret</p>".into()),
-        ("xl/worksheets/sheet1.xml", r#"<worksheet xmlns:r="r"><sheetData/><pageSetup orientation="portrait" r:id="rId1"/><legacyDrawing r:id="rId2"/></worksheet>"#.into()),
-        ("xl/worksheets/_rels/sheet1.xml.rels", links(&(link("rId1", &format!("{REL}/printerSettings"), "../p.bin") + &link("rId2", &format!("{REL}/vmlDrawing"), "../v.vml") + &link("rId3", &format!("{REL}/comments"), "../c.xml")))),
+        ("xl/worksheets/sheet1.xml", r#"<worksheet xmlns:r="r"><sheetData/><pageSetup orientation="portrait" r:id="rId1"/><legacyDrawing r:id="rId2"/><legacyDrawingHF r:id="rId5"/></worksheet>"#.into()),
+        ("xl/worksheets/_rels/sheet1.xml.rels", links(&(link("rId1", &format!("{REL}/printerSettings"), "../p.bin") + &link("rId2", &format!("{REL}/vmlDrawing"), "../v.vml") + &link("rId3", &format!("{REL}/comments"), "../c.xml") + &link("rId4", "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment", "../t.xml") + &link("rId5", &format!("{REL}/vmlDrawing"), "../h.vml")))),
         ("xl/p.bin", "Secret".into()),
         ("xl/v.vml", "<xml/>".into()),
+        ("xl/h.vml", "<xml/>".into()),
+        ("xl/t.xml", "<t>Secret</t>".into()),
         ("xl/c.xml", "<c>Secret</c>".into()),
     ];
     zip(&parts.map(|(n, t)| (n.to_string(), t.into_bytes())).to_vec())
@@ -1002,7 +1008,8 @@ fn office_files_in_the_document_are_cleaned_too() {
     let of = |name: &str| all.iter().find(|(n, _)| n.ends_with(name)).unwrap().1.clone();
     let a = of("a.xlsm");
     assert_eq!(holds(&a, "Secret"), Vec::<String>::new());
-    assert_eq!(part(&a, "xl/worksheets/sheet1.xml"), r#"<worksheet xmlns:r="r"><sheetData/><pageSetup orientation="portrait"/></worksheet>"#);
+    assert_eq!(part(&a, "xl/worksheets/sheet1.xml"), r#"<worksheet xmlns:r="r"><sheetData/><pageSetup orientation="portrait"/><legacyDrawingHF r:id="rId5"/></worksheet>"#);
+    assert!(has(&a, "xl/h.vml") && !has(&a, "xl/v.vml"), "the picture in the header stays");
     let b = part(&of("b.docx"), "word/document.xml");
     assert!(b.contains(r#"<w:ins w:id="5" w:author="Author">"#), "{b}");
     assert!(made.state.notes.iter().any(|n| n.contains("cannot clean") && n.contains("c.xlsx")), "{:?}", made.state.notes);
@@ -1045,4 +1052,83 @@ fn a_long_list_of_replies_does_not_hold_the_program_up() {
     let f = add_part(&f, "word/commentsExtended.xml", &list, "application/x", "http://schemas.microsoft.com/office/2011/relationships/commentsExtended");
     let kept = points(&f, &r.record).iter().filter(|x| x.status == Status::Kept).count();
     assert_eq!(kept, 400);
+}
+
+#[test]
+fn a_part_of_the_words_of_nivid_is_still_the_officers() {
+    let r = first(&body());
+    for words in ["Scope of the work", "High", "Pending decision"] {
+        let e = refused(&typed(&r.file, words, true), &r.record);
+        assert!(e.iter().all(|e| e.contains(words)), "{e:?}");
+    }
+    // Words beside a page number.
+    let cell = edit(&r.file, "word/document.xml", |x| {
+        let at = x.find("</w:fldSimple>").unwrap() + "</w:fldSimple>".len();
+        format!("{}<w:r><w:t>Ask the finance wing</w:t></w:r>{}", &x[..at], &x[at..])
+    });
+    assert!(refused(&cell, &r.record)[0].contains("Ask the finance wing"));
+    // A deleted line of Nivid is no loss.
+    let title = "How to read Nivid comments";
+    assert!(word::final_draft(&data(), &replace(&r.file, title, ""), &with(&r.record)).is_ok());
+}
+
+#[test]
+fn an_officers_comment_that_quotes_nivid_is_not_nivids() {
+    let r = first(&body());
+    let quoted = r.comments[0].paragraphs.iter().map(|x| format!("<w:p><w:r><w:t>{x}</w:t></w:r></w:p>")).collect::<String>();
+    let add = |author: &str| edit(&own_comment(&r.file, "OWN"), "word/comments.xml", |x| x.replace("Officer Name", author).replace("<w:p><w:r><w:t>OWN</w:t></w:r></w:p>", &format!("{quoted}<w:p><w:r><w:t>Finance must settle this.</w:t></w:r></w:p>")));
+    let out = word::final_draft(&data(), &add("Officer Name"), &with(&r.record)).unwrap();
+    assert!(part(&out.file, "word/comments.xml").contains("Finance must settle this."));
+    assert_eq!(out.state.open_comments.len(), 1);
+    // The first line alone does not make it Nivid's, even without a name.
+    let title = &r.comments[0].paragraphs[0];
+    let f = edit(&own_comment(&r.file, title), "word/comments.xml", |x| x.replace("Officer Name", "Author"));
+    assert_eq!(word::final_draft(&data(), &f, &with(&r.record)).unwrap().state.open_comments.len(), 1);
+}
+
+#[test]
+fn another_type_and_an_edit_elsewhere_do_not_say_changed() {
+    let text = p("The bidder shall pay EPF and ESIC for the workers.") + &p(TWICE) + &p("Lamps.");
+    let goods = Options { kind: Some("goods"), ..Options::default() };
+    let r = word::review(&data(), &docx(&text), &goods).unwrap();
+    let f = replace(&r.file, "Lamps.", "Lamps and bulbs.");
+    let other = Options { kind: Some("services"), record: Some(&r.record), ..Options::default() };
+    let now = word::decisions(&data(), &f, &other).unwrap().points;
+    assert_eq!(now.iter().find(|x| x.rule == "R014").unwrap().status, Status::RuleChanged);
+}
+
+#[test]
+fn a_paragraph_after_the_pages_goes_only_if_it_is_empty() {
+    let r = first(&body());
+    let put = |new: &str| edit(&r.file, "word/document.xml", |x| x.replace("</w:sdt><w:p/>", &format!("</w:sdt>{new}")));
+    let draft = |f: &[u8]| part(&word::final_draft(&data(), f, &with(&r.record)).unwrap().file, "word/document.xml");
+    let cursor = r#"<w:bookmarkStart w:id="90" w:name="_GoBack"/><w:bookmarkEnd w:id="90"/>"#;
+    let clean = draft(&r.file);
+    assert_eq!(draft(&put(&format!("<w:p>{cursor}</w:p>"))), clean);
+    assert_eq!(draft(&put(&format!(r#"<w:p><w:pPr><w:jc w:val="left"/></w:pPr>{cursor}</w:p>"#))), clean);
+    let words = r#"<w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:t>Annexure 9</w:t></w:r></w:p>"#;
+    assert!(draft(&put(words)).contains(words));
+    // Another bookmark can be the target of a link.
+    assert!(draft(&put(r#"<w:p><w:bookmarkStart w:id="90" w:name="Forms"/><w:bookmarkEnd w:id="90"/></w:p>"#)).contains("Forms"));
+}
+
+#[test]
+fn comments_on_the_pages_of_nivid_may_be_left_out_of_the_publish_copy() {
+    let r = first(&clean_body());
+    let f = own_comment(&r.file, "Who fills this in?");
+    let mark = r#"<w:r><w:commentReference w:id="77"/></w:r>"#;
+    let f = edit(&f, "word/document.xml", |x| {
+        let x = x.replace(mark, "").replace(r#"<w:commentRangeStart w:id="77"/>"#, "").replace(r#"<w:commentRangeEnd w:id="77"/>"#, "");
+        x.replace("</w:sdtContent>", &format!("<w:p>{mark}</w:p></w:sdtContent>"))
+    });
+    assert!(word::publish(&data(), &f, &with(&r.record), false).err().unwrap().join(" ").contains("Your comment is still open"));
+    assert!(word::publish(&data(), &f, &with(&r.record), true).is_ok());
+}
+
+#[test]
+fn a_link_with_another_prefix_does_not_point_to_nothing() {
+    let body = clean_body() + &format!(r#"<w:p><w:r><w:altChunk xmlns:rel="{REL}" rel:id="rAdd0"/></w:r></w:p>"#);
+    let f = add(&docx(&body), &[("word/glossary/document.xml", &format!("{REL}/glossaryDocument"), b"<g/>".to_vec())]);
+    let out = word::publish(&data(), &f, &Options::default(), false).unwrap().file;
+    assert!(!part(&out, "word/document.xml").contains("rAdd0"));
 }

@@ -32,7 +32,10 @@ fn only_reference<'a>(prefix: &str, inside: &'a str) -> Option<&'a str> {
 
 /// Whether a paragraph holds nothing but its look. `inside` starts after its tag.
 fn is_empty_paragraph(prefix: &str, inside: &str) -> bool {
+    // Word leaves a hidden bookmark where the cursor was.
+    static CURSOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^(.*?)<\w+:bookmarkStart [^>]*\bw:name="_GoBack"[^>]*/>\s*<\w+:bookmarkEnd [^>]*/>$"#).expect("valid pattern"));
     let all = inside.split(&format!("</{prefix}p>")).next().unwrap_or("").trim();
+    let all = CURSOR.captures(all).and_then(|c| c.get(1)).map_or(all, |m| m.as_str().trim());
     let look = all.strip_prefix(&format!("<{prefix}pPr>")).and_then(|r| r.split_once(&format!("</{prefix}pPr>")));
     all.is_empty() || look.is_some_and(|(look, rest)| rest.trim().is_empty() && !look.contains("sectPr"))
 }
@@ -273,6 +276,18 @@ fn of_type(package: &Package, kind: &str) -> Result<BTreeSet<String>, String> {
     Ok(out)
 }
 
+/// The id of the link to the pictures in the header and footer of a sheet.
+fn header_pictures(xml: &str) -> Result<Option<String>, String> {
+    let mut id = None;
+    filter(xml, |e, _, _| {
+        if local(e.name().as_ref()) == "legacyDrawingHF" {
+            id = attribute(e, "id");
+        }
+        Do::Keep
+    })?;
+    Ok(id)
+}
+
 /// `unclear` gets the parts that Nivid cannot clean.
 fn clean_package(package: &Package, deep: usize, notes: &mut Vec<String>, unclear: &mut Vec<String>) -> Result<Vec<u8>, String> {
     const DEEPEST: usize = 3;
@@ -291,7 +306,9 @@ fn clean_package(package: &Package, deep: usize, notes: &mut Vec<String>, unclea
         let has_comments = all.iter().any(|l| l.kind.ends_with("/comments"));
         let is_sheet = part.to_lowercase().contains("/worksheets/");
         // The boxes of the comments of a sheet.
-        let goes = |l: &Link| (is_personal(&l.kind) && !ink.contains(&l.target.to_lowercase())) || (is_sheet && has_comments && l.kind.ends_with("/vmlDrawing"));
+        let header = if is_sheet && has_comments { header_pictures(&package.part(&part)?.unwrap_or_default())? } else { None };
+        let is_box = |l: &Link| is_sheet && has_comments && l.kind.ends_with("/vmlDrawing") && header.as_ref() != Some(&l.id);
+        let goes = |l: &Link| (is_personal(&l.kind) && !ink.contains(&l.target.to_lowercase())) || is_box(l);
         gone.insert(part.to_lowercase(), Gone(all.iter().filter(|l| goes(l)).map(|l| l.id.clone()).collect()));
         for l in all.into_iter().filter(|l| !goes(l)) {
             if keep.insert(l.target.to_lowercase()) {
@@ -369,7 +386,10 @@ fn clean_xml(xml: &str, gone: &Gone) -> Result<String, String> {
     static NAMES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(\s(?:[\w.-]+:)?(?:name|descr|title|alt|href|src)\s*=\s*)(?:"([^"]*)"|'([^']*)')"#).expect("valid pattern"));
     static AUTHOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(\s[\w.-]+:(?:author|initials)\s*=\s*)(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
     static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\s[\w.-]+:(?:date|dateUtc)\s*=\s*(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
-    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\sr:id\s*=\s*(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
+    static SPACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"xmlns:([\w.-]+)\s*=\s*["']http://(?:schemas\.openxmlformats\.org/officeDocument/2006|purl\.oclc\.org/ooxml/officeDocument)/relationships["']"#).expect("valid pattern"));
+    // The prefix of the attributes that point to other parts. Office writes "r".
+    let prefix: BTreeSet<&str> = SPACE.captures_iter(xml).filter_map(|c| c.get(1)).map(|m| m.as_str()).chain(["r"]).collect();
+    let points = |a: &str| a.split_once(':').is_some_and(|(p, _)| prefix.contains(p));
     filter(xml, |e, tag, _| {
         let name = local(e.name().as_ref());
         if ELEMENTS.contains(&name.as_str()) {
@@ -377,11 +397,12 @@ fn clean_xml(xml: &str, gone: &Gone) -> Result<String, String> {
         }
         let mut new = std::borrow::Cow::Borrowed(tag);
         // It points to a part that is no longer there.
-        if !gone.0.is_empty() && e.attributes().flatten().any(|a| a.key.as_ref().starts_with("r:") && gone.0.contains(a.value.as_ref())) {
+        if !gone.0.is_empty() && e.attributes().flatten().any(|a| points(a.key.as_ref()) && gone.0.contains(a.value.as_ref())) {
             if name != "pageSetup" {
                 return Do::Drop;
             }
-            new = LINK.replace_all(tag, "").into_owned().into();
+            static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\s([\w.-]+:id)\s*=\s*(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
+            new = ID.replace_all(tag, |c: &regex::Captures| if points(&c[1]) { String::new() } else { c[0].to_string() }).into_owned().into();
         }
         if tag.contains("rsid") || tag.contains("paraId") || tag.contains("textId") {
             new = IDS.replace_all(&new, "").into_owned().into();
