@@ -5,7 +5,7 @@
 use crate::profile::choice_notes;
 use crate::precedence::{Adoption, Conflict, Resolved, name_levels};
 use crate::terms::{Channel, Check, Choices, EPS, Method, RouteLimit, Row, Supply, TermTable, Topic, applicable, check_terms, is_date, row_finding};
-use crate::{Data, Finding, Project, TypeEntry, finding, is_indic, strength, terms, tier};
+use crate::{Data, Finding, Project, TypeEntry, finding, is_foreign, strength, terms, tier};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -529,7 +529,7 @@ pub fn intake(data: &Data, a: &Intake) -> Result<IntakeResult, String> {
         return Ok(IntakeResult { not_covered: Some(text), ..IntakeResult::default() });
     }
     let mut out = IntakeResult { types: kind.map(|k| types(data, a, k)).unwrap_or_default(), ..IntakeResult::default() };
-    if a.what.as_deref().is_some_and(|w| w.chars().any(is_indic)) {
+    if a.what.as_deref().is_some_and(|w| w.chars().any(is_foreign)) {
         let asked = table.questions.iter().find(|q| q.id == "what").map_or("", |q| q.text.as_str());
         let detail = format!("Answer to: {asked} It is accepted here, but a bid document needs it in English.");
         out.findings.extend(data.rules.iter().filter(|r| r.check == "non_english").map(|r| finding(r, detail.clone())));

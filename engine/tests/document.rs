@@ -180,13 +180,13 @@ fn the_text_is_compared_with_the_project_file() {
 const WARRANTY: &str = "The bidder shall give a comprehensive warranty of 3 years.";
 
 #[test]
-fn a_pbg_that_ends_before_the_warranty_is_reported_without_any_rule_row() {
-    for pbg in ["The PBG shall be valid for 24 months.", "The PBG shall remain valid until 6 months before the end of the warranty period."] {
+fn a_pbg_that_ends_too_early_is_reported_without_a_project_file() {
+    for pbg in ["The PBG shall be valid for 24 months.", "The PBG shall be valid for 36 months.", "The PBG shall remain valid until 6 months before the end of the warranty period."] {
         let f = only("R018", &format!("{WARRANTY}\n{pbg}"));
         assert_eq!(f.len(), 1, "{pbg}");
         assert!(f[0].severity == "high" && f[0].reference.is_none());
     }
-    for pbg in ["The PBG shall be valid for 36 months.", "The PBG shall be valid till the end of the project.", "The PBG shall be valid for 1 day beyond the warranty period."] {
+    for pbg in ["The PBG shall be valid for 38 months.", "The PBG shall be valid till the end of the project.", "The PBG shall be valid for 2 months beyond the warranty period."] {
         assert!(only("R018", &format!("{WARRANTY}\n{pbg}")).is_empty(), "{pbg}");
     }
 }
@@ -207,6 +207,42 @@ fn the_pbg_limit_comes_from_the_rule_row() {
     .unwrap();
     let f = check_document(&changed, Some(&central()), &text(60)).unwrap();
     assert!(f.iter().any(|f| f.rule == "R018" && f.detail.contains("4 months")), "{f:?}");
+}
+
+/// The owner's decision of 25.12.2026: the longest obligation and two months more.
+#[test]
+fn the_pbg_finding_states_the_period_that_is_needed() {
+    let months = |warranty: u32, om: Option<u32>| Project { warranty_months: Some(warranty), om_months: om, ..central() };
+    for (p, short, enough, needed) in [
+        (months(60, None), 42, 62, "at least 62 months (60-month warranty + 2 months)"),
+        (months(36, None), 37, 38, "at least 38 months (36-month warranty + 2 months)"),
+        (months(36, Some(60)), 38, 62, "at least 62 months (60-month O&M + 2 months)"),
+        (months(60, Some(36)), 61, 62, "at least 62 months (60-month warranty + 2 months)"),
+    ] {
+        let f = with("R018", &p, &format!("The PBG shall be valid for {short} months."));
+        assert_eq!(f.len(), 1, "{needed}");
+        assert!(f[0].detail.contains(needed), "{}", f[0].detail);
+        assert!(f[0].source.is_some(), "the row behind the two months is named");
+        assert!(with("R018", &p, &format!("The PBG shall be valid for {enough} months.")).is_empty(), "{needed}");
+    }
+    let f = only("R018", "The comprehensive warranty is 5 years.\nThe PBG shall be valid up to Go-Live + 42 months.");
+    assert!(f.len() == 1 && f[0].detail.contains("at least 62 months (60-month warranty + 2 months)"), "{f:?}");
+}
+
+#[test]
+fn the_om_period_of_the_text_counts_for_the_pbg() {
+    let f = only("R018", &format!("{WARRANTY}\nOperation and maintenance for five (5) years.\nThe PBG shall be valid for 38 months."));
+    assert!(f.len() == 1 && f[0].detail.contains("at least 62 months (60-month O&M + 2 months)"), "{f:?}");
+}
+
+#[test]
+fn without_a_warranty_the_contract_period_counts_for_the_pbg() {
+    let f = only("R018", "The contract period is 24 months.\nThe PBG shall be valid for 24 months.");
+    assert!(f.len() == 1 && f[0].detail.contains("at least 26 months (24-month contract period + 2 months)"), "{f:?}");
+    quiet("R018", &["The contract period is 24 months.\nThe PBG shall be valid for 26 months."]);
+    let p = Project { delivery_days: Some(90), ..central() };
+    let f = with("R018", &p, "The PBG shall be valid for 3 months.");
+    assert!(f.len() == 1 && f[0].detail.contains("at least 5 months"), "{f:?}");
 }
 
 #[test]
@@ -452,8 +488,8 @@ fn a_sentence_neither_starts_nor_ends_a_form() {
 #[test]
 fn a_year_is_not_360_days() {
     let text = |pbg: &str| format!("{WARRANTY}\nThe PBG shall be valid for {pbg}.");
-    assert_eq!(only("R018", &text("1085 days")).len(), 1);
-    assert!(only("R018", &text("1095 days")).is_empty());
+    assert_eq!(only("R018", &text("1150 days")).len(), 1);
+    assert!(only("R018", &text("1155 days")).is_empty());
     for (pbg, n) in [("1150 days", 1), ("1155 days", 0), ("37 months", 1), ("38 months", 0)] {
         assert_eq!(with("R018", &central(), &text(pbg)).len(), n, "{pbg}");
     }
@@ -520,7 +556,7 @@ fn only_the_validity_of_the_pbg_is_compared_with_the_warranty() {
         "A PBG valid for the full contract period shall be given within 15 days of award.",
         "If the PBG is not valid, it shall be extended within 7 days.",
         "The PBG shall be valid for the project with a claim period of 12 months.",
-        "The PBG shall be valid for 3 years from the date of contract.",
+        "The PBG shall be valid for 4 years from the date of contract.",
         "The PBG shall be valid up to Go-Live + 38 months.",
     ] {
         quiet("R018", &[&text(pbg)]);
@@ -714,4 +750,16 @@ fn who_fills_a_part_follows_its_title() {
     ]);
     // Asked once for each annexure.
     assert_eq!(only("R020", "Annexure 7: BOQ\nQuantity: ______\nAnnexure 8: Site Survey Sheet\nSites: ______\nFloors: ______").len(), 2);
+}
+
+#[test]
+fn the_pbg_is_checked_for_a_buyer_without_a_row_of_its_own() {
+    for terms in [r#"{"rule_set": "up", "channel": "outside_gem", "method": "bid", "bid_date": "2026-12-23"}"#, r#"{"rule_set": "central", "channel": "gem", "method": "bid", "bid_date": "2025-06-01"}"#] {
+        let project: Project = serde_json::from_str(&format!(r#"{{"value_cr": 20, "quantity": 100, "warranty_months": 36, "terms": {terms}}}"#)).unwrap();
+        let found = |months: u32| check_document(&data(), Some(&project), &format!("The warranty is 36 months.\nThe PBG shall be valid for {months} months.")).unwrap().into_iter().find(|f| f.rule == "R018");
+        let f = found(36).unwrap_or_else(|| panic!("nothing for {terms}"));
+        assert!(f.detail.contains("at least 38 months"), "{}", f.detail);
+        assert!(f.source.is_none() && f.row.is_none(), "it is not shown as the rule of this buyer");
+        assert!(found(38).is_none());
+    }
 }

@@ -151,7 +151,7 @@ Every threshold is calculated from the budget and quantity using editable depart
 - Clauses from the wrong type (EPF/ESIC in goods, MAF in services) → warning.
 - Specs naming a single OEM or a discontinued model → warning.
 - MII class allowed and the supporting document named → reference or warning.
-- Non-English text in the document → blocks the publish copy.
+- Non-English text in the document → blocks the publish copy. The number or short title of an official order may stay as it is; it only gets an advisory comment.
 - EMD, PBG, payment terms and RA rules outside the rule table → warning.
 
 Thresholds, purchase limits and GTC versions are dated data in the rule table, updated by licensed updates, never hard-coded.

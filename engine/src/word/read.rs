@@ -1,6 +1,6 @@
 //! Reads the text of a Word file, and remembers where each piece of it stands in the file.
 
-use super::write::PAGES;
+use super::write::{MARK, PAGES};
 use super::xml::{Node, UNUSUAL, Package, links, prefix, unescape};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -54,6 +54,16 @@ pub(super) struct Walk {
     pub outside: String,
     /// Comment id -> the words it is on.
     pub ranges: BTreeMap<String, Range<usize>>,
+    /// Number of a mark that Nivid put around some words -> the words that are there now.
+    pub marks: BTreeMap<usize, Range<usize>>,
+    /// The pages that Nivid added, as bytes of the part, and the id of the file copy in them.
+    pub own_pages: Vec<Range<usize>>,
+    /// The words on these pages, a paragraph each, and whether it stands in a table. The page
+    /// numbers are left out.
+    pub page_words: Vec<(String, bool)>,
+    /// The comments that people put on these pages.
+    pub page_comments: Vec<String>,
+    pub file_id: Option<String>,
     /// Where pages can be added: before the last section settings of the body.
     pub end: Option<usize>,
 }
@@ -264,6 +274,35 @@ fn written(n: u32, format: &str) -> String {
 
 // ---------- the walk ----------
 
+/// The id in the help page and summary that Nivid added, which may be empty.
+/// None: these are not its pages. `inside` starts after the opening tag of the frame.
+pub(super) fn own_pages(prefix: &str, inside: &str) -> Option<String> {
+    let settings = inside.trim_start().strip_prefix(&format!("<{prefix}sdtPr>"))?;
+    let tag = settings.split_once("sdtPr>")?.0.split_once(&format!("\"{PAGES}"))?.1.split_once('"')?.0;
+    Some(tag.trim_start_matches('-').to_string())
+}
+
+/// Collects the words and the comments on the pages that Nivid added.
+pub(super) fn page_words(n: &Node, in_table: bool, out: &mut Walk) {
+    fn has(n: &Node, test: &dyn Fn(&Node) -> bool) -> bool {
+        test(n) || n.children.iter().any(|c| has(c, test))
+    }
+    match n.name.as_str() {
+        "sdtPr" => {}
+        "commentRangeStart" | "commentReference" => out.page_comments.extend(n.attr("id").map(str::to_string).filter(|id| !out.page_comments.contains(id))),
+        "p" => {
+            let mut words = String::new();
+            n.words_without_pages(&mut Vec::new(), &mut words);
+            if has(n, &|n| matches!(n.name.as_str(), "drawing" | "pict" | "object")) {
+                words += " (a picture)";
+            }
+            out.page_words.push((words.trim().to_string(), in_table));
+            n.children.iter().for_each(|c| page_words(c, in_table, out));
+        }
+        name => n.children.iter().for_each(|c| page_words(c, in_table || name == "tbl", out)),
+    }
+}
+
 struct Walker<'a> {
     xml: &'a str,
     prefix: &'a str,
@@ -273,6 +312,9 @@ struct Walker<'a> {
     before: String,
     /// Comments that start at the next text.
     opening: Vec<String>,
+    /// The same for the marks of Nivid, and the marks that are open: id in the file -> number.
+    opening_marks: Vec<usize>,
+    open_marks: HashMap<String, usize>,
     tables: usize,
     paragraph: Option<Paragraph>,
     /// The runs that are open, and how many things each holds so far.
@@ -294,6 +336,9 @@ impl Walker<'_> {
         if !s.is_empty() {
             for id in self.opening.drain(..) {
                 self.out.ranges.insert(id, start..start);
+            }
+            for n in self.opening_marks.drain(..) {
+                self.out.marks.insert(n, start..start);
             }
             if let Some(p) = &mut self.paragraph {
                 if p.text.is_empty() {
@@ -446,8 +491,11 @@ impl Walker<'_> {
                             self.out.outside += &format!("{}\n{}\n", box_.text.trim_end(), box_.outside.trim_end());
                             continue;
                         }
-                        Some("sdt") if self.own_pages(&xml[at..]) => {
-                            skip()?;
+                        Some("sdt") if own_pages(self.prefix, &xml[at..]).is_some() => {
+                            self.out.file_id = own_pages(self.prefix, &xml[at..]).filter(|id| !id.is_empty());
+                            let inner = skip()?;
+                            page_words(&Node::parse(&xml[inner])?, false, &mut self.out);
+                            self.out.own_pages.push(from..reader.buffer_position() as usize);
                             continue;
                         }
                         Some("tbl") => {
@@ -482,6 +530,21 @@ impl Walker<'_> {
                             r.end = end;
                         }
                     }
+                    Some("bookmarkStart") => {
+                        let number = self.attr(&e, "name").and_then(|n| n.strip_prefix(MARK)?.parse().ok());
+                        if let (Some(id), Some(n)) = (self.attr(&e, "id"), number) {
+                            self.open_marks.insert(id, n);
+                            self.opening_marks.push(n);
+                        }
+                    }
+                    Some("bookmarkEnd") => {
+                        let end = self.out.text.len();
+                        if let Some(n) = self.attr(&e, "id").and_then(|id| self.open_marks.remove(&id)) {
+                            // Its words are gone, or it is still waiting for the first of them.
+                            self.opening_marks.retain(|x| *x != n);
+                            self.out.marks.entry(n).or_insert(end..end).end = end;
+                        }
+                    }
                     Some(_) => self.held(),
                     None => {}
                 },
@@ -514,12 +577,6 @@ impl Walker<'_> {
             self.edge("", true);
         }
         Ok(self.out)
-    }
-
-    /// The help page and the summary that Nivid added. `inside` starts after the opening tag.
-    fn own_pages(&self, inside: &str) -> bool {
-        let settings = inside.trim_start().strip_prefix(&format!("<{}sdtPr>", self.prefix));
-        settings.and_then(|s| s.split_once("sdtPr>")).is_some_and(|(s, _)| s.contains(&format!("\"{PAGES}\"")))
     }
 
     /// A sign that stands in a run beside the text.
@@ -581,7 +638,7 @@ impl Walker<'_> {
     }
 
     fn new<'b>(xml: &'b str, prefix: &'b str, settings: &'b mut Settings) -> Walker<'b> {
-        Walker { xml, prefix, settings, out: Walk::default(), before: String::new(), opening: Vec::new(), tables: 0, paragraph: None, open_runs: Vec::new(), fields: Vec::new(), boxes: 0 }
+        Walker { xml, prefix, settings, out: Walk::default(), before: String::new(), opening: Vec::new(), opening_marks: Vec::new(), open_marks: HashMap::new(), tables: 0, paragraph: None, open_runs: Vec::new(), fields: Vec::new(), boxes: 0 }
     }
 }
 
@@ -615,6 +672,12 @@ pub struct Existing {
     pub text: String,
     /// The words it is on.
     pub quoted: String,
+    pub at: Option<Range<usize>>,
+    /// The comment that it replies to.
+    pub parent: Option<String>,
+    pub resolved: bool,
+    /// Word's id for its last paragraph. Replies and "resolved" hang on it.
+    pub(super) paragraph: Option<String>,
 }
 
 /// A Word file that has been read.
@@ -624,6 +687,8 @@ pub struct Document {
     pub(super) main: String,
     pub(super) link_base: String,
     pub(super) comments_part: Option<String>,
+    /// The main part, and then the headers, footers and notes.
+    pub(super) text_parts: Vec<String>,
     pub(super) xml: String,
     pub(super) prefix: String,
     pub(super) namespace: &'static str,
@@ -631,6 +696,8 @@ pub struct Document {
     /// Text in headers, footers, footnotes and text boxes.
     pub(super) outside: String,
     comments: Vec<Existing>,
+    /// The id of a reply -> the id of the comment that it is under.
+    pub(super) above: HashMap<String, String>,
 }
 
 impl Document {
@@ -649,7 +716,7 @@ impl Document {
         let mut settings = Settings::read(numbering, styles)?;
         let mut walk = Walker::new(&xml, &prefix_, &mut settings).walk()?;
         let mut outside = std::mem::take(&mut walk.outside);
-        let mut seen = Vec::new();
+        let mut seen = vec![main.clone()];
         for l in all.iter().filter(|l| ["/header", "/footer", "/footnotes", "/endnotes"].iter().any(|k| l.kind.ends_with(k))) {
             if seen.contains(&l.target) {
                 continue;
@@ -668,10 +735,11 @@ impl Document {
         }
         let comments_part = find("/comments");
         let comments = match comments_part.as_deref().map(|n| package.part(n)).transpose()?.flatten() {
-            Some(x) => existing(&Node::parse(&x)?, &walk),
+            Some(x) => existing(&Node::parse(&x)?, read("/commentsExtended")?.as_deref().map(Node::parse).transpose()?, &walk),
             None => Vec::new(),
         };
-        Ok(Document { package, main, link_base, comments_part, prefix: prefix_, namespace, walk, outside, comments, xml })
+        let above = comments.iter().filter_map(|c| Some((c.id.clone(), c.parent.clone()?))).collect();
+        Ok(Document { above, package, main, link_base, comments_part, text_parts: seen, prefix: prefix_, namespace, walk, outside, comments, xml })
     }
 
     /// The text as the checks read it: with list numbers, and a table row as "| a | b |".
@@ -684,13 +752,25 @@ impl Document {
     }
 }
 
-fn existing(root: &Node, walk: &Walk) -> Vec<Existing> {
+/// `more` is the part where Word keeps which comments are replies, and which are resolved.
+fn existing(root: &Node, more: Option<Node>, walk: &Walk) -> Vec<Existing> {
+    let more: Vec<&Node> = more.iter().flat_map(|n| &n.children).flat_map(|r| r.all("commentEx")).collect();
+    let of = |paragraph: &str| more.iter().find(|n| n.attr("paraId").is_some_and(|p| p.eq_ignore_ascii_case(paragraph)));
     let read = |n: &Node| {
         let id = n.attr("id")?.to_string();
         let mut text = String::new();
         n.words(&mut text);
-        let quoted = walk.ranges.get(&id).map_or("", |r| walk.text[r.clone()].trim()).to_string();
-        Some(Existing { id, author: n.attr("author").unwrap_or("").into(), text: text.trim_end().into(), quoted })
+        let at = walk.ranges.get(&id).cloned();
+        let quoted = at.clone().map_or("", |r| walk.text[r].trim()).to_string();
+        let paragraph = n.all("p").last().and_then(|p| p.attr("paraId")).map(str::to_string);
+        let resolved = paragraph.as_deref().and_then(of).and_then(|m| m.attr("done")).is_some_and(|d| d == "1" || d == "true");
+        Some(Existing { id, author: n.attr("author").unwrap_or("").into(), text: text.trim_end().into(), quoted, at, parent: None, resolved, paragraph })
     };
-    root.children.iter().flat_map(|r| r.all("comment")).filter_map(read).collect()
+    let mut all: Vec<Existing> = root.children.iter().flat_map(|r| r.all("comment")).filter_map(read).collect();
+    let ids: HashMap<String, String> = all.iter().filter_map(|c| Some((c.paragraph.as_ref()?.to_uppercase(), c.id.clone()))).collect();
+    for c in &mut all {
+        let above = c.paragraph.as_deref().and_then(of).and_then(|m| m.attr("paraIdParent"));
+        c.parent = above.and_then(|p| ids.get(&p.to_uppercase())).filter(|id| **id != c.id).cloned();
+    }
+    all
 }

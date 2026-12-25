@@ -2,11 +2,18 @@
 //! The fixed words are in `data/comments.json`.
 
 use super::read::{Document, Paragraph};
+use super::round::Status;
 use crate::{Data, Finding, Kind};
 use regex::Regex;
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
 use std::ops::Range;
+
+/// The name that Word gives to everyone when it takes the names out of a file.
+const NO_NAME: &str = "Author";
+
+/// Stands between the ids and the severity.
+const TITLE: &str = " \u{b7} ";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,8 +64,49 @@ pub(super) struct Help {
 pub(super) struct Summary {
     pub title: String,
     pub columns: [String; 6],
-    pub pending: String,
     pub none: String,
+}
+
+/// What a decision is called in the file copy and in the decision summary.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Statuses {
+    pending: String,
+    changed: String,
+    kept: String,
+    kept_no_reason: String,
+    kept_comment_deleted: String,
+    deleted: String,
+    rule_changed: String,
+}
+
+/// Why a point is raised again.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Reasons {
+    pub words: String,
+    pub rule: String,
+}
+
+/// The words of the decision summary.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DecisionWords {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub decided: String,
+    pub changes: String,
+    pub columns: [String; 6],
+    pub change_columns: [String; 2],
+    pub none: String,
+    pub words: String,
+    pub not_english: String,
+    pub reason_not_english: String,
+    pub added: String,
+    pub deleted: String,
+    pub moved: String,
+    pub format: String,
+    pub no_words: String,
 }
 
 /// The words of the comments and of the pages in the file copy.
@@ -83,6 +131,9 @@ pub struct CommentTable {
     default: Words,
     pub(super) help: Help,
     pub(super) summary: Summary,
+    statuses: Statuses,
+    pub(super) again: Reasons,
+    pub(super) decisions: DecisionWords,
 }
 
 impl CommentTable {
@@ -103,9 +154,15 @@ impl CommentTable {
         }
     }
 
-    /// Whether Nivid wrote a comment with this author name.
-    pub(super) fn is_own(&self, author: &str) -> bool {
-        [Kind::Rule, Kind::Legal, Kind::Suggestion, Kind::Missing].iter().any(|k| self.author(*k) == author)
+    /// Whether Nivid wrote this comment. Word can replace every author name with "Author" when
+    /// it saves a file. Only then the form of the text counts, because an officer can paste a
+    /// comment of Nivid into their own. Nivid never writes a reply.
+    pub(super) fn is_own(&self, c: &super::Existing) -> bool {
+        let known = |k: &Kind| self.author(*k) == c.author;
+        let title = |l: &str| l.rsplit_once(TITLE).is_some_and(|(_, label)| self.severities.iter().any(|s| s.label == label.trim()));
+        let source = self.labels.source.trim();
+        [Kind::Rule, Kind::Legal, Kind::Suggestion, Kind::Missing].iter().any(known)
+            || (c.author == NO_NAME && c.parent.is_none() && c.text.lines().next().is_some_and(title) && c.text.lines().any(|l| l.trim_start().starts_with(source)))
     }
 
     /// 0 is the most serious.
@@ -115,6 +172,26 @@ impl CommentTable {
 
     pub(super) fn severity<'a>(&'a self, id: &'a str) -> &'a str {
         self.severities.iter().find(|s| s.id == id).map_or(id, |s| &s.label)
+    }
+
+    pub(super) fn status(&self, s: Status) -> &str {
+        let t = &self.statuses;
+        match s {
+            Status::Pending => &t.pending,
+            Status::Changed => &t.changed,
+            Status::Kept => &t.kept,
+            Status::KeptNoReason => &t.kept_no_reason,
+            Status::KeptCommentDeleted => &t.kept_comment_deleted,
+            Status::Deleted => &t.deleted,
+            Status::RuleChanged => &t.rule_changed,
+        }
+    }
+
+    /// The rule and the severity, if a line of a comment is the title of one finding.
+    pub(super) fn read_title<'a>(&'a self, line: &'a str) -> Option<(&'a str, &'a str)> {
+        let (rule, label) = line.trim().split_once(TITLE)?;
+        let known = self.severities.iter().find(|s| s.label == label)?;
+        (!rule.contains([' ', ','])).then_some((rule, &known.id))
     }
 
     fn topic(&self, data: &Data, rule: &str) -> &Words {
@@ -130,7 +207,7 @@ impl CommentTable {
     }
 
     /// Never a para or page unless the owner has verified the rule.
-    fn source(&self, f: &Finding) -> String {
+    pub(super) fn source(&self, f: &Finding) -> String {
         match (&f.label, f.verified) {
             (Some(label), _) => label.clone(),
             (None, Some(true)) => f.reference.clone().or_else(|| f.source.clone()).unwrap_or_else(|| self.no_rule.clone()),
@@ -141,11 +218,11 @@ impl CommentTable {
     }
 
     fn title(&self, ids: &str, severity: &str) -> String {
-        format!("{ids} \u{b7} {}", self.severity(severity))
+        format!("{ids}{TITLE}{}", self.severity(severity))
     }
 
     /// One finding, a paragraph for each part.
-    fn section(&self, data: &Data, doc: &Document, f: &Finding, own_words: bool) -> Vec<String> {
+    fn section(&self, data: &Data, doc: &Document, f: &Finding, again: Option<&str>, own_words: bool) -> Vec<String> {
         let (why, mut advice) = self.words(data, &f.rule);
         let mut own_advice = f.advice.as_deref();
         if f.kind == Kind::Suggestion {
@@ -163,6 +240,7 @@ impl CommentTable {
             let used: usize = out.iter().map(|s| s.chars().count() + 1).sum();
             out[1] = format!("{} {}", out[1], shorten(&f.detail, self.max_chars.saturating_sub(used)));
         }
+        out.splice(1..1, again.map(str::to_string));
         out
     }
 }
@@ -203,42 +281,56 @@ pub struct Comment {
 }
 
 /// The findings of one comment, before its words are put together.
-struct Group<'a> {
+struct Group {
     at: Option<Range<usize>>,
     /// It is on the words of the finding, not on a heading.
     own_words: bool,
-    findings: Vec<&'a Finding>,
+    /// Places in the list of findings.
+    findings: Vec<usize>,
 }
 
 /// One comment for each finding. Findings on the same words share one.
 pub fn comments_for(data: &Data, doc: &Document, findings: &[Finding]) -> Vec<Comment> {
+    let list: Vec<(&Finding, Option<&str>)> = findings.iter().map(|f| (f, None)).collect();
+    comments_with(data, doc, &list).into_iter().map(|(c, _)| c).collect()
+}
+
+/// The same, where a finding may come with the reason why it is raised again.
+/// Each comment comes with the places of its findings in the list.
+pub(super) fn comments_with(data: &Data, doc: &Document, list: &[(&Finding, Option<&str>)]) -> Vec<(Comment, Vec<usize>)> {
     let t = &data.comments;
     let mut groups: Vec<Group> = Vec::new();
-    for f in findings {
-        let words = f.at.as_ref().and_then(|at| doc.on_words(at));
-        let own_words = words.is_some();
-        let at = words.or_else(|| doc.heading_for(&t.topic(data, &f.rule).place));
+    for (n, (f, _)) in list.iter().enumerate() {
+        let (at, own_words) = doc.place_of(data, f);
         match groups.iter_mut().find(|g| own_words && g.own_words && g.at == at) {
-            Some(g) => g.findings.push(f),
-            None => groups.push(Group { at, own_words, findings: vec![f] }),
+            Some(g) => g.findings.push(n),
+            None => groups.push(Group { at, own_words, findings: vec![n] }),
         }
     }
     groups.sort_by_key(|g| g.at.as_ref().map_or((usize::MAX, 0), |r| (r.start, r.end)));
-    let build = |Group { at, own_words, findings: mut list }: Group| {
-        list.sort_by_key(|f| t.rank(&f.severity));
+    let build = |Group { at, own_words, findings: mut inside }: Group| {
+        inside.sort_by_key(|n| t.rank(&list[*n].0.severity));
+        let all: Vec<&Finding> = inside.iter().map(|n| list[*n].0).collect();
         let mut paragraphs = Vec::new();
-        if list.len() > 1 {
+        if all.len() > 1 {
             let mut ids: Vec<&str> = Vec::new();
-            list.iter().for_each(|f| if !ids.contains(&f.rule.as_str()) { ids.push(&f.rule) });
-            paragraphs.push(t.title(&ids.join(", "), &list[0].severity));
+            all.iter().for_each(|f| if !ids.contains(&f.rule.as_str()) { ids.push(&f.rule) });
+            paragraphs.push(t.title(&ids.join(", "), &all[0].severity));
         }
-        list.iter().for_each(|f| paragraphs.extend(t.section(data, doc, f, own_words)));
-        Comment { author: t.author(list[0].kind).into(), paragraphs, at, findings: list.into_iter().cloned().collect() }
+        inside.iter().for_each(|n| paragraphs.extend(t.section(data, doc, list[*n].0, list[*n].1, own_words)));
+        (Comment { author: t.author(all[0].kind).into(), paragraphs, at, findings: all.into_iter().cloned().collect() }, inside)
     };
     groups.into_iter().map(build).collect()
 }
 
 impl Document {
+    /// Where the comment of a finding stands, and whether these are the words of the finding.
+    pub(super) fn place_of(&self, data: &Data, f: &Finding) -> (Option<Range<usize>>, bool) {
+        let words = f.at.as_ref().and_then(|at| self.on_words(at));
+        let own = words.is_some();
+        (words.or_else(|| self.heading_for(&data.comments.topic(data, &f.rule).place)), own)
+    }
+
     /// The part of a range that is text of the file: without spaces, cell marks, automatic
     /// numbers, or the end of the sentence before.
     fn on_words(&self, at: &Range<usize>) -> Option<Range<usize>> {

@@ -167,6 +167,8 @@ enum From {
     EmdPct,
     EmdAmount,
     PbgPct,
+    /// Worked out from the periods of the project, unless the department asks for another.
+    PbgValidity,
     Ra,
     RaRule,
     MainPlace,
@@ -191,6 +193,7 @@ impl From {
             "emd_pct" => From::EmdPct,
             "emd_amount" => From::EmdAmount,
             "pbg_pct" => From::PbgPct,
+            "pbg_validity" => From::PbgValidity,
             "ra" => From::Ra,
             "ra_rule" => From::RaRule,
             "main_place" => From::MainPlace,
@@ -204,7 +207,7 @@ impl From {
 
     /// Whether the answer is given in the project's document values.
     fn asked(&self) -> bool {
-        matches!(self, From::User | From::Title)
+        matches!(self, From::User | From::Title | From::PbgValidity)
     }
 }
 
@@ -718,10 +721,14 @@ impl<'a> Filler<'a> {
             From::Milestones if c.milestones.is_empty() => None,
             From::Milestones => Some(c.milestones.iter().map(|x| with_unit(*x, Some(SlotUnit::Percent))).collect::<Vec<_>>().join("; ")),
             From::EmdPct | From::EmdAmount if !self.facts.emd_due => return Ok(Answer::NotDue),
-            From::PbgPct if !self.facts.pbg_due => return Ok(Answer::NotDue),
+            From::PbgPct | From::PbgValidity if !self.facts.pbg_due => return Ok(Answer::NotDue),
             From::EmdPct => c.emd_pct.map(|x| with_unit(x, Some(SlotUnit::Percent))),
             From::EmdAmount => c.emd_pct.map(|x| money(self.project.value_cr * x / 100.0)),
             From::PbgPct => c.pbg_pct.map(|x| with_unit(x, Some(SlotUnit::Percent))),
+            From::PbgValidity => match self.entered(slot)? {
+                None => whole(crate::document::pbg_months(self.data, self.project)?),
+                entered => entered,
+            },
             From::Ra => c.ra.map(|x| choice(&x.to_string())),
             From::RaRule if c.ra != Some(true) => return Ok(Answer::NotAsked),
             From::RaRule => c.ra_rule.map(|x| choice(match x {
@@ -1038,7 +1045,7 @@ fn refuse_impossible(t: &Templates, p: &Project) -> Result<(), String> {
         return Err(format!("{x} is not a valid ratio for '{id}'"));
     }
     let above_zero = [("value_cr", Some(p.value_cr)), ("quantity", Some(p.quantity))];
-    let periods = [("warranty_months", p.warranty_months), ("delivery_days", p.delivery_days), ("payment_days", c.and_then(|c| c.payment_days)), ("bid_validity_days", c.and_then(|c| c.bid_validity_days))];
+    let periods = [("warranty_months", p.warranty_months), ("om_months", p.om_months), ("delivery_days", p.delivery_days), ("payment_days", c.and_then(|c| c.payment_days)), ("bid_validity_days", c.and_then(|c| c.bid_validity_days))];
     let shares = [("emd_pct", c.and_then(|c| c.emd_pct)), ("pbg_pct", c.and_then(|c| c.pbg_pct))];
     let milestones = c.map(|c| c.milestones.as_slice()).unwrap_or_default();
     let low = above_zero.into_iter().chain(periods.map(|(k, v)| (k, v.map(f64::from)))).find(|(_, v)| v.is_some_and(|v| v.is_nan() || v <= 0.0)).map(|(k, _)| k.to_string());

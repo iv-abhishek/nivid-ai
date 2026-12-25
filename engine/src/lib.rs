@@ -129,6 +129,9 @@ pub struct Rule {
     pub reference: Option<String>,
     #[serde(default)]
     pub blocks_publish: bool,
+    /// It blocks the publish copy even if the officer gives a reason.
+    #[serde(default)]
+    pub always_blocks: bool,
     #[serde(default)]
     pub decision: bool,
 }
@@ -157,6 +160,11 @@ pub struct Minor {
     pub advice: Option<String>,
     pub severity: String,
     pub message: String,
+    /// Which text gets this finding, for a check that decides by the text.
+    #[serde(default)]
+    pub patterns: Vec<String>,
+    #[serde(skip)]
+    regexes: Vec<Regex>,
 }
 
 /// Where a rule of `rules.json` comes from: a level of `terms.json`, or this product's own spec.
@@ -229,8 +237,28 @@ struct ExcludedClause {
     allowed_with: Vec<String>,
 }
 
+/// The same number for the same text, on every machine and in every version (FNV-1a).
+pub(crate) fn fingerprint(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// Row id -> what the row says. Its wording, and whether the owner has verified it, do not count.
+fn row_prints(json: &str, list: &str) -> BTreeMap<String, u64> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let print = |r: &serde_json::Value| {
+        let mut row = r.as_object()?.clone();
+        for k in ["verified", "to_check", "why", "advice", "guidance", "message", "label", "source", "reference", "minor", "notes"] {
+            row.remove(k);
+        }
+        Some((r["id"].as_str()?.to_string(), fingerprint(&serde_json::Value::Object(row).to_string())))
+    };
+    v[list].as_array().into_iter().flatten().filter_map(print).collect()
+}
+
 #[derive(Debug, Clone)]
 pub struct Data {
+    /// Rule or row id -> what it says, to see whether it has changed since a review.
+    pub(crate) prints: BTreeMap<String, u64>,
     pub tiers: Vec<Tier>,
     pub rounding: Rounding,
     pub formulas: Vec<Formula>,
@@ -269,6 +297,9 @@ impl Data {
             };
             let (regex, except_regex) = (compile(&rule.pattern)?, compile(&rule.except)?);
             rule.form_blank_regex = compile(&rule.form_blank)?;
+            if let Some(m) = &mut rule.minor {
+                m.regexes = m.patterns.iter().map(|p| Regex::new(p)).collect::<Result<_, _>>().map_err(|e| format!("rules.json {}: {e}", rule.id))?;
+            }
             rule.regex = regex;
             rule.except_regex = except_regex;
             let document = rule.document.as_deref().unwrap_or("").trim();
@@ -323,8 +354,10 @@ impl Data {
         let profile: ProfileFile = serde_json::from_str(&read("profile.json")?).map_err(|e| format!("profile.json: {e}"))?;
         let comments = CommentTable::parse(&read("comments.json")?)?;
         let types = k.types;
+        let mut prints = row_prints(&read("rules.json")?, "rules");
+        prints.extend(row_prints(&read("terms.json")?, "rows"));
         let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
-        Ok(Data { intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments })
+        Ok(Data { prints, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {
@@ -361,6 +394,9 @@ pub struct Project {
     /// The warranty of single items, by item name.
     #[serde(default)]
     pub item_warranty_months: BTreeMap<String, u32>,
+    /// Operation and maintenance after the supply, if the bid has it.
+    #[serde(default)]
+    pub om_months: Option<u32>,
     #[serde(default)]
     pub delivery_days: Option<u32>,
     /// Modules of `modules.json` in this bid. None: not entered yet.
@@ -530,6 +566,9 @@ pub struct Finding {
     pub why: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub advice: Option<String>,
+    /// The row of `terms.json` that gave a check of `rules.json` its limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub row: Option<String>,
     /// The words it is about, as bytes of the checked text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<Range<usize>>,
@@ -559,6 +598,7 @@ fn finding(r: &Rule, detail: String) -> Finding {
         kind: r.kind,
         why: Some(r.why.clone()),
         advice: Some(r.advice.clone()),
+        row: None,
         at: None,
     };
     match r.strength {
@@ -669,8 +709,18 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
             }
             "non_english" => {
                 for line in text.lines() {
-                    if let Some((i, _)) = line.char_indices().find(|(_, c)| is_indic(*c)) {
-                        let other = |c: char| c != '|' && (is_indic(c) || !c.is_alphanumeric());
+                    // The number or title of an order may stand as it is. All other text may not.
+                    let mild: Vec<_> = r.minor.iter().flat_map(|m| &m.regexes).flat_map(|re| re.find_iter(line)).filter(|m| m.as_str().chars().any(is_foreign)).map(|m| m.range()).collect();
+                    let bad = |i: &usize| !mild.iter().any(|m| m.contains(i));
+                    let Some(i) = line.char_indices().filter(|(_, c)| is_foreign(*c)).map(|(i, _)| i).find(bad) else {
+                        if let Some(at) = mild.into_iter().min_by_key(|m| m.start) {
+                            let f = document::minor(r, snippet(line, at.start));
+                            out.push(Finding { at: Some(place_in(text, line, at)), ..f });
+                        }
+                        continue;
+                    };
+                    {
+                        let other = |c: char| c != '|' && (is_foreign(c) || !c.is_alphanumeric());
                         let end = line[i..].find(|c| !other(c)).map_or(line.len(), |n| i + n);
                         out.push(finding_at(r, snippet(line, i), text, line, i..end));
                     }
@@ -835,9 +885,16 @@ fn repeated_word(line: &str) -> Option<Range<usize>> {
     })
 }
 
-fn is_indic(c: char) -> bool {
-    // Devanagari through Malayalam, plus Odia, Gurmukhi etc. (U+0900–U+0DFF), and Urdu/Arabic.
-    ('\u{0900}'..='\u{0DFF}').contains(&c) || ('\u{0600}'..='\u{06FF}').contains(&c)
+/// A letter of a script that English does not use. Greek is left out, because signs such as
+/// \u{3a9} and \u{3bc} stand in specifications.
+pub(crate) fn is_foreign(c: char) -> bool {
+    matches!(c,
+        // Cyrillic, Armenian, Hebrew and Arabic; the scripts of India, and those after them.
+        '\u{0400}'..='\u{1CFF}'
+        // Japanese, Chinese and Korean, and more scripts of India.
+        | '\u{2E80}'..='\u{2FDF}' | '\u{3005}'..='\u{3007}' | '\u{3021}'..='\u{318F}' | '\u{31A0}'..='\u{31FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{A4CF}' | '\u{A640}'..='\u{A69F}'
+        | '\u{A800}'..='\u{A82F}' | '\u{A840}'..='\u{AB2F}' | '\u{AB70}'..='\u{D7FF}' | '\u{F900}'..='\u{FAFF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFC}' | '\u{FF66}'..='\u{FFDC}'
+        | '\u{11000}'..='\u{11FFF}' | '\u{20000}'..='\u{3FFFF}')
 }
 
 fn snippet(line: &str, at: usize) -> String {

@@ -521,6 +521,7 @@ pub(crate) fn validity_text(days: Option<u32>, months: Option<u32>, beyond: Beyo
 
 /// How long the PBG must last beyond the obligations, from the row that applies to the buyer.
 pub(crate) struct PbgValidity {
+    pub id: String,
     pub days: f64,
     pub text: String,
     pub document: String,
@@ -529,23 +530,31 @@ pub(crate) struct PbgValidity {
     pub level: u8,
 }
 
+impl PbgValidity {
+    /// None: the row is about something else.
+    pub(crate) fn of(r: &Row) -> Option<PbgValidity> {
+        match r.check {
+            Check::Validity { days, months, beyond: Beyond::Obligations } if r.topic == Topic::Pbg => Some(PbgValidity {
+                id: r.id.clone(),
+                days: days.map_or(f64::from(months.unwrap_or(0)) * 30.0, f64::from),
+                text: validity_text(days, months, Beyond::Obligations, None),
+                document: r.source.document.clone(),
+                reference: citation(r),
+                verified: r.verified,
+                level: r.level,
+            }),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) fn pbg_beyond_obligations(data: &Data, p: &Project) -> Result<Option<PbgValidity>, String> {
     let resolved = applicable(data, p)?;
     let pbg = || resolved.binding.iter().filter(|r| r.topic == Topic::Pbg);
     if pbg().any(|r| not_due(r, p.value_cr)) {
         return Ok(None);
     }
-    let rows = pbg().filter_map(|r| match r.check {
-        Check::Validity { days, months, beyond: Beyond::Obligations } => Some(PbgValidity {
-            days: days.map_or(f64::from(months.unwrap_or(0)) * 30.0, f64::from),
-            text: validity_text(days, months, Beyond::Obligations, None),
-            document: r.source.document.clone(),
-            reference: citation(r),
-            verified: r.verified,
-            level: r.level,
-        }),
-        _ => None,
-    });
+    let rows = pbg().filter_map(|r| PbgValidity::of(r));
     // Of two equal rows, the one of the higher level is named.
     Ok(rows.max_by(|a, b| a.days.total_cmp(&b.days).then(b.level.cmp(&a.level))))
 }
@@ -618,6 +627,7 @@ pub(crate) fn row_finding(r: &Row, severity: &str, message: &str, detail: String
         kind: crate::Kind::Rule,
         why: None,
         advice: None,
+        row: None,
         at: None,
     }
 }
@@ -640,6 +650,7 @@ pub(crate) fn plain_finding(rule: &str, severity: &str, message: &str, detail: S
         kind: crate::Kind::Rule,
         why: None,
         advice: None,
+        row: None,
         at: None,
     }
 }
