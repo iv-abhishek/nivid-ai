@@ -107,6 +107,12 @@ impl Profile {
         Ok(profile)
     }
 
+    /// The logo, for a profile that was read from `path`.
+    pub fn read_logo(&self, path: &Path) -> Result<Option<Vec<u8>>, String> {
+        let Some(logo) = self.logo.as_deref().filter(|l| !l.trim().is_empty()) else { return Ok(None) };
+        fs::read(folder_of(path).join(logo)).map(Some).map_err(|e| format!("The logo cannot be read: {}", e.kind()))
+    }
+
     /// Saves the profile. If it has errors, or cannot be written, an old file stays as it was.
     pub fn save(&self, data: &Data, path: &Path) -> Result<(), String> {
         refuse(self.errors(data, folder_of(path)))?;

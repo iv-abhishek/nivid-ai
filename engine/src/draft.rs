@@ -6,6 +6,7 @@
 
 use crate::*;
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 // ---------- data files ----------
 
@@ -39,6 +40,8 @@ struct Texts {
     missing: String,
     not_due: String,
     see: String,
+    /// At the foot of each page of the Word file, with `{page}` and `{pages}`.
+    page: String,
 }
 
 fn fill(text: &str, labels: &str) -> String {
@@ -169,6 +172,8 @@ enum From {
     PbgPct,
     /// Worked out from the periods of the project, unless the department asks for another.
     PbgValidity,
+    OmPeriod,
+    OmStart,
     Ra,
     RaRule,
     MainPlace,
@@ -194,6 +199,8 @@ impl From {
             "emd_amount" => From::EmdAmount,
             "pbg_pct" => From::PbgPct,
             "pbg_validity" => From::PbgValidity,
+            "om_period" => From::OmPeriod,
+            "om_start" => From::OmStart,
             "ra" => From::Ra,
             "ra_rule" => From::RaRule,
             "main_place" => From::MainPlace,
@@ -377,12 +384,22 @@ impl Templates {
         Ok(out)
     }
 
+    /// The foot of a page: the words before the number, between it and the number of pages, and after.
+    pub(crate) fn page_words(&self) -> Option<(&str, &str, &str)> {
+        let (before, rest) = self.sections.texts.page.split_once("{page}")?;
+        let (between, after) = rest.split_once("{pages}")?;
+        Some((before, between, after))
+    }
+
     fn entries(&self) -> impl Iterator<Item = &SectionEntry> {
         self.sections.parts.iter().flat_map(|p| &p.sections)
     }
 
     /// Every id that one file uses must exist in the file that defines it.
     fn check(&self, data: &Data) -> Result<(), String> {
+        if self.page_words().is_none() {
+            return Err("sections.json: the text 'page' needs {page} and then {pages}".into());
+        }
         unique("sections.json parts", self.sections.parts.iter().map(|p| &p.id))?;
         let sections = unique("sections.json", self.entries().map(|s| &s.id))?;
         let slots = unique("slots.json", self.slots.iter().map(|s| &s.id))?;
@@ -534,6 +551,21 @@ pub struct DraftSection {
     pub rules: Vec<RuleRef>,
     pub refers_to: Vec<String>,
     pub from_spec: bool,
+    /// Where the body names another section. The Word file makes links of them.
+    #[serde(skip)]
+    pub(crate) links: Vec<Reference>,
+    /// How many of the last lines of the body are the contents list.
+    #[serde(skip)]
+    pub(crate) entries: usize,
+}
+
+/// The number of another section, in one paragraph of a body.
+#[derive(Debug, Clone)]
+pub(crate) struct Reference {
+    pub paragraph: usize,
+    pub at: Range<usize>,
+    /// The number of the section.
+    pub to: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -568,7 +600,7 @@ impl DraftSection {
     fn heading(&self) -> String {
         match self.number.as_str() {
             "" => self.title.clone(),
-            n if n.contains(' ') => format!("{n}: {}", self.title),
+            n if n.contains(' ') => format!("{n}. {}", self.title),
             n => format!("{n} {}", self.title),
         }
     }
@@ -577,6 +609,11 @@ impl DraftSection {
 impl Draft {
     pub fn sections(&self) -> impl Iterator<Item = &DraftSection> {
         self.parts.iter().flat_map(|p| &p.sections)
+    }
+
+    /// Small documents have no contents list.
+    pub fn has_contents(&self) -> bool {
+        self.sections().any(|s| s.entries > 0)
     }
 
     /// The draft as plain text. The checks read this.
@@ -729,6 +766,9 @@ impl<'a> Filler<'a> {
                 None => whole(crate::document::pbg_months(self.data, self.project)?),
                 entered => entered,
             },
+            From::OmPeriod | From::OmStart if !crate::document::needs_om(self.project) => return Ok(Answer::NotAsked),
+            From::OmPeriod => whole(self.project.om_months),
+            From::OmStart => self.project.om_after_warranty.map(|x| choice(if x { "after" } else { "alongside" })),
             From::Ra => c.ra.map(|x| choice(&x.to_string())),
             From::RaRule if c.ra != Some(true) => return Ok(Answer::NotAsked),
             From::RaRule => c.ra_rule.map(|x| choice(match x {
@@ -797,9 +837,29 @@ impl<'a> Filler<'a> {
             Answer::NotDue | Answer::NotAsked => self.templates.sections.texts.not_due.clone(),
             Answer::Missing => {
                 self.list_missing(slot, at);
+                if slot.from == From::PbgValidity {
+                    self.list_missing_periods(at);
+                }
                 fill(&self.templates.sections.texts.missing, &slot.label)
             }
         })
+    }
+
+    /// The PBG period is worked out from other answers, so those are asked for as well.
+    fn list_missing_periods(&mut self, at: &str) {
+        let p = self.project;
+        let om = crate::document::needs_om(p);
+        let open = [
+            (From::Delivery, p.delivery_days.is_none()),
+            (From::Warranty, crate::document::warranty_open(p)),
+            (From::OmPeriod, om && p.om_months.is_none()),
+            (From::OmStart, om && p.om_after_warranty.is_none()),
+        ];
+        for from in open.into_iter().filter(|(_, open)| *open).map(|(from, _)| from) {
+            if let Some(slot) = self.templates.slots.iter().find(|s| s.from == from) {
+                self.list_missing(slot, at);
+            }
+        }
     }
 
     fn list_missing(&mut self, slot: &Slot, at: &str) {
@@ -832,7 +892,7 @@ impl<'a> Filler<'a> {
     /// The clause text with every blank filled. A paragraph that names a section which is
     /// not in this document is left out, and the user is told. So is one with an optional
     /// blank that has no value.
-    fn clause_text(&mut self, c: &Clause, at: &str, refers: &mut Vec<String>) -> Result<Vec<String>, String> {
+    fn clause_text(&mut self, c: &Clause, at: &str, refers: &mut Vec<String>, links: &mut Vec<Reference>) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for p in &c.text {
             if !self.facts.hold(p.when) {
@@ -874,6 +934,7 @@ impl<'a> Filler<'a> {
                 end = whole.end();
                 if m.get(1).is_some() {
                     let number = self.numbers[&m[2]].clone();
+                    links.push(Reference { paragraph: out.len(), at: text.len()..text.len() + number.len(), to: number.clone() });
                     text += &number;
                     if !refers.contains(&number) {
                         refers.push(number);
@@ -1196,6 +1257,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
                 rules: rule_refs(data, &resolved, &entry.rules),
                 refers_to: Vec::new(),
                 from_spec: entry.from_spec,
+                links: Vec::new(),
+                entries: 0,
             };
             section.body = filler.fields(&entry.slots, number)?;
             // A choice that is still open is a missing value, not a missing text.
@@ -1203,6 +1266,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
             let mut written = entry.layout != Layout::Clauses || entry.clauses.iter().any(open);
             if entry.layout == Layout::Contents {
                 section.body.extend(contents.iter().cloned());
+                section.entries = contents.len();
             }
             let clauses: Vec<&Clause> = entry.clauses.iter().map(|id| t.clause(id)).filter(|c| filler.applies(c, kind)).collect();
             for c in clauses {
@@ -1218,7 +1282,10 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
                     filler.unused_figures(c, &entry.id);
                     continue;
                 }
-                section.body.extend(filler.clause_text(c, number, &mut section.refers_to)?);
+                let mut links = Vec::new();
+                let before = section.body.len();
+                section.body.extend(filler.clause_text(c, number, &mut section.refers_to, &mut links)?);
+                section.links.extend(links.into_iter().map(|l| Reference { paragraph: before + l.paragraph, ..l }));
                 if !c.verified {
                     section.body.push(fill(&t.sections.texts.not_verified, &c.id));
                     unverified_clauses.insert(c.id.as_str());
@@ -1234,8 +1301,17 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
             }
             let named: Vec<(&String, &str)> = entry.refers.iter().filter_map(|id| all().find(|c| c.entry.id == *id)).map(|c| (&c.number, c.entry.title.as_str())).filter(|(n, _)| !section.refers_to.contains(n)).collect();
             if !named.is_empty() {
-                let labels: Vec<String> = named.iter().map(|(n, title)| if part.number.is_empty() && part.title.is_empty() { format!("section {n} ({title})") } else { format!("{n} ({title})") }).collect();
-                section.body.push(fill(&t.sections.texts.see, &labels.join("; ")));
+                let word = if part.number.is_empty() && part.title.is_empty() { "section " } else { "" };
+                let mut labels = String::new();
+                let start = t.sections.texts.see.find("{labels}").unwrap_or(0);
+                for (n, title) in &named {
+                    labels += if labels.is_empty() { "" } else { "; " };
+                    labels += word;
+                    let at = start + labels.len();
+                    section.links.push(Reference { paragraph: section.body.len(), at: at..at + n.len(), to: n.to_string() });
+                    labels += &format!("{n} ({title})");
+                }
+                section.body.push(fill(&t.sections.texts.see, &labels));
                 section.refers_to.extend(named.into_iter().map(|(n, _)| n.clone()));
             }
             filler.notes.extend(entry.note.clone());

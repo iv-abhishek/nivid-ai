@@ -38,6 +38,10 @@ pub struct Intake {
     pub frequency: Option<String>,
     /// What else is needed. An empty list means nothing else.
     pub parts: Option<Vec<String>>,
+    /// From the award to the end of delivery and installation.
+    pub delivery_days: Option<u32>,
+    /// True: upkeep starts when the warranty ends. False: both run at the same time.
+    pub om_after_warranty: Option<bool>,
     pub sanctioned: Option<bool>,
     pub ra: Option<bool>,
     pub one_make: Option<bool>,
@@ -64,6 +68,8 @@ impl Intake {
             "item_class" => self.item_class.is_some(),
             "frequency" => self.frequency.is_some(),
             "parts" => self.parts.is_some(),
+            "delivery_days" => self.delivery_days.is_some(),
+            "om_after_warranty" => self.om_after_warranty.is_some(),
             "sanctioned" => self.sanctioned.is_some(),
             "ra" => self.ra.is_some(),
             "one_make" => self.one_make.is_some(),
@@ -110,6 +116,9 @@ pub struct Question {
     /// Asked only when the purchase takes one of these routes. Empty: always.
     #[serde(default)]
     pub routes: Vec<String>,
+    /// Asked only if one of these is needed too. Empty: always.
+    #[serde(default)]
+    pub parts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -212,6 +221,7 @@ impl IntakeTable {
             }
             known(&q.kinds, "kind", &kind)?;
             known(&q.routes, "route", &route)?;
+            known(&q.parts, "part", &|p| self.choice("parts", p))?;
         }
         for r in &self.type_rules {
             if types.iter().all(|t| t.id != r.kind_of_type) {
@@ -258,6 +268,9 @@ impl IntakeTable {
             if x.is_some_and(|x| !x.is_finite() || x <= 0.0) {
                 return Err(format!("The {name} must be a number above zero"));
             }
+        }
+        if a.delivery_days == Some(0) {
+            return Err("The delivery period must be more than zero days".into());
         }
         if let (Some(year), Some(value)) = (a.yearly_value_cr, a.value_cr)
             && year < value - EPS
@@ -393,12 +406,21 @@ struct Purchase<'a> {
     mandatory: bool,
 }
 
+impl Question {
+    /// Whether a part that the question is about is needed.
+    fn asks_about(&self, a: &Intake) -> bool {
+        self.parts.is_empty() || a.parts.iter().flatten().any(|p| self.parts.contains(p))
+    }
+}
+
 impl Purchase<'_> {
     fn project(&self, channel: Channel, method: Method, value: f64) -> Project {
         let a = self.answers;
+        // The answer stays when the user takes the part away that it was about.
+        let asked = |id: &str| self.data.intake.questions.iter().filter(|q| q.id == id).all(|q| q.asks_about(a));
         let c = Choices::new(a.rule_set.as_deref().unwrap_or(""), channel, method, a.date.as_deref().unwrap_or(""));
         let choices = Choices { supply: self.supply, approvals: a.approvals.clone(), ra: a.ra, ..a.buyer(c) };
-        Project { value_cr: value, quantity: a.quantity.unwrap_or(0.0), terms: Some(choices), ..Project::default() }
+        Project { value_cr: value, quantity: a.quantity.unwrap_or(0.0), terms: Some(choices), delivery_days: a.delivery_days, om_after_warranty: a.om_after_warranty.filter(|_| asked("om_after_warranty")), ..Project::default() }
     }
 
     /// Every route on this side, with what the rules say about it.
@@ -544,6 +566,7 @@ pub fn intake(data: &Data, a: &Intake) -> Result<IntakeResult, String> {
 
     let fits = |q: &&Question| {
         (q.kinds.is_empty() || a.kind.as_ref().is_some_and(|k| q.kinds.contains(k))) && (q.routes.is_empty() || taken.as_ref().is_some_and(|t| q.routes.contains(t)))
+            && q.asks_about(a)
     };
     out.open = table.questions.iter().filter(waiting).filter(fits).cloned().collect();
     out.next = out.open.first().cloned();

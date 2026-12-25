@@ -276,6 +276,19 @@ pub struct Data {
     document: document::DocumentTable,
     /// How a finding reads as a Word comment.
     pub comments: CommentTable,
+    /// Label of a blank in the templates -> the question to ask for it. Empty without templates.
+    questions: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct Questions {
+    slots: Vec<BlankQuestion>,
+}
+
+#[derive(Deserialize)]
+struct BlankQuestion {
+    label: String,
+    question: String,
 }
 
 impl Data {
@@ -286,9 +299,19 @@ impl Data {
         let t: TierFile = serde_json::from_str(&read("tiers.json")?).map_err(|e| e.to_string())?;
         let f: FormulaFile =
             serde_json::from_str(&read("formulas.json")?).map_err(|e| e.to_string())?;
+        // A file can be reviewed without the templates. A draft needs them, and says so.
+        let slots = "templates/slots.json";
+        let questions: Questions = if dir.join(slots).exists() { serde_json::from_str(&read(slots)?).map_err(|e| format!("slots.json: {e}"))? } else { Questions { slots: Vec::new() } };
+        let questions: BTreeMap<String, String> = questions.slots.into_iter().map(|q| (q.label, q.question)).collect();
+        // The longest first, so that a label inside another one does not hide it.
+        let mut labels: Vec<String> = questions.keys().map(|l| regex::escape(l)).collect();
+        labels.sort_by_key(|l| std::cmp::Reverse(l.len()));
+        let labels = if labels.is_empty() { r"[^\s\S]".to_string() } else { labels.join("|") };
         let mut r: RuleFile =
             serde_json::from_str(&read("rules.json")?).map_err(|e| e.to_string())?;
         for rule in &mut r.rules {
+            // The labels of the blanks are in the templates.
+            rule.pattern = rule.pattern.take().map(|p| p.replace("{labels}", &labels));
             let compile = |p: &Option<String>| -> Result<Option<Regex>, String> {
                 p.as_deref()
                     .map(Regex::new)
@@ -357,7 +380,7 @@ impl Data {
         let mut prints = row_prints(&read("rules.json")?, "rules");
         prints.extend(row_prints(&read("terms.json")?, "rows"));
         let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
-        Ok(Data { prints, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments })
+        Ok(Data { prints, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments, questions })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {
@@ -397,6 +420,10 @@ pub struct Project {
     /// Operation and maintenance after the supply, if the bid has it.
     #[serde(default)]
     pub om_months: Option<u32>,
+    /// True: O&M starts when the warranty ends. False: both run at the same time.
+    #[serde(default)]
+    pub om_after_warranty: Option<bool>,
+    /// From the award to the end of delivery, with installation if there is any.
     #[serde(default)]
     pub delivery_days: Option<u32>,
     /// Modules of `modules.json` in this bid. None: not entered yet.
@@ -738,6 +765,54 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
         }
     }
     out
+}
+
+/// The marks that a draft leaves where something is still open: a missing value, a section
+/// without text, and a clause or rule that nobody has verified. A mark that was changed only
+/// in part, such as one without its brackets, still counts if it names a known blank or clause.
+pub fn check_marks(data: &Data, text: &str) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for r in &data.rules {
+        let Some(re) = &r.regex else { continue };
+        let hits = || re.captures_iter(text).filter_map(|c| Some((c.get(0)?, c.iter().skip(1).flatten().next().map_or("", |m| m.as_str().trim()))));
+        let on = |f: Finding, m: &regex::Match| Finding { at: Some(m.range()), ..f };
+        match r.check.as_str() {
+            // One value can be needed in many places. The question is asked once.
+            "missing_value" => {
+                let mut seen: Vec<(regex::Match, &str, usize)> = Vec::new();
+                for (m, label) in hits() {
+                    match seen.iter_mut().find(|(_, l, _)| *l == label) {
+                        Some((.., n)) => *n += 1,
+                        None => seen.push((m, label, 1)),
+                    }
+                }
+                for (m, label, n) in seen {
+                    let mut f = on(finding(r, m.as_str().into()), &m);
+                    f.message.extend(data.questions.get(label).map(|q| format!(" {q}")));
+                    if n > 1 {
+                        f.message += &format!(" It is needed in {n} places.");
+                    }
+                    out.push(f);
+                }
+            }
+            "open_mark" => out.extend(hits().map(|(m, _)| on(finding(r, m.as_str().into()), &m))),
+            "open_marks" => {
+                let mut labels: Vec<&str> = Vec::new();
+                hits().for_each(|(_, l)| if !labels.contains(&l) { labels.push(l) });
+                if let Some((m, _)) = hits().next() {
+                    out.push(on(finding(r, labels.join("; ")), &m));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The places of all these marks.
+pub(crate) fn marks_in(data: &Data, text: &str) -> Vec<Range<usize>> {
+    let marks = data.rules.iter().filter(|r| ["missing_value", "open_mark", "open_marks"].contains(&r.check.as_str()));
+    marks.filter_map(|r| r.regex.as_ref()).flat_map(|re| re.find_iter(text)).map(|m| m.range()).collect()
 }
 
 /// Checks a draft for clauses that do not belong to its procurement type,

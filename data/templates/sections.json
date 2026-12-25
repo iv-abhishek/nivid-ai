@@ -4,12 +4,13 @@
   "types": ["goods", "turnkey"],
   "no_template": "No template yet – needs reference RFPs of this type",
   "words_per_page": 350,
-  "texts": {"pointer": "On the following, the General Terms and Conditions of GeM apply: {labels}.", "not_confirmed": "[Check: GTC cover not confirmed: {labels}]", "not_verified": "[Not verified: {labels}]", "not_written": "[Text not written yet]", "missing": "[Missing: {labels}]", "not_due": "Not required", "see": "See {labels}."},
+  "texts": {"pointer": "On the following, the General Terms and Conditions of GeM apply: {labels}.", "not_confirmed": "[Check: GTC cover not confirmed: {labels}]", "not_verified": "[Not verified: {labels}]", "not_written": "[Text not written yet]", "missing": "[Missing: {labels}]", "not_due": "Not required", "see": "See {labels}.",
+    "page": "Page {page} of {pages}"},
   "fixed_order": {"T0": ["requirement_note", "schedule_specs", "delivery", "warranty", "short_atc", "short_terms"]},
   "parts": [
     {"id": "front", "title": "Front matter", "sections": [
       {"id": "cover", "title": "Cover and bid title", "layout": "title", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["department_name", "bid_title", "bid_number", "issue_date"], "rules": []},
-      {"id": "data_sheet", "title": "Data sheet", "layout": "fields", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["bid_number", "key_dates", "estimated_value", "emd_amount", "pbg_percent", "bid_validity_days", "delivery_days", "warranty_period", "ra_enabled", "ra_rule"], "rules": ["EMD-02", "EMD-05", "PBG-02", "PBG-07", "RA-02"]},
+      {"id": "data_sheet", "title": "Data sheet", "layout": "fields", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["bid_number", "key_dates", "estimated_value", "emd_amount", "pbg_percent", "bid_validity_days", "delivery_days", "warranty_period", "om_period", "om_start", "ra_enabled", "ra_rule"], "rules": ["EMD-02", "EMD-05", "PBG-02", "PBG-07", "RA-02"]},
       {"id": "contents", "title": "Table of contents", "layout": "contents", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "abbreviations", "title": "Abbreviations", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "rules": []},
       {"id": "definitions", "title": "Definitions", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["purchaser_name", "end_user_department"], "rules": []}
@@ -73,7 +74,7 @@
       {"id": "pmu", "title": "Project management unit", "layout": "clauses", "tiers": ["T5"], "types": ["turnkey"], "modules": ["manpower", "recurring"], "all_modules": true, "slots": ["pmu_positions", "pmu_months"], "rules": []},
       {"id": "training", "title": "Training", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["training"], "clauses": ["CL-60"], "rules": []},
       {"id": "helpdesk", "title": "Help desk and escalation", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om"], "slots": ["helpdesk_hours", "escalation_levels"], "rules": []},
-      {"id": "om", "title": "Operation and maintenance", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om"], "slots": ["om_years"], "rules": []},
+      {"id": "om", "title": "Operation and maintenance", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om"], "slots": ["om_period", "om_start"], "rules": []},
       {"id": "live_site_working", "title": "Working in premises that stay in use", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "modules": ["installation"], "slots": ["site_constraints"], "rules": []},
       {"id": "out_of_scope", "title": "Items not in the scope", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-22"], "rules": []},
       {"id": "roles", "title": "Roles and responsibilities", "layout": "fields", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["stakeholder_list"], "rules": []},

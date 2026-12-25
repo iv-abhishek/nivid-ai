@@ -14,6 +14,8 @@
     {"id": "item_class", "text": "Is it an automobile?", "kinds": ["goods"], "choices": [{"id": "automobile", "label": "Yes, an automobile"}, {"id": "other", "label": "No"}]},
     {"id": "frequency", "text": "Is this a one-time or a repeated need?", "choices": [{"id": "once", "label": "One time"}, {"id": "repeated", "label": "Repeated"}]},
     {"id": "parts", "text": "What else is needed with the goods?", "help": "Choose all that apply, or none.", "kinds": ["goods", "mix"], "routes": ["bid", "limited_tender", "advertised_tender"], "choices": [{"id": "installation", "label": "Installation"}, {"id": "upkeep", "label": "Upkeep and maintenance"}, {"id": "training", "label": "Training"}]},
+    {"id": "delivery_days", "text": "Within how many days of the award must everything be delivered and installed?", "help": "The PBG must cover this time too.", "kinds": ["goods", "mix"], "routes": ["bid", "limited_tender", "advertised_tender"]},
+    {"id": "om_after_warranty", "text": "Does upkeep start only after the warranty ends?", "help": "Yes: one follows the other, and the PBG covers both. No: they run at the same time.", "kinds": ["goods", "mix"], "parts": ["upkeep"], "routes": ["bid", "limited_tender", "advertised_tender"]},
     {"id": "sanctioned", "text": "Is the purchase already sanctioned?", "routes": ["bid", "limited_tender", "advertised_tender", "single_source", "rate_contract", "eoi"]},
     {"id": "ra", "text": "Will the bid include a reverse auction?", "routes": ["bid"]},
     {"id": "one_make", "text": "Will only one make do?", "help": "Say yes only if no other make can meet the need. It needs a certificate and approval.", "routes": ["l1", "bid", "purchase_committee", "limited_tender", "advertised_tender"]},

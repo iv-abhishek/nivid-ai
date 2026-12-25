@@ -683,3 +683,23 @@ fn a_limit_for_one_item_class_counts_when_the_general_one_is_not_applied() {
     assert!(above.reasons.iter().any(|x| x.contains("Rs. 10,00,000")), "{:?}", above.reasons);
     assert_eq!(of("other", 0.002).status, RouteStatus::Allowed);
 }
+
+#[test]
+fn the_intake_asks_for_what_the_pbg_period_needs() {
+    let large = need("central", OnGem::Yes, 5.0);
+    let ids = |a: &Intake| open(&run(a)).iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let has = |a: &Intake, id: &str| ids(a).iter().any(|x| x == id);
+    assert!(has(&large, "delivery_days") && !has(&large, "om_after_warranty"));
+    let upkeep = Intake { parts: Some(vec!["upkeep".into()]), ..large.clone() };
+    assert!(has(&upkeep, "om_after_warranty"));
+    assert!(!has(&Intake { parts: Some(vec!["training".into()]), ..large.clone() }, "om_after_warranty"));
+    assert!(!has(&need("central", OnGem::Yes, 0.02), "delivery_days"), "a small purchase has no PBG question");
+    let done = Intake { delivery_days: Some(183), om_after_warranty: Some(true), ..upkeep };
+    assert!(!has(&done, "delivery_days") && !has(&done, "om_after_warranty"));
+    let p = run(&done).project.unwrap();
+    assert_eq!((p.delivery_days, p.om_after_warranty), (Some(183), Some(true)));
+    // The user takes upkeep away again. Its old answer no longer counts.
+    let less = Intake { parts: Some(Vec::new()), ..done };
+    assert_eq!(run(&less).project.unwrap().om_after_warranty, None);
+    assert!(intake(&data(), &Intake { delivery_days: Some(0), ..large }).is_err());
+}
