@@ -221,6 +221,9 @@ fn a_mark_that_is_half_deleted_or_typed_again_still_counts() {
         ("R022", "| 3 | Processor cores | missing - Processor cores |"),
         ("R022", "| Desk | Load: Missing: specification of Desk: Load |  |"),
         ("R022", "[Missing: specification of Desk: Load"),
+        ("R022", "| 3 | Load | [Missing specification of Desk: Load] |"),
+        ("R022", "| 3 | Load | [Missing Load] |"),
+        ("R022", "| 3 | Load | (missing specification of Desk: Load |"),
     ] {
         assert_eq!(hits(text), [rule], "{text}");
     }
@@ -231,6 +234,8 @@ fn a_mark_that_is_half_deleted_or_typed_again_still_counts() {
         "| Item | Missing | Not confirmed | Remarks |",
         "| 2 | Missing items | Replaced within 7 days |",
         "The dates are not confirmed.",
+        "Missing specification of an item leads to rejection.",
+        "The award is not confirmed: the specification of the item may change.",
         "If the order is not confirmed within 3 days, it ends.",
     ] {
         assert!(hits(text).is_empty(), "{text}: {:?}", hits(text));
@@ -490,6 +495,7 @@ fn t7_an_unknown_id_in_the_project_is_refused_and_named() {
         (row(json!({"label": "Load", "value": true})), "Load"),
         (row(json!({"label": "Load", "value": [1, 2, 3], "compare": "range"})), "Load"),
         (row(json!({"label": "Load", "value": 0.000001, "unit": "kg", "compare": "at_least"})), "Load"),
+        (row(json!({"label": "Load", "value": [0.00001, 5], "unit": "kg", "compare": "range"})), "Load"),
         (row(json!({"label": "Load", "value": "4", "unit": "kg", "compare": "at_least"})), "Load"),
         (k.draft(&project(2.0, json!({"X": 1, "x ": 2}), json!({"X": {"unit": "Nos."}}))).unwrap_err(), "'x '"),
         (k.draft(&project(2.0, json!({"A": 1}), json!({"B": {"unit": "Nos."}}))).unwrap_err(), "'B'"),

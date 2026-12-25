@@ -253,7 +253,7 @@ impl Library {
             (Some(SpecValue::Text(t)), Some(_)) if t.trim().parse::<f64>().is_ok() => return Err(format!("{at}: give the figure {} without quotation marks, so that its limit and unit are printed", t.trim())),
             (Some(SpecValue::Text(t)), _) => return Ok(Some(cell(&at, t)?).filter(|t| !t.is_empty())),
             (Some(SpecValue::Figure(x)), Some(Compare::AtLeast | Compare::AtMost)) if *x > 0.0 && plain(*x, 4) != "0" => plain(*x, 4),
-            (Some(SpecValue::Range([from, to])), Some(Compare::Range)) if from < to && plain(*from, 4) != plain(*to, 4) => format!("{} to {}", plain(*from, 4), plain(*to, 4)),
+            (Some(SpecValue::Range([from, to])), Some(Compare::Range)) if from < to && [from, to].iter().all(|x| **x == 0.0 || plain(x.abs(), 4) != "0") => format!("{} to {}", plain(*from, 4), plain(*to, 4)),
             _ => return Err(format!("{at}: a figure needs 'compare' (at_least or at_most) and is more than zero; a range needs 'compare': 'range' and two figures, the lower one first")),
         };
         let gap = if unit == Some("%") { "" } else { " " };

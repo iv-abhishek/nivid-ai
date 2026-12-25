@@ -70,7 +70,7 @@ An agent that did not write the code reviewed it. First result: not ready, with 
 - **Medium.** A normal sentence with "missing specification" was blocked. A confirmation still held after the officer changed the item. Two items with the same name after trimming were accepted. Some library entries claimed more than their sources. The check for exact sizes flagged normal limits.
 - All are fixed, with tests. The smaller faults are fixed too, except those under "Known limits".
 
-REVIEW2
+Second review: the fixes hold, but one medium fault was new: a mark that lost only its colon, such as "[Missing specification of X]", was not found. Two normal sentences were still blocked, and two small texts were wrong. All are fixed, with tests. These last fixes were not reviewed again.
 
 ## Known limits
 

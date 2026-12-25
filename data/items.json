@@ -15,7 +15,7 @@
     "boq_columns": ["No.", "Item", "Quantity", "Unit"],
     "price_columns": ["No.", "Item", "Quantity", "Unit", "Unit price (Rs.)", "Tax (percent)", "Total with tax (Rs.)"],
     "compare": {"at_least": "At least {value}", "at_most": "At most {value}", "range": "{value}, or wider"},
-    "changed": "The library entry for '{item}' has changed since you confirmed it. Look at it again.",
+    "changed": "Your confirmation for '{item}' is not for this version of this library entry. It may have changed. Look at it again.",
     "one_source": "The suggestions for '{item}' come from one source only. Look at each line.",
     "gem_category": "GeM category for '{item}': stored bids use \"{category}\" (read on {date}). Check that it fits.",
     "no_gem_category": "GeM category for '{item}': not confirmed. Choose it on GeM."
@@ -133,7 +133,7 @@
       {"id": "phases", "label": "Phases", "seen": "Single-phase input and output up to 10 kVA; three-phase at 80 kVA"},
       {"id": "input_voltage", "label": "Input voltage", "compare": "range", "unit": "V", "seen": "160 to 280 V, for a unit of 1 kVA"},
       {"id": "output_voltage", "label": "Output voltage", "value": "230 V for each phase, within 2% above or below"},
-      {"id": "backup", "label": "Backup time at full load", "compare": "at_least", "unit": "minutes", "value": 15, "seen": "15 to 30 minutes"},
+      {"id": "backup", "label": "Backup time at full load", "compare": "at_least", "unit": "minutes", "seen": "15 to 30 minutes"},
       {"id": "battery", "label": "Battery", "value": "Sealed and free of maintenance, with rack and connections"},
       {"id": "protection", "label": "Protection", "value": "Against overload, short circuit, deep discharge and surges"},
       {"id": "display", "label": "Display", "value": "Shows load, battery and faults"},
