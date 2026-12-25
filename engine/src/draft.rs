@@ -16,6 +16,7 @@ pub struct Templates {
     sections: SectionFile,
     pub slots: Vec<Slot>,
     pub clauses: Vec<Clause>,
+    pub library: Library,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -138,8 +139,22 @@ pub struct Slot {
     /// A percentage that can be more than the whole.
     #[serde(default)]
     above_whole: bool,
+    /// With specifications in the project, the list of items gives the answer.
+    #[serde(default)]
+    from_items: Option<ItemTable>,
     #[serde(skip)]
     from: From,
+}
+
+/// What a blank shows of the items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ItemTable {
+    Boq,
+    Specification,
+    Price,
+    /// Nothing more: it is in the specification of each item.
+    Included,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -241,6 +256,8 @@ pub struct Paragraph {
     answer: Option<(String, String)>,
     /// Used in place of the text if an optional blank in it has no value.
     pub without: Option<String>,
+    /// The columns of a table that has a row for each requirement of each item, if the project gives them.
+    per_requirement: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -264,6 +281,10 @@ struct Conditional {
     /// Empty, numbered rows, in place of `rows`.
     #[serde(default)]
     blank_rows: u8,
+    /// A row for each requirement of each item, in place of the empty ones. The first two
+    /// columns are the item and the requirement.
+    #[serde(default)]
+    per_requirement: bool,
     /// Used in place of the text if an optional blank in it has no value.
     #[serde(default)]
     without: Option<String>,
@@ -278,9 +299,13 @@ impl TryFrom<ParagraphEntry> for Paragraph {
 
     fn try_from(p: ParagraphEntry) -> Result<Paragraph, String> {
         let c = match p {
-            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, answer: None, without: None }),
+            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, answer: None, without: None, per_requirement: Vec::new() }),
             ParagraphEntry::Sometimes(c) => c,
         };
+        if c.per_requirement && (c.columns.len() < 3 || c.blank_rows == 0) {
+            return Err("a table with a row for each requirement needs its two columns, more for the bidder, and blank_rows".into());
+        }
+        let per_requirement = if c.per_requirement { c.columns.clone() } else { Vec::new() };
         let text = match c.text {
             Some(text) if c.columns.is_empty() && c.rows.is_empty() && c.blank_rows == 0 => text,
             Some(_) => return Err("a paragraph is text or a table, not both".into()),
@@ -289,7 +314,7 @@ impl TryFrom<ParagraphEntry> for Paragraph {
         if c.without.as_ref().is_some_and(|w| w.trim().is_empty() || w.contains('{')) {
             return Err("the text in 'without' cannot be empty or hold a blank".into());
         }
-        Ok(Paragraph { text, when: c.when, answer: c.answer, without: c.without })
+        Ok(Paragraph { text, when: c.when, answer: c.answer, without: c.without, per_requirement })
     }
 }
 
@@ -354,7 +379,7 @@ struct ClauseFile {
 /// `{slot}`, `{section:id}` and `{form:id}` in a clause.
 static BLANK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{(?:(section|form):)?([^{}]*)\}").expect("valid pattern"));
 
-fn unique<'a>(what: &str, ids: impl Iterator<Item = &'a String>) -> Result<BTreeSet<&'a str>, String> {
+pub(crate) fn unique<'a>(what: &str, ids: impl Iterator<Item = &'a String>) -> Result<BTreeSet<&'a str>, String> {
     let mut seen = BTreeSet::new();
     for id in ids {
         if !seen.insert(id.as_str()) {
@@ -379,7 +404,8 @@ impl Templates {
             serde_json::from_value(c).map_err(|e| format!("clauses.json {id}: {e}"))
         });
         let clauses = clauses.collect::<Result<Vec<Clause>, String>>()?;
-        let out = Templates { sections, slots, clauses };
+        let library = Library::parse(&read("items.json")?).map_err(|e| format!("items.json {e}"))?;
+        let out = Templates { sections, slots, clauses, library };
         out.check(data)?;
         Ok(out)
     }
@@ -692,6 +718,8 @@ struct Filler<'a> {
     document: &'a DocumentChoices,
     profile: Option<&'a Profile>,
     figures: Vec<Figure>,
+    /// The items with their requirements. Empty: the project gives none.
+    items: Vec<ItemSpec>,
     facts: Facts,
     /// Blanks that the draft uses.
     used: BTreeSet<String>,
@@ -705,13 +733,13 @@ struct Filler<'a> {
 
 /// One line without control characters, so that an answer cannot add a heading or a row,
 /// or a character that a Word file cannot hold.
-fn one_line(s: &str) -> String {
+pub(crate) fn one_line(s: &str) -> String {
     let unseen = |c: char| (c.is_control() && !c.is_whitespace()) || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fffe}' | '\u{ffff}');
     s.replace(unseen, "").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// A number without needless zeros, exact to `places`.
-fn plain(x: f64, places: usize) -> String {
+pub(crate) fn plain(x: f64, places: usize) -> String {
     let s = format!("{x:.places$}");
     if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
 }
@@ -863,18 +891,84 @@ impl<'a> Filler<'a> {
     }
 
     fn list_missing(&mut self, slot: &Slot, at: &str) {
+        self.list_open(&slot.id, &slot.label, &slot.question, !slot.from.asked(), at);
+    }
+
+    fn list_open(&mut self, slot: &str, label: &str, question: &str, from_project: bool, at: &str) {
         let place = if at.is_empty() { "Title" } else { at }.to_string();
-        match self.missing.iter_mut().find(|m| m.slot == slot.id) {
+        match self.missing.iter_mut().find(|m| m.label == label) {
             Some(m) if m.sections.contains(&place) => {}
             Some(m) => m.sections.push(place),
-            None => self.missing.push(MissingSlot { slot: slot.id.clone(), label: slot.label.clone(), question: slot.question.clone(), from_project: !slot.from.asked(), sections: vec![place] }),
+            None => self.missing.push(MissingSlot { slot: slot.into(), label: label.into(), question: question.into(), from_project, sections: vec![place] }),
         }
+    }
+
+    /// The words on a point of an item, or its mark. An open one is listed.
+    fn of_item(&mut self, slot: &str, words: &Result<String, OpenPoint>, at: &str) -> String {
+        match words {
+            Ok(t) => t.clone(),
+            Err(open) => {
+                self.list_open(slot, &open.label, &open.question, true, at);
+                fill(&self.templates.sections.texts.missing, &open.label)
+            }
+        }
+    }
+
+    /// The items as this blank shows them.
+    fn item_tables(&mut self, slot: &str, kind: ItemTable, at: &str) -> Vec<String> {
+        let texts = &self.templates.library.texts;
+        let items = self.items.clone();
+        if kind == ItemTable::Included {
+            return Vec::new();
+        }
+        if kind != ItemTable::Specification {
+            let columns = if kind == ItemTable::Price { texts.price_columns.as_slice() } else { texts.boq_columns.as_slice() };
+            let rows: Vec<Vec<String>> = items.iter().enumerate().map(|(n, i)| vec![(n + 1).to_string(), i.name.clone(), i.quantity.clone(), self.of_item(slot, &i.unit, at)]).collect();
+            return vec![items::table(columns, rows)];
+        }
+        let mut out = Vec::new();
+        for (n, i) in items.iter().enumerate() {
+            let mut line = texts.item.replace("{n}", &(n + 1).to_string()).replace("{quantity}", &i.quantity).replace("{unit}", &self.of_item(slot, &i.unit, at)).replace("{item}", &i.name);
+            if i.unconfirmed {
+                line += &format!(" {}", texts.not_confirmed.replace("{item}", &i.name));
+            }
+            out.push(line);
+            match i.rows.as_slice() {
+                // There is nothing yet to put in a table.
+                [(label, words)] if label.is_empty() => out.push(self.of_item(slot, words, at)),
+                rows => {
+                    let rows: Vec<Vec<String>> = rows.iter().enumerate().map(|(n, (label, words))| vec![(n + 1).to_string(), label.clone(), self.of_item(slot, words, at)]).collect();
+                    out.push(items::table(&texts.specification_columns, rows));
+                }
+            }
+        }
+        out
+    }
+
+    /// The table in which the bidder answers each requirement.
+    fn requirement_table(&mut self, columns: &[String], at: &str) -> String {
+        let mut rows = Vec::new();
+        for i in self.items.clone() {
+            for (label, words) in &i.rows {
+                let words = self.of_item("item_specification", words, at);
+                rows.push(vec![i.name.clone(), if label.is_empty() { words } else { format!("{label}: {words}") }]);
+            }
+        }
+        items::table(columns, rows)
     }
 
     fn fields(&mut self, ids: &[String], at: &str) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for id in ids {
             let slot = self.templates.slot(id);
+            if let Some(kind) = slot.from_items.filter(|_| !self.items.is_empty()) {
+                out.extend(self.item_tables(id, kind, at));
+                // An answer of the officer's own is an addition to the list.
+                if !slot.from.asked() || matches!(self.answer(slot)?, Answer::Missing) {
+                    self.used.insert(id.clone());
+                    continue;
+                }
+            }
             match self.answer(slot)? {
                 Answer::NotAsked => continue,
                 Answer::Missing if slot.optional => continue,
@@ -910,6 +1004,10 @@ impl<'a> Filler<'a> {
                 if self.templates.slot(slot).choices.get(want) != Some(&given) {
                     continue;
                 }
+            }
+            if !p.per_requirement.is_empty() && !self.items.is_empty() {
+                out.push(self.requirement_table(&p.per_requirement, at));
+                continue;
             }
             let paragraph = &p.text;
             let mut empty = false;
@@ -1172,6 +1270,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         return Err(format!("'{id}' is not a section where the GeM terms can be replaced by an own clause"));
     }
 
+    let items = t.library.list(p)?;
     let resolved = applicable(data, p)?;
     let choices = resolved.choices;
     let gem = choices.channel == Channel::Gem;
@@ -1202,6 +1301,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         document,
         profile,
         figures,
+        items,
         facts,
         used: BTreeSet::from(["bid_title".to_string()]),
         missing: Vec::new(),
@@ -1232,6 +1332,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     for item in p.item_warranty_months.keys().filter(|i| !p.items.is_empty() && !p.items.contains_key(*i)) {
         filler.notes.push(format!("'{item}' has a warranty of its own, but is not in the list of items. Check the name."));
     }
+    let about_items: Vec<String> = filler.items.iter().flat_map(|i| i.notes.clone()).chain(gem.then(|| t.library.categories(p)).into_iter().flatten()).collect();
+    filler.notes.extend(about_items);
     if p.modules.is_none() {
         filler.notes.push("No modules are entered, so no module section is in the draft.".into());
     }
@@ -1357,6 +1459,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     blocking.dedup();
     out.blocked = [
         count(out.missing.len(), "value is missing", "values are missing"),
+        count(filler.items.iter().filter(|i| i.unconfirmed).count(), "specification from the library is not confirmed", "specifications from the library are not confirmed"),
         count(out.not_written.len(), "section has no text yet", "sections have no text yet"),
         count(unverified_clauses.len(), "clause is not verified", "clauses are not verified"),
         count(filler.unverified_rows.len(), "rule that the draft rests on is not verified", "rules that the draft rests on are not verified"),

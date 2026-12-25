@@ -1,0 +1,467 @@
+{
+  "_about": "The item library: what to ask for in the specification of an item. A value is a suggestion from the reference RFPs. The officer confirms each item, and can change, leave out or add any line. No value: the sources give no measure, or it depends on the project, so the officer is asked. compare: a figure is the least, the most, or a range. Text is printed as it is. seen: what the sources ask for, where they differ. sources: how many files have the item, and how many of them are independent of each other. gem_category: the name as it stands in stored GeM bids, with the date it was read; it is a hint, not a confirmed match. No brand, buyer, place, number of pieces, cost or guarantee period of a project belongs here.",
+  "version": "2026-12-26",
+  "texts": {
+    "item": "Item {n}: {item}. Quantity: {quantity} {unit}.",
+    "not_confirmed": "[Not confirmed: specification of {item}]",
+    "label": "specification of {item}: {label}",
+    "question": "What do you need for \"{label}\" in the specification of {item}?",
+    "unit": "unit",
+    "unit_question": "In which unit is {item} counted, such as Nos. or Sets?",
+    "rows": "requirements",
+    "rows_question": "What are the requirements for {item}? Pick it from the library, or enter your own lines.",
+    "standards": "Standards and certificates",
+    "specification_columns": ["No.", "Requirement", "What is needed"],
+    "boq_columns": ["No.", "Item", "Quantity", "Unit"],
+    "price_columns": ["No.", "Item", "Quantity", "Unit", "Unit price (Rs.)", "Tax (percent)", "Total with tax (Rs.)"],
+    "compare": {"at_least": "At least {value}", "at_most": "At most {value}", "range": "{value}, or wider"},
+    "changed": "The library entry for '{item}' has changed since you confirmed it. Look at it again.",
+    "gem_category": "GeM category for '{item}': stored bids use \"{category}\" (read on {date}). Check that it fits.",
+    "no_gem_category": "GeM category for '{item}': not confirmed. Choose it on GeM."
+  },
+  "groups": {"lab": "Lab and classroom", "network": "Network", "security": "Security and control room", "field": "Field devices", "software": "Software and content"},
+  "units": ["Nos.", "Sets", "Rolls", "Licences", "m", "GB", "MB", "TB", "GHz", "Hz", "inch", "mm", "cm", "sq m", "nits", "degrees", "degrees C", "ms", "seconds", "minutes", "hours", "days", "months", "W", "V", "VA", "kVA", "mAh", "dB", "%", "kg", "pages per minute", "pages", "sheets", "frames per second", "Mbps", "Gbps", "megapixels", "litres", "kW", "sq mm"],
+  "items": [
+    {"id": "desktop_computer", "name": "Desktop computer", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Entry and Mid Level Desktop Computer", "read_on": "2026-12-26"}, "sources": {"files": 5, "independent": 1}, "standards": ["BIS registration, if it is mandatory for this product", "RoHS compliance or equivalent"], "note": "The sources name processor families only. They give no figure for cores or speed, so both are left open.", "parameters": [
+      {"id": "processor_cores", "label": "Processor cores", "compare": "at_least"},
+      {"id": "processor_speed", "label": "Processor base speed", "compare": "at_least", "unit": "GHz"},
+      {"id": "processor_age", "label": "Processor model", "value": "In production, and still supported by its maker"},
+      {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 8},
+      {"id": "memory_expand", "label": "Memory can be expanded to", "compare": "at_least", "unit": "GB", "value": 64},
+      {"id": "storage", "label": "Solid state storage", "compare": "at_least", "unit": "GB", "value": 256},
+      {"id": "graphics", "label": "Graphics", "value": "Built in or separate"},
+      {"id": "slots", "label": "Expansion slots", "compare": "at_least", "value": 2},
+      {"id": "network", "label": "Network", "value": "Wired network port of 1 Gbps, Wi-Fi and Bluetooth"},
+      {"id": "ports", "label": "Ports", "value": "At least 6 USB ports, of which 2 are USB 3.0 or higher; 1 display port; 1 network port; 1 audio port"},
+      {"id": "monitor_size", "label": "Monitor size", "compare": "at_least", "unit": "inch", "value": 21},
+      {"id": "monitor_resolution", "label": "Monitor resolution", "value": "At least 1920 x 1080 pixels"},
+      {"id": "form", "label": "Form of the case", "value": "Small case or tower"},
+      {"id": "keyboard_mouse", "label": "Keyboard and mouse", "value": "USB keyboard and mouse, supplied with the computer"},
+      {"id": "operating_system", "label": "Operating system", "value": "64-bit, licensed, installed and activated; the maker still gives security updates for it"},
+      {"id": "office_software", "label": "Office software", "value": "Word processing, spreadsheet and presentation software, installed"},
+      {"id": "drivers", "label": "Drivers", "value": "Free to download from the website of the maker"}
+    ]},
+    {"id": "workstation", "name": "Operator workstation", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Fixed Computer Workstation", "read_on": "2026-12-26"}, "sources": {"files": 2, "independent": 2}, "standards": ["BIS registration, if it is mandatory for this product"], "note": "The sources name processor families only. They give no figure for cores or speed, so both are left open.", "parameters": [
+      {"id": "processor_cores", "label": "Processor cores", "compare": "at_least"},
+      {"id": "processor_speed", "label": "Processor base speed", "compare": "at_least", "unit": "GHz"},
+      {"id": "processor_age", "label": "Processor model", "value": "In production, and still supported by its maker"},
+      {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 16},
+      {"id": "storage", "label": "Solid state storage", "compare": "at_least", "unit": "GB", "value": 512, "seen": "512 GB to 1 TB"},
+      {"id": "graphics", "label": "Graphics", "value": "Drives two monitors, and shows the video streams that one operator watches"},
+      {"id": "monitor_size", "label": "Monitor size", "compare": "at_least", "unit": "inch", "value": 24},
+      {"id": "monitor_resolution", "label": "Monitor resolution", "value": "At least 1920 x 1080 pixels"},
+      {"id": "monitors", "label": "Monitors for each workstation", "compare": "at_least", "value": 1, "seen": "1 for an operator, 2 for a supervisor"},
+      {"id": "keyboard_mouse", "label": "Keyboard and mouse", "value": "Wired keyboard and mouse"},
+      {"id": "operating_system", "label": "Operating system", "value": "64-bit, licensed, installed and activated; the maker still gives security updates for it"}
+    ]},
+    {"id": "interactive_panel", "name": "Interactive flat panel", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Interactive Panels with CPU", "read_on": "2026-12-26"}, "sources": {"files": 8, "independent": 2}, "standards": ["BIS registration, if it is mandatory for this product", "RoHS compliance or equivalent"], "parameters": [
+      {"id": "size", "label": "Screen size", "compare": "at_least", "unit": "inch", "value": 65},
+      {"id": "panel_type", "label": "Panel type", "value": "LED backlit, with a wide viewing angle"},
+      {"id": "resolution", "label": "Resolution", "value": "At least 3840 x 2160 pixels"},
+      {"id": "refresh", "label": "Refresh rate", "compare": "at_least", "unit": "Hz", "value": 60},
+      {"id": "brightness", "label": "Brightness", "compare": "at_least", "unit": "nits", "value": 350, "seen": "350 to 400 nits"},
+      {"id": "contrast", "label": "Contrast ratio", "value": "At least 1100:1", "seen": "1100:1 to 1200:1"},
+      {"id": "viewing_angle", "label": "Viewing angle", "compare": "at_least", "unit": "degrees", "value": 178},
+      {"id": "response", "label": "Response time", "compare": "at_most", "unit": "ms", "value": 10, "seen": "8 to 10 ms"},
+      {"id": "life", "label": "Working life", "compare": "at_least", "unit": "hours", "value": 30000, "seen": "30000 to 60000 hours"},
+      {"id": "surface", "label": "Front glass", "value": "Toughened glass with an anti-glare finish"},
+      {"id": "surface_thickness", "label": "Thickness of the front glass", "compare": "at_least", "unit": "mm", "value": 3, "seen": "3 to 3.2 mm"},
+      {"id": "touch_points", "label": "Touch points", "compare": "at_least", "value": 20, "seen": "20 to 40"},
+      {"id": "writing_points", "label": "Points for writing at the same time", "compare": "at_least", "value": 4},
+      {"id": "touch_accuracy", "label": "Touch accuracy", "compare": "at_most", "unit": "mm", "value": 2},
+      {"id": "cores", "label": "Processor cores", "compare": "at_least", "value": 4, "seen": "4 to 8"},
+      {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 4, "seen": "4 to 8 GB"},
+      {"id": "storage", "label": "Storage", "compare": "at_least", "unit": "GB", "value": 32, "seen": "32 to 128 GB"},
+      {"id": "operating_system", "label": "Operating system", "value": "The maker still gives security updates for it"},
+      {"id": "sound", "label": "Speakers, output in all", "compare": "at_least", "unit": "W", "value": 24, "seen": "24 to 30 W"},
+      {"id": "ports", "label": "Ports", "value": "At least 2 HDMI inputs, 3 USB ports, 1 USB Type-C port, 1 network port and 1 audio output"},
+      {"id": "wireless", "label": "Wireless", "value": "Wi-Fi and Bluetooth"},
+      {"id": "power", "label": "Average power use", "compare": "at_most", "unit": "W", "value": 350},
+      {"id": "standby", "label": "Power use in standby", "compare": "at_most", "unit": "W", "value": 0.5},
+      {"id": "temperature", "label": "Working temperature", "compare": "range", "unit": "degrees C", "value": [0, 40]},
+      {"id": "software", "label": "Software", "value": "Whiteboard with drawing and geometry tools; screen recording and screenshots; wireless screen sharing; two pens at the same time"},
+      {"id": "management", "label": "Device management", "value": "The panels can be managed from one place. Data about their use is stored in India"},
+      {"id": "accessories", "label": "Accessories", "value": "2 pens, remote control or buttons on the panel, power cable, HDMI cable, wall mount and user manual"}
+    ]},
+    {"id": "panel_computer", "name": "Slot-in computer for a panel", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 8, "independent": 2}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "cores", "label": "Processor cores", "compare": "at_least", "value": 4},
+      {"id": "speed", "label": "Processor base speed", "compare": "at_least", "unit": "GHz", "value": 2},
+      {"id": "processor_age", "label": "Processor model", "value": "In production, and still supported by its maker"},
+      {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 8},
+      {"id": "memory_expand", "label": "Memory can be expanded to", "compare": "at_least", "unit": "GB", "value": 16, "seen": "16 to 32 GB"},
+      {"id": "storage", "label": "Solid state storage", "compare": "at_least", "unit": "GB", "value": 256, "seen": "256 to 512 GB"},
+      {"id": "ports", "label": "Ports", "value": "At least 2 USB 3.0 ports and 1 display output"},
+      {"id": "network", "label": "Network", "value": "Wired network port of 1 Gbps, Wi-Fi and Bluetooth"},
+      {"id": "operating_system", "label": "Operating system", "value": "64-bit, licensed, installed and activated; the maker still gives security updates for it"},
+      {"id": "fit", "label": "Fit", "value": "Slides into the panel that is offered, and works with it in full"}
+    ]},
+    {"id": "television", "name": "Smart television", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Television", "read_on": "2026-12-26"}, "sources": {"files": 2, "independent": 1}, "standards": ["BIS registration, if it is mandatory for this product", "BEE star label or equivalent"], "parameters": [
+      {"id": "size", "label": "Screen size", "compare": "at_least", "unit": "inch", "value": 55},
+      {"id": "technology", "label": "Screen", "value": "LED backlit, without touch"},
+      {"id": "resolution", "label": "Resolution", "value": "At least 3840 x 2160 pixels"},
+      {"id": "contrast", "label": "Static contrast ratio", "value": "At least 1000:1", "seen": "1000:1 to 1100:1"},
+      {"id": "brightness", "label": "Brightness", "compare": "at_least", "unit": "nits", "value": 350},
+      {"id": "viewing_angle", "label": "Viewing angle", "compare": "at_least", "unit": "degrees", "value": 178},
+      {"id": "power", "label": "Power use", "compare": "at_most", "unit": "W", "value": 200},
+      {"id": "hours", "label": "Hours of use in a day", "compare": "at_least", "unit": "hours", "value": 16},
+      {"id": "inputs", "label": "Inputs", "value": "At least 2 HDMI ports, 1 USB port and 1 network port"},
+      {"id": "wireless", "label": "Wireless", "value": "Wi-Fi and screen mirroring"},
+      {"id": "sound", "label": "Speakers, output in all", "compare": "at_least", "unit": "W", "value": 20, "seen": "20 to 30 W"},
+      {"id": "operating_system", "label": "Operating system", "value": "Runs the learning or display software of this project. No film, television or game apps are installed"},
+      {"id": "accessories", "label": "Accessories", "value": "Remote control with batteries, cables and wall mount"}
+    ]},
+    {"id": "line_interactive_ups", "name": "UPS, line-interactive", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Line Interactive UPS with AVR", "read_on": "2026-12-26"}, "sources": {"files": 10, "independent": 3}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "capacity", "label": "Capacity", "compare": "at_least", "unit": "VA", "seen": "600, 650 and 1000 VA"},
+      {"id": "type", "label": "Type", "value": "Line-interactive, with automatic voltage regulation; single phase"},
+      {"id": "input_voltage", "label": "Input voltage", "compare": "range", "unit": "V", "value": [140, 290], "seen": "140 to 290 V and 140 to 300 V"},
+      {"id": "input_frequency", "label": "Input frequency", "compare": "range", "unit": "Hz", "value": [47.5, 52.5]},
+      {"id": "output_voltage", "label": "Output voltage on battery", "value": "230 V, within 10% above or below"},
+      {"id": "transfer", "label": "Transfer time", "compare": "at_most", "unit": "ms", "value": 10, "seen": "6 to 10 ms"},
+      {"id": "waveform", "label": "Output wave on battery", "value": "Stepped sine wave or better"},
+      {"id": "battery", "label": "Battery", "value": "Sealed and free of maintenance"},
+      {"id": "backup", "label": "Backup time at the load of this project", "compare": "at_least", "unit": "minutes", "seen": "15 to 120 minutes"},
+      {"id": "protection", "label": "Protection", "value": "Against overload, overcharge, deep discharge and short circuit"},
+      {"id": "alarm", "label": "Alarm", "value": "Sound alarm on battery use, low battery and overload"},
+      {"id": "cold_start", "label": "Start without mains power", "value": "Possible"},
+      {"id": "generator", "label": "Use with a generator", "value": "Possible"},
+      {"id": "noise", "label": "Noise", "compare": "at_most", "unit": "dB", "value": 40}
+    ]},
+    {"id": "online_ups", "name": "UPS, online", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 3, "independent": 3}, "standards": ["BIS registration, if it is mandatory for this product", "IS 16242 or equivalent"], "parameters": [
+      {"id": "capacity", "label": "Capacity", "compare": "at_least", "unit": "kVA", "seen": "1 to 80 kVA"},
+      {"id": "type", "label": "Type", "value": "True online, with double conversion and pure sine wave output"},
+      {"id": "phases", "label": "Phases", "seen": "Single-phase input and output up to 10 kVA; three-phase at 80 kVA"},
+      {"id": "input_voltage", "label": "Input voltage", "compare": "range", "unit": "V", "value": [160, 280]},
+      {"id": "output_voltage", "label": "Output voltage", "value": "230 V for each phase, within 2% above or below"},
+      {"id": "backup", "label": "Backup time at full load", "compare": "at_least", "unit": "minutes", "value": 30, "seen": "15 to 30 minutes"},
+      {"id": "battery", "label": "Battery", "value": "Sealed and free of maintenance, with rack and connections"},
+      {"id": "protection", "label": "Protection", "value": "Against overload, short circuit, deep discharge and surges"},
+      {"id": "display", "label": "Display", "value": "Shows load, battery and faults"},
+      {"id": "monitoring", "label": "Monitoring", "value": "Can be watched over the network"}
+    ]},
+    {"id": "multifunction_printer", "name": "Multifunction printer", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "A4 and Legal Size Multifunction Printer (MFP)", "read_on": "2026-12-26"}, "sources": {"files": 5, "independent": 1}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "functions", "label": "Functions", "value": "Print, copy and scan"},
+      {"id": "technology", "label": "Print technology", "value": "Laser, inkjet or ink tank"},
+      {"id": "speed", "label": "Print speed, black and white", "compare": "at_least", "unit": "pages per minute", "value": 10, "seen": "10 to 15 pages per minute"},
+      {"id": "scan", "label": "Scan resolution", "value": "At least 600 x 600 dpi", "seen": "600 x 600 to 1200 x 600 dpi"},
+      {"id": "scanner", "label": "Scanner", "value": "Flatbed"},
+      {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "MB", "value": 64, "seen": "64 to 128 MB"},
+      {"id": "paper", "label": "Paper", "value": "A4 and Legal"},
+      {"id": "input_tray", "label": "Input tray", "compare": "at_least", "unit": "sheets", "value": 100, "seen": "100 to 150 sheets"},
+      {"id": "output_tray", "label": "Output tray", "compare": "at_least", "unit": "sheets", "value": 30, "seen": "30 to 60 sheets"},
+      {"id": "connections", "label": "Connections", "value": "USB, and a wired or wireless network"},
+      {"id": "duty", "label": "Pages in a month", "compare": "at_least", "unit": "pages", "value": 1000, "seen": "1000 to 15000 pages"},
+      {"id": "yield", "label": "Pages from one black cartridge or bottle", "compare": "at_least", "unit": "pages", "value": 1500},
+      {"id": "consumables", "label": "Ink or toner", "value": "A first full set is supplied with the printer"}
+    ]},
+    {"id": "web_camera", "name": "Web camera", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Video Conferencing Camera / Web Camera", "read_on": "2026-12-26"}, "sources": {"files": 8, "independent": 2}, "parameters": [
+      {"id": "resolution", "label": "Video resolution", "value": "At least 1920 x 1080 pixels"},
+      {"id": "frame_rate", "label": "Frame rate", "compare": "at_least", "unit": "frames per second", "value": 30},
+      {"id": "view", "label": "Field of view", "compare": "at_least", "unit": "degrees", "value": 90},
+      {"id": "microphone", "label": "Microphone", "value": "Built in, two microphones, with noise reduction"},
+      {"id": "connection", "label": "Connection", "value": "USB, works without extra software"},
+      {"id": "mount", "label": "Mounting", "value": "With a mount for the screen it is used with"}
+    ]},
+    {"id": "keyboard_mouse_set", "name": "Keyboard and mouse, wireless", "group": "lab", "kind": "hardware", "unit": "Sets", "version": "2026-12-26", "sources": {"files": 8, "independent": 1}, "parameters": [
+      {"id": "type", "label": "Type", "value": "Wireless keyboard and optical mouse with one common receiver"},
+      {"id": "layout", "label": "Keyboard layout", "value": "Standard English layout"},
+      {"id": "batteries", "label": "Batteries", "value": "Supplied with the set"}
+    ]},
+    {"id": "computer_table", "name": "Computer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Computer Table", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "standards": ["IS 12406 or IS 12823, Grade II, or equivalent"], "parameters": [
+      {"id": "height", "label": "Height", "compare": "at_least", "unit": "mm", "value": 725},
+      {"id": "width", "label": "Width", "compare": "at_least", "unit": "mm", "value": 600},
+      {"id": "depth", "label": "Depth", "compare": "at_least", "unit": "mm", "value": 450},
+      {"id": "keyboard_tray", "label": "Keyboard tray", "value": "Sliding tray"},
+      {"id": "material", "label": "Material", "value": "Board of medium density fibre or pre-laminated particle board"}
+    ]},
+    {"id": "printer_table", "name": "Printer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "standards": ["IS 12406 or IS 12823, Grade II, or equivalent"], "parameters": [
+      {"id": "height", "label": "Height", "compare": "at_least", "unit": "mm", "value": 725},
+      {"id": "width", "label": "Width", "compare": "at_least", "unit": "mm", "value": 600},
+      {"id": "depth", "label": "Depth", "compare": "at_least", "unit": "mm", "value": 450},
+      {"id": "material", "label": "Material", "value": "Board of medium density fibre or pre-laminated particle board"}
+    ]},
+    {"id": "chair", "name": "Chair for a computer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "type", "label": "Type", "value": "Moulded chair without arms"},
+      {"id": "material", "label": "Material", "value": "Plastic"},
+      {"id": "load", "label": "Load it carries", "compare": "at_least", "unit": "kg"}
+    ]},
+    {"id": "wifi_router", "name": "Wi-Fi router", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 2, "independent": 1}, "standards": ["MTCTE certificate, if it is mandatory for this product"], "parameters": [
+      {"id": "bands", "label": "Bands", "value": "2.4 GHz and 5 GHz"},
+      {"id": "speed", "label": "Wireless speed in all", "compare": "at_least", "unit": "Mbps", "value": 1500},
+      {"id": "wireless", "label": "Wireless standard", "value": "IEEE 802.11ac or newer, and works with older devices"},
+      {"id": "ports", "label": "Network ports", "compare": "at_least", "value": 4},
+      {"id": "port_speed", "label": "Speed of the network ports", "compare": "at_least", "unit": "Mbps", "seen": "The sources disagree with their own wireless speed"},
+      {"id": "security", "label": "Wireless security", "value": "WPA2 and WPA3"},
+      {"id": "management", "label": "Management", "value": "Wireless can be switched off; devices can be filtered by address"}
+    ]},
+    {"id": "access_switch", "name": "Network switch with power over Ethernet", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Layer 2 Access Switch", "read_on": "2026-12-26"}, "sources": {"files": 2, "independent": 2}, "parameters": [
+      {"id": "ports", "label": "Ports of 1 Gbps with power over Ethernet", "compare": "at_least", "seen": "8, 12 and 24 ports"},
+      {"id": "power", "label": "Power for connected devices, in all", "compare": "at_least", "unit": "W", "seen": "120 W for 8 ports, 190 W for 12 or 24 ports, 370 W for 24 ports"},
+      {"id": "uplinks", "label": "Fibre uplink ports", "compare": "at_least", "value": 2, "seen": "2 to 4"},
+      {"id": "uplink_speed", "label": "Speed of each uplink port", "compare": "at_least", "unit": "Gbps", "value": 1, "seen": "1 to 10 Gbps"},
+      {"id": "poe", "label": "Power standard", "value": "IEEE 802.3at"},
+      {"id": "management", "label": "Management", "value": "Managed. VLAN, quality of service, loop protection and access lists; secure management over the network; IPv6"},
+      {"id": "mount", "label": "Mounting", "value": "In a rack, with all parts for it"}
+    ]},
+    {"id": "core_switch", "name": "Core network switch, layer 3", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Layer 3 Managed Network Switches (Core/Distribution Grade)", "read_on": "2026-12-26"}, "sources": {"files": 2, "independent": 2}, "parameters": [
+      {"id": "ports", "label": "Ports of 1 Gbps", "compare": "at_least", "value": 24, "seen": "24 to 48 ports"},
+      {"id": "uplinks", "label": "Fibre uplink ports of 10 Gbps", "compare": "at_least", "value": 4},
+      {"id": "capacity", "label": "Switching capacity", "compare": "at_least", "unit": "Gbps", "seen": "176 Gbps for 48 ports"},
+      {"id": "routing", "label": "Routing", "value": "Static routes and OSPF"},
+      {"id": "management", "label": "Management", "value": "VLAN, quality of service, loop protection and access lists; secure management over the network; IPv6"},
+      {"id": "power", "label": "Power supply", "value": "Two power supplies that can be changed while the switch runs"},
+      {"id": "mount", "label": "Mounting", "value": "In a rack, with all parts for it"}
+    ]},
+    {"id": "firewall", "name": "Firewall", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Firewall", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "throughput", "label": "Firewall throughput", "compare": "at_least", "unit": "Gbps", "seen": "5 Gbps"},
+      {"id": "ips", "label": "Throughput with intrusion prevention", "compare": "at_least", "unit": "Gbps", "seen": "2 Gbps"},
+      {"id": "vpn", "label": "VPN throughput", "compare": "at_least", "unit": "Gbps", "seen": "2 Gbps"},
+      {"id": "ports", "label": "Ports", "value": "At least 8 ports of 1 Gbps and 2 ports of 10 Gbps"},
+      {"id": "functions", "label": "Functions", "value": "Intrusion prevention, protection against malware, filtering of web addresses and site-to-site VPN"},
+      {"id": "pair", "label": "Second unit", "value": "Can work as a pair, so that one takes over if the other fails"}
+    ]},
+    {"id": "network_rack", "name": "Network rack", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Server or Network Rack", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "height", "label": "Height in rack units (U)", "compare": "at_least", "seen": "6, 9, 15 and 42 rack units"},
+      {"id": "type", "label": "Type", "seen": "Wall-mounted up to 15 rack units; standing on the floor at 42"},
+      {"id": "door", "label": "Doors", "value": "Front door with a lock"},
+      {"id": "power", "label": "Power", "value": "Power strip with at least 6 sockets"},
+      {"id": "cooling", "label": "Cooling", "value": "Fans"},
+      {"id": "cables", "label": "Cable management", "value": "Included"}
+    ]},
+    {"id": "network_cable", "name": "Network cable, Cat 6", "group": "network", "kind": "hardware", "unit": "Rolls", "version": "2026-12-26", "sources": {"files": 2, "independent": 2}, "standards": ["TIA-568.2-D or equivalent"], "parameters": [
+      {"id": "type", "label": "Type", "value": "Cat 6, 4 pairs, solid copper"},
+      {"id": "conductor", "label": "Conductor", "value": "23 AWG"},
+      {"id": "jacket", "label": "Jacket", "value": "Low smoke, free of halogen"},
+      {"id": "length", "label": "Length of a roll", "compare": "at_least", "unit": "m", "value": 305}
+    ]},
+    {"id": "patch_cord", "name": "Patch cord, Cat 6", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 2, "independent": 2}, "parameters": [
+      {"id": "type", "label": "Type", "value": "Cat 6, stranded copper, made and tested in the factory"},
+      {"id": "length", "label": "Length", "compare": "at_least", "unit": "m", "seen": "1, 2 and 3 m"},
+      {"id": "jacket", "label": "Jacket", "value": "Low smoke, free of halogen"}
+    ]},
+    {"id": "jack_panel", "name": "Jack panel, Cat 6", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "ports", "label": "Ports", "compare": "at_least", "value": 24},
+      {"id": "type", "label": "Type", "value": "Cat 6, with all jacks, for a rack"},
+      {"id": "labels", "label": "Labels", "value": "Label and cover for each port"},
+      {"id": "cables", "label": "Cable management", "value": "At the back"}
+    ]},
+    {"id": "fibre_cable", "name": "Optical fibre cable", "group": "network", "kind": "hardware", "unit": "m", "version": "2026-12-26", "gem_category": {"name": "Optical Fibre Cable for Networking", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "standards": ["ITU-T G.652.D or equivalent"], "parameters": [
+      {"id": "cores", "label": "Cores", "compare": "at_least", "value": 6},
+      {"id": "type", "label": "Type", "value": "Single mode, armoured"},
+      {"id": "sheath", "label": "Outer sheath", "value": "Resists sunlight; fit for ducts and for laying in the ground"}
+    ]},
+    {"id": "fibre_panel", "name": "Fibre termination panel", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 2, "independent": 2}, "parameters": [
+      {"id": "ports", "label": "Ports", "compare": "at_least", "seen": "6 and 24 ports"},
+      {"id": "contents", "label": "Supplied with", "value": "Adapters, pigtails and splice tray for all ports"},
+      {"id": "mount", "label": "Mounting", "seen": "In a rack or on a wall"}
+    ]},
+    {"id": "bullet_camera", "name": "CCTV camera, bullet type", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Camera for CCTV System", "read_on": "2026-12-26"}, "sources": {"files": 2, "independent": 2}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "resolution", "label": "Resolution", "compare": "at_least", "unit": "megapixels", "value": 2, "seen": "2 to 5 megapixels"},
+      {"id": "lens", "label": "Lens", "seen": "Fixed lens of 3.6 or 6 mm; motorised lens of 2.7 to 13.5 mm or 5 to 50 mm"},
+      {"id": "night", "label": "Range of the infrared light", "compare": "at_least", "unit": "m", "value": 30, "seen": "30 to 50 m"},
+      {"id": "power", "label": "Power", "value": "Over the network cable"},
+      {"id": "housing", "label": "Protection of the housing", "value": "IP67"},
+      {"id": "temperature", "label": "Working temperature", "compare": "range", "unit": "degrees C", "value": [0, 50]},
+      {"id": "frame_rate", "label": "Frame rate at full resolution", "compare": "at_least", "unit": "frames per second", "value": 25},
+      {"id": "wdr", "label": "Wide dynamic range", "compare": "at_least", "unit": "dB", "value": 120},
+      {"id": "compatibility", "label": "Works with other makes", "value": "Works with recorders and software of other makers through ONVIF Profile S, G and T; H.265 and H.264 video"},
+      {"id": "security", "label": "Security", "value": "Secure start, signed firmware, encrypted streams and no fixed passwords. Meets the security requirements that the government has notified for CCTV cameras"}
+    ]},
+    {"id": "dome_camera", "name": "CCTV camera, dome type", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Camera for CCTV System", "read_on": "2026-12-26"}, "sources": {"files": 2, "independent": 2}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "resolution", "label": "Resolution", "compare": "at_least", "unit": "megapixels", "value": 2},
+      {"id": "lens", "label": "Lens", "seen": "Fixed lens of 2.8 or 3.6 mm"},
+      {"id": "night", "label": "Range of the infrared light", "compare": "at_least", "unit": "m", "value": 30},
+      {"id": "power", "label": "Power", "value": "Over the network cable"},
+      {"id": "housing", "label": "Protection of the housing", "value": "IP67; IK10 where people can reach it"},
+      {"id": "temperature", "label": "Working temperature", "compare": "range", "unit": "degrees C", "value": [0, 50]},
+      {"id": "frame_rate", "label": "Frame rate at full resolution", "compare": "at_least", "unit": "frames per second", "value": 25},
+      {"id": "wdr", "label": "Wide dynamic range", "compare": "at_least", "unit": "dB", "value": 120},
+      {"id": "compatibility", "label": "Works with other makes", "value": "Works with recorders and software of other makers through ONVIF Profile S, G and T; H.265 and H.264 video"},
+      {"id": "security", "label": "Security", "value": "Secure start, signed firmware, encrypted streams and no fixed passwords. Meets the security requirements that the government has notified for CCTV cameras"}
+    ]},
+    {"id": "ptz_camera", "name": "CCTV camera that turns and zooms", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Camera for CCTV System", "read_on": "2026-12-26"}, "sources": {"files": 2, "independent": 2}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "resolution", "label": "Resolution", "compare": "at_least", "unit": "megapixels", "value": 2, "seen": "2 to 4 megapixels"},
+      {"id": "zoom", "label": "Optical zoom, times", "compare": "at_least", "value": 30},
+      {"id": "night", "label": "Range of the infrared light", "compare": "at_least", "unit": "m", "value": 30, "seen": "30 to 200 m"},
+      {"id": "movement", "label": "Movement", "value": "Turns all the way round without a stop, and tilts down to 90 degrees"},
+      {"id": "presets", "label": "Saved positions", "compare": "at_least", "seen": "300"},
+      {"id": "power", "label": "Power", "seen": "Over the network cable, or 24 V AC"},
+      {"id": "housing", "label": "Protection of the housing", "value": "IP66"},
+      {"id": "frame_rate", "label": "Frame rate at full resolution", "compare": "at_least", "unit": "frames per second", "value": 25},
+      {"id": "wdr", "label": "Wide dynamic range", "compare": "at_least", "unit": "dB", "value": 120},
+      {"id": "compatibility", "label": "Works with other makes", "value": "Works with recorders and software of other makers through ONVIF Profile S, G and T; H.265 and H.264 video"},
+      {"id": "security", "label": "Security", "value": "Secure start, signed firmware, encrypted streams and no fixed passwords. Meets the security requirements that the government has notified for CCTV cameras"}
+    ]},
+    {"id": "video_recorder", "name": "Video recorder for CCTV", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Video Recorder for CCTV System", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "channels", "label": "Channels", "compare": "at_least", "seen": "8 and 32 channels"},
+      {"id": "bandwidth", "label": "Incoming bandwidth", "compare": "at_least", "unit": "Mbps", "seen": "256 Mbps for 32 channels"},
+      {"id": "video", "label": "Video formats", "value": "H.265 and H.264"},
+      {"id": "retention", "label": "Recordings are kept for", "compare": "at_least", "unit": "days", "seen": "30 days"},
+      {"id": "disks", "label": "Disks", "value": "Made for video recording. The bidder works out their size from the cameras and the days"},
+      {"id": "compatibility", "label": "Works with other makes", "value": "ONVIF"},
+      {"id": "access", "label": "Access", "value": "Over the network, with a name and password for each user"}
+    ]},
+    {"id": "server", "name": "Rack server", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Servers", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "processors", "label": "Processors", "compare": "at_least", "value": 1, "seen": "1 to 2"},
+      {"id": "cores", "label": "Cores of each processor", "compare": "at_least", "value": 8, "seen": "8 to 20"},
+      {"id": "speed", "label": "Processor base speed", "compare": "at_least", "unit": "GHz", "value": 2, "seen": "2.1 to 2.3 GHz"},
+      {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 32, "seen": "32 to 128 GB"},
+      {"id": "system_disks", "label": "Disks for the operating system", "value": "2 solid state disks that hold the same data"},
+      {"id": "network", "label": "Network ports of 10 Gbps", "compare": "at_least", "value": 2},
+      {"id": "power", "label": "Power supply", "value": "Two power supplies that can be changed while the server runs"},
+      {"id": "management", "label": "Management", "value": "Can be managed from a distance, also when it is switched off"},
+      {"id": "spare", "label": "If one server fails", "value": "Another one takes over"}
+    ]},
+    {"id": "video_storage", "name": "Central video storage", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "retention", "label": "Recordings of all cameras are kept for", "compare": "at_least", "unit": "days", "seen": "30 days"},
+      {"id": "capacity", "label": "Usable capacity", "compare": "at_least", "unit": "TB"},
+      {"id": "controllers", "label": "Controllers", "compare": "at_least", "value": 2},
+      {"id": "safety", "label": "Safety of the data", "value": "No data is lost if two disks of a group fail"},
+      {"id": "network", "label": "Network ports of 10 Gbps for each controller", "compare": "at_least", "value": 2},
+      {"id": "power", "label": "Power supply", "value": "Two power supplies that can be changed while the storage runs"},
+      {"id": "growth", "label": "Growth", "value": "Can be expanded with more disks"}
+    ]},
+    {"id": "video_software", "name": "Video management software, for each camera", "group": "software", "kind": "software", "unit": "Licences", "version": "2026-12-26", "sources": {"files": 2, "independent": 2}, "parameters": [
+      {"id": "compatibility", "label": "Works with other makes", "value": "ONVIF. Cameras and recorders of different makers can be used"},
+      {"id": "functions", "label": "Functions", "value": "Live view, playback, search, export with a watermark, maps, and handling of alarms"},
+      {"id": "recording", "label": "Recording", "value": "Goes on if one server fails"},
+      {"id": "access", "label": "Access", "value": "Rights by role, a second factor at login, and a log of all actions"},
+      {"id": "clients", "label": "Use on", "value": "Computers, web browsers and phones"},
+      {"id": "licence", "label": "Licence", "value": "Without an end date, with updates during the contract"}
+    ]},
+    {"id": "card_reader", "name": "Card reader for access control", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "type", "label": "Type", "seen": "Proximity cards of 125 kHz"},
+      {"id": "range", "label": "Reading distance", "compare": "at_least", "unit": "cm", "value": 5},
+      {"id": "signals", "label": "Signals", "value": "Light and sound"},
+      {"id": "housing", "label": "Protection of the housing", "value": "IP65 for places outdoors"},
+      {"id": "tamper", "label": "Alarm if it is opened or removed", "value": "Included"}
+    ]},
+    {"id": "access_controller", "name": "Controller for access control", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "doors", "label": "Doors", "compare": "at_least", "value": 2},
+      {"id": "cards", "label": "Cards it holds", "compare": "at_least", "seen": "50000"},
+      {"id": "events", "label": "Events it holds without a network", "compare": "at_least", "seen": "100000"},
+      {"id": "inputs", "label": "Inputs", "value": "Door contact and exit switch for each door"},
+      {"id": "connection", "label": "Connection", "value": "Wired network"},
+      {"id": "power", "label": "Power", "value": "With a battery for power cuts"},
+      {"id": "tamper", "label": "Alarm if it is opened", "value": "Included"}
+    ]},
+    {"id": "electromagnetic_lock", "name": "Electromagnetic lock", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "force", "label": "Holding force of each leaf", "compare": "at_least", "unit": "kg", "value": 272},
+      {"id": "leaves", "label": "Leaves of the door", "seen": "Single and double"},
+      {"id": "voltage", "label": "Voltage", "value": "12 or 24 V DC"},
+      {"id": "contact", "label": "Door contact", "value": "Built in"},
+      {"id": "safety", "label": "In a fire or power cut", "value": "The door opens"},
+      {"id": "supplied_with", "label": "Supplied with", "value": "Brackets, exit switch and emergency switch"}
+    ]},
+    {"id": "video_wall", "name": "Video wall", "group": "security", "kind": "hardware", "unit": "Sets", "version": "2026-12-26", "sources": {"files": 2, "independent": 2}, "parameters": [
+      {"id": "area", "label": "Display area", "compare": "at_least", "unit": "sq m"},
+      {"id": "technology", "label": "Technology", "seen": "LED tiles, or LCD panels of 55 inches"},
+      {"id": "resolution", "label": "Resolution of the whole wall"},
+      {"id": "brightness", "label": "Brightness", "compare": "at_least", "unit": "nits", "value": 600},
+      {"id": "viewing_angle", "label": "Viewing angle", "compare": "at_least", "unit": "degrees", "value": 160, "seen": "160 to 178 degrees"},
+      {"id": "use", "label": "Use", "value": "Day and night without a break"},
+      {"id": "controller", "label": "Controller", "value": "Shows camera streams and computer screens in any layout"},
+      {"id": "service", "label": "Service", "value": "From the front"},
+      {"id": "supplied_with", "label": "Supplied with", "value": "Mounting structure, cables and spare parts"}
+    ]},
+    {"id": "walk_through_detector", "name": "Metal detector, walk-through", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Door Frame Metal Detector", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "zones", "label": "Zones", "compare": "at_least", "value": 18},
+      {"id": "sensitivity", "label": "Sensitivity", "value": "Can be set for each zone"},
+      {"id": "counter", "label": "Counter", "value": "Counts the people who pass"},
+      {"id": "backup", "label": "Battery backup", "compare": "at_least", "unit": "hours", "value": 4},
+      {"id": "network", "label": "Network", "value": "Wired network connection"},
+      {"id": "safety", "label": "Safety", "value": "Safe for people with a pacemaker"}
+    ]},
+    {"id": "hand_detector", "name": "Metal detector, hand-held", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "sensitivity", "label": "Sensitivity", "value": "Can be set"},
+      {"id": "alarm", "label": "Alarm", "value": "Sound, vibration and light"},
+      {"id": "battery", "label": "Battery", "value": "Rechargeable, with a charger"},
+      {"id": "hours", "label": "Hours of use on one charge", "compare": "at_least", "unit": "hours"}
+    ]},
+    {"id": "boom_barrier", "name": "Boom barrier", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "arm", "label": "Length of the arm", "compare": "at_least", "unit": "m", "seen": "3 to 6 m"},
+      {"id": "speed", "label": "Time to open", "compare": "at_most", "unit": "seconds", "value": 6, "seen": "3 to 6 seconds"},
+      {"id": "cycles", "label": "Cycles before failure, on average", "compare": "at_least", "value": 1000000},
+      {"id": "safety", "label": "Safety", "value": "The arm does not fall on people or vehicles, and stops if it meets one"},
+      {"id": "manual", "label": "In a power cut", "value": "Can be opened by hand"},
+      {"id": "connection", "label": "Connection", "value": "Works with number plate reading and access control"},
+      {"id": "housing", "label": "Protection of the housing", "value": "IP54"}
+    ]},
+    {"id": "body_camera", "name": "Body-worn camera", "group": "security", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Body Worn Camera", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "standards": ["BIS registration, if it is mandatory for this product"], "parameters": [
+      {"id": "resolution", "label": "Video resolution", "value": "At least 1920 x 1080 pixels"},
+      {"id": "frame_rate", "label": "Frame rate", "compare": "at_least", "unit": "frames per second", "value": 30},
+      {"id": "view", "label": "Field of view", "compare": "at_least", "unit": "degrees", "value": 120},
+      {"id": "night", "label": "Range at night", "compare": "at_least", "unit": "m", "value": 10},
+      {"id": "buffer", "label": "Recording before the button is pressed", "compare": "at_least", "unit": "seconds", "value": 30},
+      {"id": "storage", "label": "Storage", "compare": "at_least", "unit": "GB", "value": 64},
+      {"id": "safety", "label": "Safety of the recordings", "value": "Encrypted. The wearer cannot change or delete them"},
+      {"id": "battery", "label": "Hours of use on one charge", "compare": "at_least", "unit": "hours"}
+    ]},
+    {"id": "smartphone", "name": "Smartphone", "group": "field", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Smartphones", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "standards": ["BIS registration, if it is mandatory for this product", "RoHS compliance or equivalent"], "parameters": [
+      {"id": "cores", "label": "Processor cores", "compare": "at_least", "value": 8},
+      {"id": "speed", "label": "Processor speed", "compare": "at_least", "unit": "GHz", "value": 2},
+      {"id": "memory", "label": "Memory, without virtual memory", "compare": "at_least", "unit": "GB", "value": 6},
+      {"id": "storage", "label": "Storage", "compare": "at_least", "unit": "GB", "value": 128},
+      {"id": "card", "label": "Memory card", "value": "Slot for a card of at least 512 GB"},
+      {"id": "operating_system", "label": "Operating system", "value": "A version that its maker still supports"},
+      {"id": "updates", "label": "Security updates from the date of supply", "compare": "at_least", "unit": "months", "value": 36},
+      {"id": "screen", "label": "Screen size", "compare": "at_least", "unit": "inch", "value": 6.5},
+      {"id": "resolution", "label": "Resolution", "value": "At least 1600 x 720 pixels"},
+      {"id": "refresh", "label": "Refresh rate", "compare": "at_least", "unit": "Hz", "value": 90},
+      {"id": "brightness", "label": "Brightness", "compare": "at_least", "unit": "nits", "value": 450},
+      {"id": "glass", "label": "Front glass", "value": "Toughened glass"},
+      {"id": "housing", "label": "Protection against dust and water", "value": "IP54"},
+      {"id": "rear_camera", "label": "Rear camera", "compare": "at_least", "unit": "megapixels", "value": 50},
+      {"id": "front_camera", "label": "Front camera", "compare": "at_least", "unit": "megapixels", "value": 8},
+      {"id": "location", "label": "Location", "value": "GPS and at least one more satellite system"},
+      {"id": "network", "label": "Mobile network", "value": "5G on the bands used in India, and 4G with voice"},
+      {"id": "sim", "label": "SIM cards", "value": "Two, both with 4G voice"},
+      {"id": "wireless", "label": "Wireless", "value": "Wi-Fi of 2.4 and 5 GHz; Bluetooth 5.0"},
+      {"id": "fingerprint", "label": "Unlocking", "value": "Fingerprint"},
+      {"id": "battery", "label": "Battery", "compare": "at_least", "unit": "mAh", "value": 5000},
+      {"id": "charging", "label": "Charging power", "compare": "at_least", "unit": "W", "value": 15},
+      {"id": "languages", "label": "Languages", "value": "English and Hindi, for display and keyboard"},
+      {"id": "management", "label": "Device management", "value": "The phones can be managed from one place, with work data kept apart"},
+      {"id": "accessories", "label": "Accessories", "value": "Charger, cable, back cover and screen protector"}
+    ]},
+    {"id": "device_management", "name": "Device management software, for each device", "group": "field", "kind": "software", "unit": "Licences", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
+      {"id": "enrolment", "label": "Adding devices", "value": "Many at once, also before they are handed over"},
+      {"id": "access", "label": "Access", "value": "Web dashboard with rights by role"},
+      {"id": "apps", "label": "Apps", "value": "Installs and updates apps without the user; blocks apps that are not allowed"},
+      {"id": "security", "label": "Security", "value": "Screen lock, remote lock and wipe, no factory reset by the user"},
+      {"id": "location", "label": "Location", "value": "Last known place of a lost device"},
+      {"id": "reports", "label": "Reports", "value": "List of devices with their condition and software version; export as a spreadsheet"},
+      {"id": "messages", "label": "Messages", "value": "To all devices or to some"},
+      {"id": "hosting", "label": "Hosting", "value": "In India"},
+      {"id": "audit", "label": "Security audit", "value": "By an auditor empanelled by CERT-In"},
+      {"id": "exit", "label": "At the end", "value": "All data is handed over"}
+    ]},
+    {"id": "learning_software", "name": "Learning management software", "group": "software", "kind": "software", "unit": "Licences", "version": "2026-12-26", "sources": {"files": 8, "independent": 1}, "parameters": [
+      {"id": "access", "label": "Access", "value": "Rights by role and by level of the organisation"},
+      {"id": "reports", "label": "Reports", "value": "Use of the software and of the content, for each level and place; reports can be changed to suit the need"},
+      {"id": "offline", "label": "Use without internet", "value": "All content runs. Data about the use is sent when there is a connection"},
+      {"id": "languages", "label": "Languages", "seen": "Hindi and English"},
+      {"id": "search", "label": "Search", "value": "In all content, with and without internet"},
+      {"id": "content", "label": "Content it can hold", "value": "Text files, spreadsheets, presentations, pictures, sound, video and electronic books"},
+      {"id": "player", "label": "Player", "value": "Pause, forward, back, and go on from the last place"},
+      {"id": "display", "label": "Display", "value": "Fits the screens of this project"},
+      {"id": "connection", "label": "Connection to other systems", "value": "Open interfaces, with their description"},
+      {"id": "data", "label": "Data", "value": "Kept until the end of the contract, and then handed over"}
+    ]},
+    {"id": "digital_content", "name": "Digital learning content", "group": "software", "kind": "software", "unit": "Licences", "version": "2026-12-26", "sources": {"files": 8, "independent": 1}, "parameters": [
+      {"id": "curriculum", "label": "Curriculum"},
+      {"id": "classes", "label": "Classes and subjects"},
+      {"id": "languages", "label": "Languages", "seen": "Hindi and English"},
+      {"id": "forms", "label": "Forms of content", "value": "Video, sound, exercises and simulations of experiments"},
+      {"id": "order", "label": "Order", "value": "By class, subject and chapter"},
+      {"id": "offline", "label": "Use without internet", "value": "All content runs"},
+      {"id": "devices", "label": "Devices", "value": "Does not depend on one kind of device or operating system"},
+      {"id": "updates", "label": "Updates", "value": "New or changed topics of the curriculum are added during the contract without extra cost"},
+      {"id": "reports", "label": "Reports", "value": "Use of the content, by day, week and month"}
+    ]},
+    {"id": "video_conferencing", "name": "Video conferencing software", "group": "software", "kind": "software", "unit": "Licences", "version": "2026-12-26", "sources": {"files": 7, "independent": 1}, "parameters": [
+      {"id": "functions", "label": "Functions", "value": "Video and sound, screen sharing, chat, recording and control of the participants"},
+      {"id": "participants", "label": "Participants in one meeting", "compare": "at_least", "value": 100},
+      {"id": "use", "label": "Use on", "value": "Web browsers, without extra software"}
+    ]}
+  ]
+}

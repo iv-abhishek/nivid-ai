@@ -133,7 +133,7 @@ impl Writer<'_> {
         let text = s.body.len().saturating_sub(s.entries);
         for (n, line) in s.body[..text].iter().enumerate() {
             let links: Vec<&Reference> = s.links.iter().filter(|l| l.paragraph == n).collect();
-            self.body += &if line.starts_with('|') { table(line) } else { paragraph("BodyText", &self.words(line, &links)) };
+            self.body += &if line.starts_with('|') { self.table(line) } else { paragraph("BodyText", &self.words(line, &links)) };
         }
         if s.entries > 0 {
             let to = d.sections().filter_map(|s| self.places.get(s.number.as_str()));
@@ -167,6 +167,32 @@ impl Writer<'_> {
             out += &run(&text[from..]);
         }
         out
+    }
+
+    /// A table from its lines in the draft, and the small paragraph that keeps two tables apart.
+    fn table(&self, lines: &str) -> String {
+        let cells = |l: &str| l.trim().trim_matches('|').split('|').map(|c| c.trim().to_string()).collect::<Vec<_>>();
+        // The second line is only the frame of the table in plain text.
+        let rows: Vec<Vec<String>> = lines.lines().enumerate().filter(|(n, _)| *n != 1).map(|(_, l)| cells(l)).collect();
+        let columns = rows.first().map_or(0, Vec::len);
+        // A short column, such as a number, takes less room.
+        let longest = |c: usize| rows.iter().filter_map(|r| r.get(c)).map(|s| s.chars().count()).max().unwrap_or(0);
+        let shares: Vec<usize> = (0..columns).map(|c| longest(c).clamp(6, 30)).collect();
+        let whole: usize = shares.iter().sum::<usize>().max(1);
+        let widths: Vec<usize> = shares.iter().map(|s| WIDTH * s / whole).collect();
+        let grid: String = widths.iter().map(|w| format!("<w:gridCol w:w=\"{w}\"/>")).collect();
+        let cell = |(w, words): (&usize, &String)| {
+            let inside = if words.is_empty() { String::new() } else { self.words(words, &[]) };
+            format!("<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/></w:tcPr>{}</w:tc>", paragraph("TableText", &inside))
+        };
+        let row = |(n, r): (usize, &Vec<String>)| {
+            let head = if n == 0 { "<w:tblHeader/>" } else { "" };
+            format!("<w:tr><w:trPr><w:cantSplit/>{head}</w:trPr>{}</w:tr>", widths.iter().zip(r).map(cell).collect::<String>())
+        };
+        let rows: String = rows.iter().enumerate().map(row).collect();
+        let look = "<w:tblLook w:val=\"0020\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>";
+        let settings = format!("<w:tblStyle w:val=\"NividTable\"/><w:tblW w:w=\"{WIDTH}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>{look}");
+        format!("<w:tbl><w:tblPr>{settings}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{rows}</w:tbl>{}", paragraph("TableText", ""))
     }
 }
 
@@ -205,32 +231,6 @@ fn contents<'a>(title: &str, entries: impl Iterator<Item = (&'a String, &'a usiz
     }
     let end = paragraph("BodyText", &sign("end"));
     format!("<w:sdt><w:sdtPr><w:alias w:val=\"{}\"/><w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>{lines}{end}</w:sdtContent></w:sdt>", escape(title))
-}
-
-/// A table from its lines in the draft, and the small paragraph that keeps two tables apart.
-fn table(lines: &str) -> String {
-    let cells = |l: &str| l.trim().trim_matches('|').split('|').map(|c| c.trim().to_string()).collect::<Vec<_>>();
-    // The second line is only the frame of the table in plain text.
-    let rows: Vec<Vec<String>> = lines.lines().enumerate().filter(|(n, _)| *n != 1).map(|(_, l)| cells(l)).collect();
-    let columns = rows.first().map_or(0, Vec::len);
-    // A short column, such as a number, takes less room.
-    let longest = |c: usize| rows.iter().filter_map(|r| r.get(c)).map(|s| s.chars().count()).max().unwrap_or(0);
-    let shares: Vec<usize> = (0..columns).map(|c| longest(c).clamp(6, 30)).collect();
-    let whole: usize = shares.iter().sum::<usize>().max(1);
-    let widths: Vec<usize> = shares.iter().map(|s| WIDTH * s / whole).collect();
-    let grid: String = widths.iter().map(|w| format!("<w:gridCol w:w=\"{w}\"/>")).collect();
-    let cell = |(w, words): (&usize, &String)| {
-        let inside = if words.is_empty() { String::new() } else { run(words) };
-        format!("<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/></w:tcPr>{}</w:tc>", paragraph("TableText", &inside))
-    };
-    let row = |(n, r): (usize, &Vec<String>)| {
-        let head = if n == 0 { "<w:tblHeader/>" } else { "" };
-        format!("<w:tr><w:trPr><w:cantSplit/>{head}</w:trPr>{}</w:tr>", widths.iter().zip(r).map(cell).collect::<String>())
-    };
-    let rows: String = rows.iter().enumerate().map(row).collect();
-    let look = "<w:tblLook w:val=\"0020\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>";
-    let settings = format!("<w:tblStyle w:val=\"NividTable\"/><w:tblW w:w=\"{WIDTH}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>{look}");
-    format!("<w:tbl><w:tblPr>{settings}</w:tblPr><w:tblGrid>{grid}</w:tblGrid>{rows}</w:tbl>{}", paragraph("TableText", ""))
 }
 
 // ---------- header and footer ----------

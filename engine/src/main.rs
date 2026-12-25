@@ -75,6 +75,12 @@ enum Cmd {
         #[arg(long)]
         word: Option<PathBuf>,
     },
+    /// List the item library: what can be picked for a specification, with its suggestions
+    Items {
+        /// Print JSON instead of text
+        #[arg(long)]
+        json: bool,
+    },
     /// Check a document's text (plain text file) for rule findings
     CheckText {
         file: PathBuf,
@@ -363,6 +369,23 @@ fn print_intake(r: &IntakeResult) {
     print_notes(&Some(r.notes.clone()));
 }
 
+fn print_library(l: &Library) {
+    for (group, items) in l.by_group() {
+        println!("\n{group}");
+        for i in items {
+            println!("\n  {} ({}), version {}, in {} file(s), {} of them independent", i.id, i.name, i.version, i.sources.files, i.sources.independent);
+            for p in &i.parameters {
+                let seen = p.seen.as_ref().map(|s| format!(" (sources: {s})")).unwrap_or_default();
+                println!("    {}: {} = {}{seen}", p.id, p.label, l.suggestion(p).unwrap_or_else(|| "to be entered".into()));
+            }
+            if !i.standards.is_empty() {
+                println!("    standards: {}", i.standards.join("; "));
+            }
+            i.note.iter().for_each(|n| println!("    Note: {n}"));
+        }
+    }
+}
+
 /// The draft first, then what is still open.
 fn print_draft(d: &Draft) {
     if let Some(text) = &d.not_covered {
@@ -461,6 +484,14 @@ fn main() {
                 println!("{}", serde_json::to_string(&r).unwrap_or_else(|e| fail(&e.to_string())));
             } else {
                 print_intake(&r);
+            }
+        }
+        Cmd::Items { json } => {
+            let templates = Templates::load(&data, &cli.data).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
+            if json {
+                println!("{}", serde_json::json!(templates.library));
+            } else {
+                print_library(&templates.library);
             }
         }
         Cmd::Draft { file, profile, json, word } => {

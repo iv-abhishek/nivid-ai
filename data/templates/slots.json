@@ -90,7 +90,7 @@
     {"id": "stamp_paper_value", "label": "Stamp paper", "source": "user", "question": "On stamp paper of what value is the agreement signed?"},
     {"id": "component_list", "label": "Components of the project", "source": "user", "question": "What are the components of the project?"},
     {"id": "location_count", "label": "Number of locations", "unit": "number", "source": "user", "question": "At how many locations is the work done?"},
-    {"id": "item_list", "label": "Items and quantities", "source": "items", "question": "What are the items and their quantities?"},
+    {"id": "item_list", "label": "Items and quantities", "source": "items", "from_items": "boq", "question": "What are the items and their quantities?"},
     {"id": "site_count", "label": "Number of sites", "unit": "number", "source": "user", "question": "How many sites are covered?"},
     {"id": "load_assumptions", "label": "Assumptions for sizing", "source": "user", "question": "On what assumptions is the system sized?"},
     {"id": "survey_basis", "label": "Basis of the figures", "source": "user", "question": "From which survey or record are the figures taken?"},
@@ -171,11 +171,11 @@
     {"id": "breach_cycles", "label": "Billing cycles in breach before termination", "unit": "number", "source": "user", "question": "After how many billing cycles in breach may the contract be ended?"},
     {"id": "implementation_months", "label": "Period of implementation", "unit": "months", "source": "user", "question": "How many months does implementation take?"},
     {"id": "service_years", "label": "Period of service", "unit": "years", "source": "user", "question": "For how many years are services needed?"},
-    {"id": "item_specification", "label": "Specifications", "source": "user", "question": "What are the specifications of each item?"},
-    {"id": "standards", "label": "Standards", "source": "user", "question": "Which standards must the items meet?"},
+    {"id": "item_specification", "label": "Specifications", "source": "user", "from_items": "specification", "question": "What are the specifications of each item?"},
+    {"id": "standards", "label": "Standards", "source": "user", "from_items": "included", "question": "Which standards must the items meet?"},
     {"id": "location_list", "label": "Locations", "source": "user", "question": "What are the locations?"},
     {"id": "location_quantity", "label": "Quantity at each location", "source": "user", "question": "What quantity goes to each location?"},
-    {"id": "price_lines", "label": "Price lines", "source": "user", "question": "Which lines must the bidder quote for?"},
+    {"id": "price_lines", "label": "Price lines", "source": "user", "from_items": "price", "question": "Which lines must the bidder quote for?"},
     {"id": "tax_treatment", "label": "Taxes", "source": "user", "question": "How are taxes shown in the price?"}
   ]
 }

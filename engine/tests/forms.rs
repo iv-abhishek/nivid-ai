@@ -148,6 +148,7 @@ fn a_wrong_table_fails_to_load_and_is_named() {
         for f in ["sections.json", "slots.json"] {
             fs::copy(dir().join("templates").join(f), to.join("templates").join(f)).unwrap();
         }
+        fs::copy(dir().join("items.json"), to.join("items.json")).unwrap();
         let mut v = base.clone();
         v["clauses"][at]["text"] = json!([paragraph]);
         fs::write(to.join("clauses.json"), v.to_string()).unwrap();
