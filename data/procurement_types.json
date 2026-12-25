@@ -13,7 +13,7 @@
   "tag_patterns": {
     "epf_esic": {"label": "EPF/ESIC", "pattern": "\\b(EPFO?|ESIC?)\\b|(?i:provident fund|employees?['\u2019]? state insurance)", "except": "\\bESIC? (?i:model |super speciality )?(?i:medical|hospital|dispensary)"},
     "minimum_wages": {"label": "Minimum wages", "pattern": "(?i)\\bminimum wages?\\b"},
-    "key_personnel": {"label": "Key personnel", "pattern": "(?i)\\bkey (personnel|experts?)\\b"},
+    "key_personnel": {"label": "Key personnel", "pattern": "(?i)\\bkey (personnel|experts?)\\b", "except": "(?i)\\b(?:training (?:of|for|to)|(?:provided|given|imparted|handed over) to)(?: all)?(?: the)? key (?:personnel|experts?)\\b"},
     "maf": {"label": "Manufacturer authorisation", "pattern": "\\bMAF\\b|(?i:\\bmanufacturer['\u2019]?s?['\u2019]? authori[sz]ation)"},
     "oem_criteria": {"label": "OEM criteria", "pattern": "(?i)\\b(OEM|original equipment manufacturer)\\b.{0,80}\\b(turnover|experience)\\b"},
     "warranty": {"label": "Warranty", "pattern": "(?i)\\bwarranty\\b"}
