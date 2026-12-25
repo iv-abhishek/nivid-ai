@@ -598,7 +598,7 @@ impl DraftSection {
     fn heading(&self) -> String {
         match self.number.as_str() {
             "" => self.title.clone(),
-            n if n.contains(' ') => format!("{n}: {}", self.title),
+            n if n.contains(' ') => format!("{n}. {}", self.title),
             n => format!("{n} {}", self.title),
         }
     }

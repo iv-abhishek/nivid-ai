@@ -322,7 +322,7 @@ fn t8_officer_names_are_in_the_file_only_if_the_profile_allows_it() {
     let text = Document::read(&on).unwrap().text().to_string();
     let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s}"));
     assert!(at(OFFICER) < at("Director (Stores)"));
-    assert!(at("Director (Stores)") < at("Schedule A: "), "the purchaser signs before the schedules and forms");
+    assert!(at("Director (Stores)") < at("Schedule A. "), "the purchaser signs before the schedules and forms");
     assert!(!with_no_signature(&k).contains("Signature Block"));
 }
 
