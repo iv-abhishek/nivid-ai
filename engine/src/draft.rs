@@ -172,6 +172,7 @@ enum From {
     PbgPct,
     /// Worked out from the periods of the project, unless the department asks for another.
     PbgValidity,
+    OmPeriod,
     OmStart,
     Ra,
     RaRule,
@@ -198,6 +199,7 @@ impl From {
             "emd_amount" => From::EmdAmount,
             "pbg_pct" => From::PbgPct,
             "pbg_validity" => From::PbgValidity,
+            "om_period" => From::OmPeriod,
             "om_start" => From::OmStart,
             "ra" => From::Ra,
             "ra_rule" => From::RaRule,
@@ -609,6 +611,11 @@ impl Draft {
         self.parts.iter().flat_map(|p| &p.sections)
     }
 
+    /// Small documents have no contents list.
+    pub fn has_contents(&self) -> bool {
+        self.sections().any(|s| s.entries > 0)
+    }
+
     /// The draft as plain text. The checks read this.
     pub fn text(&self) -> String {
         lines(&self.parts, "", "")
@@ -759,7 +766,8 @@ impl<'a> Filler<'a> {
                 None => whole(crate::document::pbg_months(self.data, self.project)?),
                 entered => entered,
             },
-            From::OmStart if self.project.om_months.is_none() => return Ok(Answer::NotAsked),
+            From::OmPeriod | From::OmStart if !crate::document::needs_om(self.project) => return Ok(Answer::NotAsked),
+            From::OmPeriod => whole(self.project.om_months),
             From::OmStart => self.project.om_after_warranty.map(|x| choice(if x { "after" } else { "alongside" })),
             From::Ra => c.ra.map(|x| choice(&x.to_string())),
             From::RaRule if c.ra != Some(true) => return Ok(Answer::NotAsked),
@@ -840,7 +848,13 @@ impl<'a> Filler<'a> {
     /// The PBG period is worked out from other answers, so those are asked for as well.
     fn list_missing_periods(&mut self, at: &str) {
         let p = self.project;
-        let open = [(From::Delivery, p.delivery_days.is_none()), (From::OmStart, crate::document::om_start_open(p))];
+        let om = crate::document::needs_om(p);
+        let open = [
+            (From::Delivery, p.delivery_days.is_none()),
+            (From::Warranty, crate::document::warranty_open(p)),
+            (From::OmPeriod, om && p.om_months.is_none()),
+            (From::OmStart, om && p.om_after_warranty.is_none()),
+        ];
         for from in open.into_iter().filter(|(_, open)| *open).map(|(from, _)| from) {
             if let Some(slot) = self.templates.slots.iter().find(|s| s.from == from) {
                 self.list_missing(slot, at);

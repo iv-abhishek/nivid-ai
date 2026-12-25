@@ -114,7 +114,7 @@
     {"id": "training_days", "label": "Length of each training", "unit": "days", "source": "user", "question": "How many days is each training?"},
     {"id": "helpdesk_hours", "label": "Hours of the help desk", "source": "user", "question": "During which hours does the help desk work?"},
     {"id": "escalation_levels", "label": "Escalation levels", "source": "user", "question": "What are the levels of escalation?"},
-    {"id": "om_years", "label": "Period of operation and maintenance", "unit": "years", "source": "user", "question": "For how many years is operation and maintenance needed?"},
+    {"id": "om_period", "label": "Period of operation and maintenance", "unit": "months", "source": "om_period", "question": "For how many months is operation and maintenance needed?"},
     {"id": "site_constraints", "label": "Limits on work at the site", "source": "user", "question": "What limits apply to work at the site?"},
     {"id": "excluded_items", "label": "Items not in the scope", "source": "user", "question": "Which items are not in the scope?"},
     {"id": "stakeholder_list", "label": "Roles and responsibilities", "source": "user", "question": "Who is responsible for what?"},

@@ -406,12 +406,21 @@ struct Purchase<'a> {
     mandatory: bool,
 }
 
+impl Question {
+    /// Whether a part that the question is about is needed.
+    fn asks_about(&self, a: &Intake) -> bool {
+        self.parts.is_empty() || a.parts.iter().flatten().any(|p| self.parts.contains(p))
+    }
+}
+
 impl Purchase<'_> {
     fn project(&self, channel: Channel, method: Method, value: f64) -> Project {
         let a = self.answers;
+        // The answer stays when the user takes the part away that it was about.
+        let asked = |id: &str| self.data.intake.questions.iter().filter(|q| q.id == id).all(|q| q.asks_about(a));
         let c = Choices::new(a.rule_set.as_deref().unwrap_or(""), channel, method, a.date.as_deref().unwrap_or(""));
         let choices = Choices { supply: self.supply, approvals: a.approvals.clone(), ra: a.ra, ..a.buyer(c) };
-        Project { value_cr: value, quantity: a.quantity.unwrap_or(0.0), terms: Some(choices), delivery_days: a.delivery_days, om_after_warranty: a.om_after_warranty, ..Project::default() }
+        Project { value_cr: value, quantity: a.quantity.unwrap_or(0.0), terms: Some(choices), delivery_days: a.delivery_days, om_after_warranty: a.om_after_warranty.filter(|_| asked("om_after_warranty")), ..Project::default() }
     }
 
     /// Every route on this side, with what the rules say about it.
@@ -557,7 +566,7 @@ pub fn intake(data: &Data, a: &Intake) -> Result<IntakeResult, String> {
 
     let fits = |q: &&Question| {
         (q.kinds.is_empty() || a.kind.as_ref().is_some_and(|k| q.kinds.contains(k))) && (q.routes.is_empty() || taken.as_ref().is_some_and(|t| q.routes.contains(t)))
-            && (q.parts.is_empty() || a.parts.iter().flatten().any(|p| q.parts.contains(p)))
+            && q.asks_about(a)
     };
     out.open = table.questions.iter().filter(waiting).filter(fits).cloned().collect();
     out.next = out.open.first().cloned();

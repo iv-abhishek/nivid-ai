@@ -1801,7 +1801,8 @@
             "O2"
           ],
           "slots": [
-            "om_years"
+            "om_period",
+            "om_start"
           ],
           "rules": [],
           "rule_status": "not_needed"

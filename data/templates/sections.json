@@ -74,7 +74,7 @@
       {"id": "pmu", "title": "Project management unit", "layout": "clauses", "tiers": ["T5"], "types": ["turnkey"], "modules": ["manpower", "recurring"], "all_modules": true, "slots": ["pmu_positions", "pmu_months"], "rules": []},
       {"id": "training", "title": "Training", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["training"], "clauses": ["CL-60"], "rules": []},
       {"id": "helpdesk", "title": "Help desk and escalation", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om"], "slots": ["helpdesk_hours", "escalation_levels"], "rules": []},
-      {"id": "om", "title": "Operation and maintenance", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om"], "slots": ["om_years"], "rules": []},
+      {"id": "om", "title": "Operation and maintenance", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "modules": ["om"], "slots": ["om_period", "om_start"], "rules": []},
       {"id": "live_site_working", "title": "Working in premises that stay in use", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "modules": ["installation"], "slots": ["site_constraints"], "rules": []},
       {"id": "out_of_scope", "title": "Items not in the scope", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-22"], "rules": []},
       {"id": "roles", "title": "Roles and responsibilities", "layout": "fields", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["stakeholder_list"], "rules": []},

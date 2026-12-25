@@ -1,7 +1,7 @@
 //! Makes a Word file from a draft. All looks are in the styles of the built-in template, and
 //! the numbers of headings are Word's own. The words are those of the draft.
 
-use super::write::{P, escape, run};
+use super::write::{P, escape};
 use super::xml::pack;
 use crate::draft::{Draft, DraftSection, Reference, Templates};
 use crate::{Data, Profile, marks_in};
@@ -50,9 +50,9 @@ pub fn from_draft(data: &Data, t: &Templates, d: &Draft, who: Option<&Profile>, 
     }
     parts.add("footer", "footer1.xml", root("ftr", &footer(t, who)));
     ends += "<w:footerReference w:type=\"default\" r:id=\"rIdfooter1\"/>";
-    parts.add("styles", "styles.xml", STYLES.into());
-    parts.add("numbering", "numbering.xml", NUMBERING.into());
-    parts.add("settings", "settings.xml", SETTINGS.into());
+    parts.add("styles", "styles.xml", one_line(STYLES));
+    parts.add("numbering", "numbering.xml", one_line(NUMBERING));
+    parts.add("settings", "settings.xml", one_line(SETTINGS));
     let body = format!("<w:body>{}<w:sectPr>{ends}{PAGE}</w:sectPr></w:body>", w.body);
     parts.file(root("document", &body), logo.as_ref())
 }
@@ -64,6 +64,12 @@ fn root(name: &str, inside: &str) -> String {
 
 fn paragraph(style: &str, inside: &str) -> String {
     format!("<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr>{inside}</w:p>")
+}
+
+/// Text with its line breaks.
+fn run(text: &str) -> String {
+    let lines: Vec<String> = text.lines().map(|l| super::write::run(l, false)).collect();
+    lines.join("<w:r><w:br/></w:r>")
 }
 
 /// The text, unless there are no words in it.
@@ -90,7 +96,7 @@ impl Writer<'_> {
                 if !s.number.is_empty()
                     && let Some(title) = heading.take()
                 {
-                    self.body += &paragraph("Heading1", &run(title, false));
+                    self.body += &paragraph("Heading1", &run(title));
                 }
                 // The purchaser signs before the schedules and the forms.
                 if s.number.contains(' ') {
@@ -104,7 +110,7 @@ impl Writer<'_> {
 
     fn sign(&mut self, blocks: Vec<Vec<String>>) {
         for lines in blocks.iter().filter(|b| !b.is_empty()) {
-            let runs: Vec<String> = lines.iter().map(|l| run(l, false)).collect();
+            let runs: Vec<String> = lines.iter().map(|l| run(l)).collect();
             self.body += &paragraph("SignatureBlock", &runs.join("<w:r><w:br/></w:r>"));
         }
     }
@@ -148,7 +154,7 @@ impl Writer<'_> {
                 continue;
             }
             if at.start > from {
-                out += &run(&text[from..at.start], false);
+                out += &run(&text[from..at.start]);
             }
             let words = &text[at.clone()];
             out += &match to {
@@ -158,7 +164,7 @@ impl Writer<'_> {
             from = at.end;
         }
         if from < text.len() {
-            out += &run(&text[from..], false);
+            out += &run(&text[from..]);
         }
         out
     }
@@ -184,7 +190,7 @@ fn reference(n: usize) -> String {
 
 /// A field with its result filled in.
 fn field(code: &str, shown: &str) -> String {
-    format!("<w:fldSimple w:instr=\" {code} \">{}</w:fldSimple>", run(shown, false))
+    format!("<w:fldSimple w:instr=\" {code} \">{}</w:fldSimple>", run(shown))
 }
 
 /// The contents list, in the frame that gives it Word's own "Update Table" button.
@@ -194,7 +200,7 @@ fn contents<'a>(title: &str, entries: impl Iterator<Item = (&'a String, &'a usiz
     let mut start = format!("{}{code}{}", sign("begin"), sign("separate"));
     let mut lines = String::new();
     for (words, to) in entries {
-        let link = format!("<w:hyperlink w:anchor=\"{}\" w:history=\"1\">{}</w:hyperlink>", toc(*to), run(words, false));
+        let link = format!("<w:hyperlink w:anchor=\"{}\" w:history=\"1\">{}</w:hyperlink>", toc(*to), run(words));
         lines += &paragraph("TOC2", &(std::mem::take(&mut start) + &link));
     }
     let end = paragraph("BodyText", &sign("end"));
@@ -214,7 +220,7 @@ fn table(lines: &str) -> String {
     let widths: Vec<usize> = shares.iter().map(|s| WIDTH * s / whole).collect();
     let grid: String = widths.iter().map(|w| format!("<w:gridCol w:w=\"{w}\"/>")).collect();
     let cell = |(w, words): (&usize, &String)| {
-        let inside = if words.is_empty() { String::new() } else { run(words, false) };
+        let inside = if words.is_empty() { String::new() } else { run(words) };
         format!("<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/></w:tcPr>{}</w:tc>", paragraph("TableText", &inside))
     };
     let row = |(n, r): (usize, &Vec<String>)| {
@@ -232,7 +238,7 @@ fn table(lines: &str) -> String {
 /// None: the profile asks for nothing at the top of the page.
 fn header(who: Option<&Profile>, logo: Option<&Logo>) -> Option<String> {
     let mut lines: Vec<String> = logo.map(Logo::drawing).into_iter().collect();
-    lines.extend(who.and_then(|w| filled(&w.header)).map(|h| run(h, false)));
+    lines.extend(who.and_then(|w| filled(&w.header)).map(run));
     if let Some(words) = who.and_then(|w| filled(&w.watermark)) {
         // It floats behind the page, so it takes no line of its own beside others.
         match lines.first_mut() {
@@ -248,14 +254,14 @@ fn watermark(words: &str) -> String {
     let letters = words.chars().count().max(1);
     let width = (letters * 60).clamp(120, 520);
     let height = (width * 5 / 3 / letters).clamp(24, 130);
-    one_line(WATERMARK).replace("{width}", &width.to_string()).replace("{height}", &height.to_string()).replace("{text}", &escape(words))
+    one_line(WATERMARK).replace("{width}", &width.to_string()).replace("{height}", &height.to_string()).replace("{text}", &escape(&words.lines().collect::<Vec<_>>().join(" ")))
 }
 
 fn footer(t: &Templates, who: Option<&Profile>) -> String {
     let (before, between, after) = t.page_words().unwrap_or_default();
-    let words = |s: &str| if s.is_empty() { String::new() } else { run(s, false) };
+    let words = |s: &str| if s.is_empty() { String::new() } else { run(s) };
     let page = [words(before), field("PAGE", "1"), words(between), field("NUMPAGES", "1"), words(after)].concat();
-    let own = who.and_then(|w| filled(&w.footer)).map(|f| run(f, false));
+    let own = who.and_then(|w| filled(&w.footer)).map(run);
     own.into_iter().chain([page]).map(|l| paragraph("Footer", &l)).collect()
 }
 
@@ -336,7 +342,7 @@ impl Parts {
         let links: String = self.0.iter().map(|(kind, name, _)| link(&format!("rId{}", name.trim_end_matches(".xml")), kind, name)).collect();
 
         let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
-        let mut put = |name: &str, xml: &str| parts.push((name.into(), format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{}", one_line(xml)).into_bytes()));
+        let mut put = |name: &str, xml: &str| parts.push((name.into(), format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{xml}").into_bytes()));
         put("[Content_Types].xml", &format!("<Types xmlns=\"{SITE}/content-types\">{types}</Types>"));
         put("_rels/.rels", &list(&link("rId1", "officeDocument", "word/document.xml")));
         put("word/document.xml", &document);

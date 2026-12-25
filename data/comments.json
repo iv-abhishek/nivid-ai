@@ -15,7 +15,7 @@
   "suggestion_advice": "Follow it if it suits this purchase. Otherwise leave your text as it is.",
   "not_verified": "Not verified yet",
   "outside": "In a header, footer, footnote or text box",
-  "outside_checks": ["R020", "R021"],
+  "outside_checks": ["R020", "R021", "R022", "R023", "R024"],
   "topics": {
     "no_rule": {"why": "Nivid cannot say whether the choice is allowed.", "advice": "Find out which rule applies to this buyer, and check the choice against it.", "place": "^$"},
     "emd": {"why": "A wrong EMD can keep bidders out, or leave the department without cover. Bidders may question it.", "advice": "Correct the EMD or its validity. If you keep it, record the reason and the approval.", "place": "(?i)\\b(?:emd|earnest money|bid security)\\b"},

@@ -698,5 +698,8 @@ fn the_intake_asks_for_what_the_pbg_period_needs() {
     assert!(!has(&done, "delivery_days") && !has(&done, "om_after_warranty"));
     let p = run(&done).project.unwrap();
     assert_eq!((p.delivery_days, p.om_after_warranty), (Some(183), Some(true)));
+    // The user takes upkeep away again. Its old answer no longer counts.
+    let less = Intake { parts: Some(Vec::new()), ..done };
+    assert_eq!(run(&less).project.unwrap().om_after_warranty, None);
     assert!(intake(&data(), &Intake { delivery_days: Some(0), ..large }).is_err());
 }

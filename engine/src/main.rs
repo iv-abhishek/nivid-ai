@@ -183,7 +183,7 @@ fn load_project(file: &Path) -> Project {
 fn write_new(to: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::{ErrorKind, Write};
     let mut file = std::fs::File::create_new(to).map_err(|e| match e.kind() {
-        ErrorKind::AlreadyExists => format!("{} is already there. Give another name with --out.", to.display()),
+        ErrorKind::AlreadyExists => format!("{} is already there. Give another name.", to.display()),
         _ => format!("Cannot write {}: {e}", to.display()),
     })?;
     file.write_all(bytes).map_err(|e| format!("Cannot write {}: {e}", to.display()))
@@ -226,7 +226,7 @@ fn write_both(to: &Path, file: &[u8], record: &word::Record) {
     let beside = record_of(to);
     let json = serde_json::to_string_pretty(record).unwrap_or_else(|e| fail(&e.to_string()));
     if to.exists() {
-        fail(&format!("{} is already there. Give another name with --out.", to.display()));
+        fail(&format!("{} is already there. Give another name.", to.display()));
     }
     write_new(&beside, json.as_bytes()).unwrap_or_else(|e| fail(&e));
     if let Err(e) = write_new(to, file) {
@@ -246,7 +246,9 @@ fn write_draft(data: &Data, t: &Templates, p: &Project, d: &Draft, who: Option<(
     println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
     println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(to).display());
     d.blocked.iter().for_each(|b| println!("[open] {b}"));
-    println!("In Word, click on the contents list and press F9 to see the page numbers.");
+    if d.has_contents() {
+        println!("In Word, click on the contents list and press F9 to see the page numbers.");
+    }
 }
 
 fn read_file(file: &Path) -> Vec<u8> {

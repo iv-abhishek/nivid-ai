@@ -703,7 +703,7 @@ impl Obligations {
 
     /// The whole months that the PBG needs, and how they are made up.
     fn needed(&self, beyond: f64) -> (u32, String) {
-        // A day or two of rounding does not make a month more.
+        // Up to three days of rounding do not make a month more.
         let months = |days: f64| (days / DAYS_IN_MONTH - 0.1).ceil();
         let mut shown: Vec<String> = self.periods.iter().map(|(v, name)| match v {
             Value::Days(d, _) if months(*d) < 1.0 || (d / DAYS_IN_MONTH - months(*d)).abs() > 0.1 => format!("{d}-day {name}"),
@@ -721,20 +721,26 @@ fn longest_warranty(p: &Project) -> Option<Value> {
     p.warranty_months.into_iter().chain(p.item_warranty_months.values().copied()).max().map(|m| Value::Months(m.into()))
 }
 
+/// Whether no warranty is entered, for the project or for an item.
+pub(crate) fn warranty_open(p: &Project) -> bool {
+    longest_warranty(p).is_none()
+}
+
 /// The months from the award for which the PBG must be valid, from the periods of the project.
-/// None: a period that is needed, or the order of two of them, is not entered yet.
+/// None: a period, or whether O&M follows the warranty, is not entered yet.
 pub(crate) fn pbg_months(data: &Data, p: &Project) -> Result<Option<u32>, String> {
-    let om_open = p.om_months.is_none() && p.modules.iter().flatten().any(|m| m == "om");
-    let Some(delivery) = p.delivery_days.map(|d| Value::Days(d.into(), false)).filter(|_| !om_open && !om_start_open(p)) else { return Ok(None) };
+    let warranty = longest_warranty(p);
+    let om_open = needs_om(p) && (p.om_months.is_none() || p.om_after_warranty.is_none());
+    let Some(delivery) = p.delivery_days.map(|d| Value::Days(d.into(), false)).filter(|_| !om_open && warranty.is_some()) else { return Ok(None) };
     let om = p.om_months.map(|m| Value::Months(m.into()));
-    let all = Obligations::new(Some(delivery.clone()), longest_warranty(p), om, p.om_after_warranty == Some(true), Some(delivery));
+    let all = Obligations::new(Some(delivery), warranty, om, p.om_after_warranty == Some(true), None);
     let row = terms::pbg_beyond_obligations(data, p)?.or_else(|| usual_pbg_row(data));
     Ok(all.map(|a| a.needed(row.map_or(0.0, |r| r.days)).0))
 }
 
-/// Whether it matters, and is not known, if O&M starts with the warranty or after it.
-pub(crate) fn om_start_open(p: &Project) -> bool {
-    p.om_months.is_some() && longest_warranty(p).is_some() && p.om_after_warranty.is_none()
+/// Whether the contract has O&M. An answer about its period or its start says so too.
+pub(crate) fn needs_om(p: &Project) -> bool {
+    p.om_months.is_some() || p.om_after_warranty.is_some() || p.modules.iter().flatten().any(|m| m == "om")
 }
 
 /// The second, milder finding of a rule that has two.
@@ -860,7 +866,7 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
         } else {
             continue;
         };
-        // A day or two of rounding between days and months is no fault.
+        // The same rounding between days and months is no fault.
         if beyond >= needed - terms::EPS || all.as_ref().is_some_and(|a| !relative && f64::from(a.needed(needed).0) * DAYS_IN_MONTH <= time + terms::EPS) {
             continue;
         }

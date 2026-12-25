@@ -323,6 +323,9 @@ fn t8_officer_names_are_in_the_file_only_if_the_profile_allows_it() {
     let at = |s: &str| text.find(s).unwrap_or_else(|| panic!("{s}"));
     assert!(at(OFFICER) < at("Director (Stores)"));
     assert!(at("Director (Stores)") < at("Schedule A. "), "the purchaser signs before the schedules and forms");
+    // Nor in the comments, and nor in the record that is kept beside the file.
+    let r = k.review(&small("goods", "gem"), &off);
+    assert!(!all_xml(&r.file).contains("Zorawar") && !serde_json::to_string(&r.record).unwrap().contains("Zorawar"));
     assert!(!with_no_signature(&k).contains("Signature Block"));
 }
 
@@ -351,9 +354,7 @@ fn t5_a_missing_value_is_highlighted_and_has_one_comment_with_its_question() {
         let mark = format!("[Missing: {}]", m.label);
         let times = text.matches(&mark).count();
         assert_eq!(marked.iter().filter(|x| **x == mark).count(), times, "{mark}");
-        if times == 0 {
-            continue;
-        }
+        assert!(times > 0, "{mark} has no place in the document");
         let own: Vec<_> = comments.iter().filter(|(_, c)| c.contains(&m.question)).collect();
         assert_eq!(own.len(), 1, "{}: {own:?}", m.question);
         assert_eq!(own[0].0, mark);
@@ -438,6 +439,36 @@ fn the_look_of_a_mark_does_not_reach_the_publish_copy() {
     assert_eq!(Document::read(&made.file).unwrap().text(), Document::read(&settled).unwrap().text());
 }
 
+#[test]
+fn a_half_edited_mark_and_one_in_a_header_stop_the_publish_copy() {
+    let k = Kit::new();
+    let d = k.draft(&small("goods", "gem"), None);
+    let mark = Regex::new(r"\[((?:Missing|Text not written|Not verified|Check)[^\]<]*)\]").unwrap();
+    let half = edit(&k.file(&d), |x| mark.replace_all(x, "$1").into_owned());
+    let stops = word::publish(&k.data, &half, &Options::default(), false).err().expect("refused");
+    assert!(stops.iter().any(|s| s.starts_with("R022")), "{stops:?}");
+    let settled = |file: &[u8]| edit(file, |x| mark.replace_all(x, "as agreed").into_owned());
+    let who = |header: &str| Profile { header: Some(header.into()), ..profile() };
+    assert!(word::publish(&k.data, &settled(&with(&k, &who("Lamps"), None)), &Options::default(), false).is_ok());
+    let stops = word::publish(&k.data, &settled(&with(&k, &who("[Missing: Name]"), None)), &Options::default(), false).err().expect("refused");
+    assert!(stops.iter().any(|s| s.starts_with("R022")), "{stops:?}");
+}
+
+#[test]
+fn lines_in_the_profile_stay_apart() {
+    let k = Kit::new();
+    let mut who = Profile { header: Some("Dept of Lamps\r\nTown A".into()), footer: Some("Line one\nLine two".into()), watermark: Some("DRAFT\nCOPY".into()), ..profile() };
+    who.officers[0].designation = "Director\n(Stores)".into();
+    let file = with(&k, &who, None);
+    let words = |name: &str| part(&file, name);
+    let split = |a: &str, b: &str| format!("{a}</w:t></w:r><w:r><w:br/></w:r><w:r><w:t xml:space=\"preserve\">{b}");
+    assert!(words("word/header1.xml").contains(&split("Dept of Lamps", "Town A")));
+    assert!(words("word/header1.xml").contains("string=\"DRAFT COPY\""));
+    assert!(words("word/footer1.xml").contains(&split("Line one", "Line two")));
+    let body = main_part(&file);
+    assert!(body.contains(&split("Director", "(Stores)")) || body.contains("Director (Stores)"));
+}
+
 /// A reason does not settle a mark, and the marks of the data and of the checks are the same.
 #[test]
 fn the_checks_know_every_mark_that_the_templates_can_leave() {
@@ -451,7 +482,22 @@ fn the_checks_know_every_mark_that_the_templates_can_leave() {
         assert!(f[0].blocks_publish);
         assert!(k.data.rules.iter().any(|r| r.id == rule && r.always_blocks));
     }
-    assert!(check_marks(&k.data, "The missing part [see note] is not verified.").is_empty());
+    for prose in ["The missing part [see note] is not verified.", "These are missing: a seal and a date.", "The list of (missing) items"] {
+        assert!(check_marks(&k.data, prose).is_empty(), "{prose}");
+    }
+    // A mark that was changed only in part is still a mark.
+    for (rule, parts) in [
+        ("R022", vec!["Missing: Need", "[Missing: Need", "Missing: Need]", "[missing: Need]", "[Missing:Need]", "[Missing:\u{a0}Need]", "(Missing: Need)", "[Missing: ]", "[Missing Need]", "[ MISSING : Need ]"]),
+        ("R023", vec!["Text not written yet", "[text not written yet", "( Text not written yet )"]),
+        ("R024", vec!["Not verified: CL-01", "[not verified: CL-01", "(Not verified: CL-01)", "Check: GTC cover not confirmed: Warranty"]),
+    ] {
+        for mark in parts {
+            let f = check_marks(&k.data, &format!("Need: {mark}"));
+            assert_eq!(f.iter().map(|f| f.rule.as_str()).collect::<Vec<_>>(), [rule], "{mark}");
+        }
+    }
+    let f = check_marks(&k.data, "Need: Missing:\u{a0}Need");
+    assert!(f[0].message.contains("Why is the purchase needed?"), "the question is still found: {}", f[0].message);
 }
 
 // ---------- 10, and the command ----------

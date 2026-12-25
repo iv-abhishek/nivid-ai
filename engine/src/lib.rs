@@ -762,12 +762,13 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
 }
 
 /// The marks that a draft leaves where something is still open: a missing value, a section
-/// without text, and a clause or rule that nobody has verified.
+/// without text, and a clause or rule that nobody has verified. A mark that was changed only
+/// in part, such as one without its brackets, still counts.
 pub fn check_marks(data: &Data, text: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     for r in &data.rules {
         let Some(re) = &r.regex else { continue };
-        let hits = || re.captures_iter(text).filter_map(|c| Some((c.get(0)?, c.get(1).map_or("", |m| m.as_str()))));
+        let hits = || re.captures_iter(text).filter_map(|c| Some((c.get(0)?, c.iter().skip(1).flatten().next().map_or("", |m| m.as_str().trim()))));
         let on = |f: Finding, m: &regex::Match| Finding { at: Some(m.range()), ..f };
         match r.check.as_str() {
             // One value can be needed in many places. The question is asked once.

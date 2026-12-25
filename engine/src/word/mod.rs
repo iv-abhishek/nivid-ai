@@ -65,7 +65,7 @@ fn findings(data: &Data, doc: &Document, options: &Options) -> Result<Vec<Findin
     }
     // Comments cannot stand in these places in every version of Word.
     let mut seen = std::collections::HashSet::new();
-    let whole = check_outside(data, &doc.outside)?.into_iter().filter(|f| data.comments.outside_checks.contains(&f.rule));
+    let whole = check_outside(data, &doc.outside)?.into_iter().chain(check_marks(data, &doc.outside)).filter(|f| data.comments.outside_checks.contains(&f.rule));
     // Word often keeps the same footer once for each section.
     let outside = check_text(data, &doc.outside).into_iter().chain(whole).filter(|f| seen.insert((f.rule.clone(), f.detail.clone())));
     out.extend(outside.map(|f| Finding { at: None, detail: format!("{}: {}", data.comments.outside, f.detail), ..f }));

@@ -1078,11 +1078,6 @@ fn the_pbg_period_is_worked_out_from_the_obligations() {
         });
         assert!(text.contains(&format!("valid for {months} months from the date of the award.")), "{text}");
     }
-    let text = period(&|p| {
-        p["warranty_months"] = json!(null);
-        p["delivery_days"] = json!(90);
-    });
-    assert!(text.contains("valid for 5 months from"), "{text}");
     // The department may ask for more. A shorter period is written, and then reported.
     let text = period(&|p| p["document"]["values"]["pbg_validity_months"] = json!(120));
     assert!(text.contains("valid for 120 months from"), "{text}");
@@ -1102,6 +1097,16 @@ fn an_om_module_without_its_period_leaves_the_pbg_period_open() {
 }
 
 #[test]
+fn the_document_tells_the_period_and_the_start_of_om() {
+    let mut p = project("turnkey", 40.0, &["om".to_string()]);
+    p["om_months"] = json!(60);
+    let open = make(p.clone()).markdown();
+    assert!(open.contains("Period of operation and maintenance: 60 months") && open.contains("[Missing: Start of operation and maintenance]"));
+    p["om_after_warranty"] = json!(true);
+    assert!(make(p).markdown().contains("Start of operation and maintenance: after the warranty ends"));
+}
+
+#[test]
 fn the_pbg_period_stays_open_until_the_order_and_the_delivery_are_known() {
     let missing = |edit: &dyn Fn(&mut Value)| {
         let mut p = project("turnkey", 40.0, &["om".to_string()]);
@@ -1117,6 +1122,25 @@ fn the_pbg_period_stays_open_until_the_order_and_the_delivery_are_known() {
         p["delivery_days"] = json!(null);
     });
     assert!(both(&found, "delivery_days"), "{found:?}");
+    // Without the warranty the last obligation is not known, with O&M or without it.
+    let found = missing(&|p| {
+        p["om_after_warranty"] = json!(true);
+        p["warranty_months"] = json!(null);
+    });
+    assert!(both(&found, "warranty_period"), "{found:?}");
+    let found = missing(&|p| {
+        p["om_months"] = json!(null);
+        p["modules"] = json!([]);
+        p["warranty_months"] = json!(null);
+    });
+    assert!(both(&found, "warranty_period"), "{found:?}");
+    // An answer about the order says that there is O&M, so its period is asked.
+    let found = missing(&|p| {
+        p["om_months"] = json!(null);
+        p["modules"] = json!([]);
+        p["om_after_warranty"] = json!(true);
+    });
+    assert!(both(&found, "om_period"), "{found:?}");
     // Without O&M the order does not matter, and no one is asked.
     let found = missing(&|p| {
         p["om_months"] = json!(null);
