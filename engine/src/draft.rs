@@ -169,6 +169,7 @@ enum From {
     PbgPct,
     /// Worked out from the periods of the project, unless the department asks for another.
     PbgValidity,
+    OmStart,
     Ra,
     RaRule,
     MainPlace,
@@ -194,6 +195,7 @@ impl From {
             "emd_amount" => From::EmdAmount,
             "pbg_pct" => From::PbgPct,
             "pbg_validity" => From::PbgValidity,
+            "om_start" => From::OmStart,
             "ra" => From::Ra,
             "ra_rule" => From::RaRule,
             "main_place" => From::MainPlace,
@@ -729,6 +731,8 @@ impl<'a> Filler<'a> {
                 None => whole(crate::document::pbg_months(self.data, self.project)?),
                 entered => entered,
             },
+            From::OmStart if self.project.om_months.is_none() => return Ok(Answer::NotAsked),
+            From::OmStart => self.project.om_after_warranty.map(|x| choice(if x { "after" } else { "alongside" })),
             From::Ra => c.ra.map(|x| choice(&x.to_string())),
             From::RaRule if c.ra != Some(true) => return Ok(Answer::NotAsked),
             From::RaRule => c.ra_rule.map(|x| choice(match x {
@@ -797,9 +801,23 @@ impl<'a> Filler<'a> {
             Answer::NotDue | Answer::NotAsked => self.templates.sections.texts.not_due.clone(),
             Answer::Missing => {
                 self.list_missing(slot, at);
+                if slot.from == From::PbgValidity {
+                    self.list_missing_periods(at);
+                }
                 fill(&self.templates.sections.texts.missing, &slot.label)
             }
         })
+    }
+
+    /// The PBG period is worked out from other answers, so those are asked for as well.
+    fn list_missing_periods(&mut self, at: &str) {
+        let p = self.project;
+        let open = [(From::Delivery, p.delivery_days.is_none()), (From::OmStart, crate::document::om_start_open(p))];
+        for from in open.into_iter().filter(|(_, open)| *open).map(|(from, _)| from) {
+            if let Some(slot) = self.templates.slots.iter().find(|s| s.from == from) {
+                self.list_missing(slot, at);
+            }
+        }
     }
 
     fn list_missing(&mut self, slot: &Slot, at: &str) {

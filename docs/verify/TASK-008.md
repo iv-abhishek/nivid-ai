@@ -360,7 +360,7 @@ Owner (okay / not okay):
 Based on: new text, no reference RFP. First used in: T1. Only if a PBG is due.
 
 - The successful bidder submits a performance bank guarantee (PBG) of {PBG rate} of the contract value within {Time to submit the PBG} of the award.
-- The guarantee stays valid for {PBG validity}. If the contract is extended, the contractor extends the guarantee too.
+- The guarantee stays valid for {PBG validity} from the date of the award. If the contract is extended, the contractor extends the guarantee too.
 - The purchaser returns the guarantee without interest once the contractor has met all its duties.
 
 To check: Is the PBG counted on the contract value for every buyer? See rows PBG-01 to PBG-11.

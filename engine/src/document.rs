@@ -677,39 +677,64 @@ fn usual_pbg_row(data: &Data) -> Option<terms::PbgValidity> {
     data.terms.rows.iter().find(|r| r.id == data.document.pbg.usual_row).and_then(terms::PbgValidity::of)
 }
 
-/// The longest obligation that the PBG must cover, with its name.
-struct Longest {
-    value: Value,
-    name: &'static str,
+/// What the PBG must cover, from the award on. Each period has its name.
+struct Obligations {
+    /// One after the other.
+    periods: Vec<(Value, &'static str)>,
 }
 
-impl Longest {
-    /// The longer of warranty and O&M. The contract period counts only where there is neither.
-    fn new(warranty: Option<Value>, om: Option<Value>, contract: Option<Value>) -> Option<Longest> {
-        let both = [(warranty, "warranty"), (om, "O&M")].into_iter().filter_map(|(v, name)| Some(Longest { value: v?, name }));
+impl Obligations {
+    /// The longer of warranty and O&M, or both if one follows the other, after the delivery.
+    /// The contract period counts only where there is neither.
+    fn new(delivery: Option<Value>, warranty: Option<Value>, om: Option<Value>, om_follows: bool, contract: Option<Value>) -> Option<Obligations> {
+        let both: Vec<_> = [(warranty, "warranty"), (om, "O&M")].into_iter().filter_map(|(v, name)| Some((v?, name))).collect();
+        if both.is_empty() {
+            return contract.map(|c| Obligations { periods: vec![(c, "contract period")] });
+        }
         // Of two equal periods, the first is named.
-        both.reduce(|a, b| if b.value.days() > a.value.days() + terms::EPS { b } else { a }).or(contract.map(|value| Longest { value, name: "contract period" }))
+        let longest = |all: Vec<(Value, &'static str)>| all.into_iter().reduce(|a, b| if b.0.days() > a.0.days() + terms::EPS { b } else { a });
+        let last = if om_follows { both } else { longest(both).into_iter().collect() };
+        Some(Obligations { periods: delivery.map(|d| (d, "delivery")).into_iter().chain(last).collect() })
+    }
+
+    fn days(&self) -> f64 {
+        self.periods.iter().map(|(v, _)| v.days()).sum()
     }
 
     /// The whole months that the PBG needs, and how they are made up.
     fn needed(&self, beyond: f64) -> (u32, String) {
         // A day or two of rounding does not make a month more.
         let months = |days: f64| (days / DAYS_IN_MONTH - 0.1).ceil();
-        let own = format!("{}-month {}", months(self.value.days()), self.name);
-        let shown = if beyond > 0.0 { format!("{own} + {} months", months(beyond)) } else { own };
-        (months(self.value.days() + beyond) as u32, shown)
+        let mut shown: Vec<String> = self.periods.iter().map(|(v, name)| match v {
+            Value::Days(d, _) if months(*d) < 1.0 || (d / DAYS_IN_MONTH - months(*d)).abs() > 0.1 => format!("{d}-day {name}"),
+            _ => format!("{}-month {name}", months(v.days())),
+        }).collect();
+        if beyond > 0.0 {
+            shown.push(format!("{} months", months(beyond)));
+        }
+        (months(self.days() + beyond) as u32, shown.join(" + "))
     }
 }
 
-/// The months for which the PBG must be valid, from the periods of the project.
-/// None: a period that is needed is not entered yet.
+/// The longest warranty, of the project or of an item.
+fn longest_warranty(p: &Project) -> Option<Value> {
+    p.warranty_months.into_iter().chain(p.item_warranty_months.values().copied()).max().map(|m| Value::Months(m.into()))
+}
+
+/// The months from the award for which the PBG must be valid, from the periods of the project.
+/// None: a period that is needed, or the order of two of them, is not entered yet.
 pub(crate) fn pbg_months(data: &Data, p: &Project) -> Result<Option<u32>, String> {
     let om_open = p.om_months.is_none() && p.modules.iter().flatten().any(|m| m == "om");
-    let months = |m: u32| Value::Months(m.into());
-    let contract = p.delivery_days.map(|d| Value::Days(d.into(), false));
-    let Some(longest) = Longest::new(p.warranty_months.map(months), p.om_months.map(months), contract).filter(|_| !om_open) else { return Ok(None) };
+    let Some(delivery) = p.delivery_days.map(|d| Value::Days(d.into(), false)).filter(|_| !om_open && !om_start_open(p)) else { return Ok(None) };
+    let om = p.om_months.map(|m| Value::Months(m.into()));
+    let all = Obligations::new(Some(delivery.clone()), longest_warranty(p), om, p.om_after_warranty == Some(true), Some(delivery));
     let row = terms::pbg_beyond_obligations(data, p)?.or_else(|| usual_pbg_row(data));
-    Ok(Some(longest.needed(row.map_or(0.0, |r| r.days)).0))
+    Ok(all.map(|a| a.needed(row.map_or(0.0, |r| r.days)).0))
+}
+
+/// Whether it matters, and is not known, if O&M starts with the warranty or after it.
+pub(crate) fn om_start_open(p: &Project) -> bool {
+    p.om_months.is_some() && longest_warranty(p).is_some() && p.om_after_warranty.is_none()
 }
 
 /// The second, milder finding of a rule that has two.
@@ -804,7 +829,11 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
     let longest_of = |m: &Measure| doc.readings(m).into_iter().map(|x| x.value).max_by(|a, b| a.days().total_cmp(&b.days()));
     let om = project.and_then(|p| p.om_months).map(|m| Value::Months(m.into())).or_else(|| longest_of(&t.pbg.om));
     let contract = longest_of(&t.pbg.contract).or_else(|| project.and_then(|p| p.delivery_days).map(|d| Value::Days(d.into(), false)));
-    let longest = Longest::new(warranty.clone(), om, contract);
+    let delivery = project.and_then(|p| p.delivery_days).map(|d| Value::Days(d.into(), false));
+    let follows = project.is_some_and(|p| p.om_after_warranty == Some(true));
+    let covered = project.and_then(longest_warranty).or_else(|| warranty.clone());
+    let from_award = Obligations::new(delivery, covered.clone(), om.clone(), follows, contract.clone());
+    let from_go_live = Obligations::new(None, covered, om, follows, contract);
 
     let row = match project.filter(|p| p.terms.is_some()) {
         Some(p) => terms::pbg_beyond_obligations(data, p)?,
@@ -820,21 +849,24 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
         if t.pbg.renewed.is_match(&x.after) {
             continue;
         }
+        let after_go_live = t.pbg.from_go_live.is_match(&x.between);
+        let all = if after_go_live { &from_go_live } else { &from_award };
         let beyond = if t.pbg.before.is_match(&x.after) && relative {
             -time
         } else if (t.pbg.beyond.is_match(&x.after) && relative) || (t.pbg.plus.is_match(&x.between) && t.pbg.obligations.is_match(&x.between)) {
             time
-        } else if let Some(w) = longest.as_ref().map(|l| &l.value).filter(|_| t.gap.is_match(&x.between) || t.pbg.from_go_live.is_match(&x.between)) {
-            time - w.days()
+        } else if let Some(a) = all.as_ref().filter(|_| after_go_live || t.gap.is_match(&x.between)) {
+            time - a.days()
         } else {
             continue;
         };
-        if beyond >= needed - terms::EPS {
+        // A day or two of rounding between days and months is no fault.
+        if beyond >= needed - terms::EPS || all.as_ref().is_some_and(|a| !relative && f64::from(a.needed(needed).0) * DAYS_IN_MONTH <= time + terms::EPS) {
             continue;
         }
-        let detail = match (&longest, time_of) {
-            (Some(l), _) => {
-                let (months, sum) = l.needed(needed);
+        let detail = match (all, time_of) {
+            (Some(a), _) => {
+                let (months, sum) = a.needed(needed);
                 format!("The PBG must be valid for at least {months} months ({sum}). Found: {}", x.shown)
             }
             (None, Some(row)) => format!("The PBG must last {}. Found: {}", row.text, x.shown),

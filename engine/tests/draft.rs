@@ -1061,21 +1061,31 @@ fn the_pbg_period_is_worked_out_from_the_obligations() {
         edit(&mut p);
         make(p).markdown().lines().find(|l| l.contains("The PBG stays valid for")).map(str::to_string).expect("the PBG clause")
     };
-    for (warranty, om, months) in [(60, None, 62), (36, None, 38), (36, Some(60), 62)] {
+    // Award to delivery, then the last obligation, then the time of the rule row (two months).
+    for (delivery, warranty, om, after, months) in [
+        (183, 36, Some(60), Some(true), 104),
+        (183, 36, Some(60), Some(false), 68),
+        (183, 60, Some(36), Some(false), 68),
+        (183, 60, None, None, 68),
+        (30, 36, None, None, 39),
+        (45, 36, Some(60), Some(true), 100),
+    ] {
         let text = period(&|p| {
+            p["delivery_days"] = json!(delivery);
             p["warranty_months"] = json!(warranty);
             p["om_months"] = json!(om);
+            p["om_after_warranty"] = json!(after);
         });
-        assert!(text.contains(&format!("valid for {months} months.")), "{text}");
+        assert!(text.contains(&format!("valid for {months} months from the date of the award.")), "{text}");
     }
     let text = period(&|p| {
         p["warranty_months"] = json!(null);
         p["delivery_days"] = json!(90);
     });
-    assert!(text.contains("valid for 5 months."), "{text}");
+    assert!(text.contains("valid for 5 months from"), "{text}");
     // The department may ask for more. A shorter period is written, and then reported.
-    let text = period(&|p| p["document"]["values"]["pbg_validity_months"] = json!(70));
-    assert!(text.contains("valid for 70 months."), "{text}");
+    let text = period(&|p| p["document"]["values"]["pbg_validity_months"] = json!(120));
+    assert!(text.contains("valid for 120 months from"), "{text}");
     let mut p = project("goods", 40.0, &[]);
     p["document"]["values"]["pbg_validity_months"] = json!(10);
     assert!(make(p).findings.iter().any(|f| f.rule == "R018"));
@@ -1087,5 +1097,55 @@ fn an_om_module_without_its_period_leaves_the_pbg_period_open() {
     assert!(x.missing.iter().any(|m| m.slot == "pbg_validity_months"));
     let mut p = project("turnkey", 40.0, &["om".to_string()]);
     p["om_months"] = json!(60);
+    p["om_after_warranty"] = json!(true);
     assert!(!make(p).missing.iter().any(|m| m.slot == "pbg_validity_months"));
+}
+
+#[test]
+fn the_pbg_period_stays_open_until_the_order_and_the_delivery_are_known() {
+    let missing = |edit: &dyn Fn(&mut Value)| {
+        let mut p = project("turnkey", 40.0, &["om".to_string()]);
+        p["om_months"] = json!(60);
+        edit(&mut p);
+        make(p).missing.into_iter().map(|m| m.slot).collect::<Vec<_>>()
+    };
+    let both = |ids: &[String], other: &str| ids.iter().any(|m| m == "pbg_validity_months") && ids.iter().any(|m| m == other);
+    let found = missing(&|_| {});
+    assert!(both(&found, "om_start"), "{found:?}");
+    let found = missing(&|p| {
+        p["om_after_warranty"] = json!(false);
+        p["delivery_days"] = json!(null);
+    });
+    assert!(both(&found, "delivery_days"), "{found:?}");
+    // Without O&M the order does not matter, and no one is asked.
+    let found = missing(&|p| {
+        p["om_months"] = json!(null);
+        p["modules"] = json!([]);
+    });
+    assert!(!found.iter().any(|m| m == "om_start" || m == "pbg_validity_months"), "{found:?}");
+}
+
+#[test]
+fn the_longest_warranty_of_an_item_counts_for_the_pbg() {
+    let mut p = project("goods", 40.0, &[]);
+    p["delivery_days"] = json!(30);
+    p["item_warranty_months"] = json!({"Item A": 48});
+    assert!(make(p).markdown().contains("valid for 51 months from"));
+}
+
+#[test]
+fn the_draft_and_the_check_agree_on_the_pbg_period() {
+    for after in [true, false] {
+        for delivery in [1, 14, 30, 45, 90, 183, 365, 400] {
+            for (warranty, om) in [(12, 12), (36, 60), (60, 36), (7, 1)] {
+                let mut p = project("goods", 40.0, &[]);
+                p["delivery_days"] = json!(delivery);
+                p["warranty_months"] = json!(warranty);
+                p["om_months"] = json!(om);
+                p["om_after_warranty"] = json!(after);
+                let f = make(p).findings;
+                assert!(!f.iter().any(|f| ["R017", "R018", "R019"].contains(&f.rule.as_str())), "{after} {delivery} {warranty} {om}: {f:?}");
+            }
+        }
+    }
 }

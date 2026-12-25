@@ -229,6 +229,27 @@ fn the_pbg_finding_states_the_period_that_is_needed() {
     assert!(f.len() == 1 && f[0].detail.contains("at least 62 months (60-month warranty + 2 months)"), "{f:?}");
 }
 
+/// The owner's decision of 26.12.2026: from the award to the end of the last obligation.
+#[test]
+fn delivery_and_om_after_the_warranty_count_for_the_pbg() {
+    let p = |after| Project { delivery_days: Some(183), warranty_months: Some(36), om_months: Some(60), om_after_warranty: after, ..central() };
+    for (after, short, enough, needed) in [
+        (Some(true), 103, 104, "at least 104 months (6-month delivery + 36-month warranty + 60-month O&M + 2 months)"),
+        (Some(false), 67, 68, "at least 68 months (6-month delivery + 60-month O&M + 2 months)"),
+        // Not known yet: no more is asked than is sure.
+        (None, 67, 68, "at least 68 months (6-month delivery + 60-month O&M + 2 months)"),
+    ] {
+        let f = with("R018", &p(after), &format!("The PBG shall be valid for {short} months."));
+        assert!(f.len() == 1 && f[0].detail.contains(needed), "{f:?}");
+        assert!(with("R018", &p(after), &format!("The PBG shall be valid for {enough} months.")).is_empty(), "{needed}");
+    }
+    // Go-live is after the delivery, so the delivery is not counted again.
+    let f = with("R018", &p(Some(true)), "The PBG shall be valid up to Go-Live + 97 months.");
+    assert!(f.len() == 1 && f[0].detail.contains("at least 98 months (36-month warranty + 60-month O&M + 2 months)"), "{f:?}");
+    assert!(with("R018", &p(Some(true)), "The PBG shall be valid up to Go-Live + 98 months.").is_empty());
+    assert!(with("R018", &p(Some(true)), "The PBG shall be valid for 60 days beyond the completion of all contractual obligations.").is_empty());
+}
+
 #[test]
 fn the_om_period_of_the_text_counts_for_the_pbg() {
     let f = only("R018", &format!("{WARRANTY}\nOperation and maintenance for five (5) years.\nThe PBG shall be valid for 38 months."));

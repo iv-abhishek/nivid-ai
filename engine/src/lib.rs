@@ -397,6 +397,10 @@ pub struct Project {
     /// Operation and maintenance after the supply, if the bid has it.
     #[serde(default)]
     pub om_months: Option<u32>,
+    /// True: O&M starts when the warranty ends. False: both run at the same time.
+    #[serde(default)]
+    pub om_after_warranty: Option<bool>,
+    /// From the award to the end of delivery, with installation if there is any.
     #[serde(default)]
     pub delivery_days: Option<u32>,
     /// Modules of `modules.json` in this bid. None: not entered yet.
