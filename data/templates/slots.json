@@ -13,7 +13,7 @@
     {"id": "emd_validity_days", "label": "EMD validity after the bid validity ends", "unit": "days", "source": "user", "question": "For how many days after the bid validity ends must the EMD stay valid?"},
     {"id": "emd_exemptions", "label": "Bidders who need not pay the EMD", "source": "user", "question": "Which bidders need not pay the EMD?"},
     {"id": "pbg_percent", "label": "PBG rate", "source": "pbg_pct", "question": "What PBG percentage is asked?"},
-    {"id": "pbg_validity_months", "label": "PBG validity", "unit": "months", "source": "user", "question": "For how many months must the PBG stay valid?"},
+    {"id": "pbg_validity_months", "label": "PBG validity", "unit": "months", "source": "pbg_validity", "question": "For how many months must the PBG stay valid?"},
     {"id": "pbg_submission_days", "label": "Time to submit the PBG", "unit": "days", "source": "user", "question": "Within how many days of the award must the PBG be submitted?"},
     {"id": "bid_validity_days", "label": "Bid validity", "unit": "days", "source": "bid_validity", "question": "For how many days must bids stay valid?"},
     {"id": "delivery_days", "label": "Delivery period", "unit": "days", "source": "delivery", "question": "Within how many days must the goods be delivered?"},

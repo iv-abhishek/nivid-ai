@@ -4,7 +4,7 @@
 
 use crate::precedence::Adoption;
 use crate::terms::{is_date, state_department_error};
-use crate::{Channel, Choices, Data, Finding, Intake, Method, Project, finding, is_indic};
+use crate::{Channel, Choices, Data, Finding, Intake, Method, Project, finding, is_foreign};
 use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -200,7 +200,7 @@ impl Profile {
         let mut findings = Vec::new();
         for r in data.rules.iter().filter(|r| r.check == "non_english") {
             for (field, text) in self.texts() {
-                if text.chars().any(is_indic) {
+                if text.chars().any(is_foreign) {
                     findings.push(finding(r, format!("Profile field: {field}")));
                 }
             }

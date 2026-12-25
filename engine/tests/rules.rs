@@ -251,3 +251,102 @@ fn other_leftover_notes_are_flagged_even_inside_forms() {
     assert!(text_rules("Annexure-B\nBid Form\nEMD of Rs. XX lakh").is_empty());
     assert_eq!(text_rules("Annexure-B\nBid Form\nDate (should be removed)"), ["R009"]);
 }
+
+// ---------- non-English references (owner's decision of 25.12.2026) ----------
+
+fn non_english(text: &str) -> Vec<Finding> {
+    check_text(&data(), text).into_iter().filter(|f| f.rule == "R012").collect()
+}
+
+#[test]
+fn a_hindi_letter_number_is_only_an_advisory_comment() {
+    for text in [
+        "As per letter \u{92a}\u{924}\u{94d}\u{930}\u{93e}\u{902}\u{915} 1234/\u{936}\u{93f}0/2026-27 \u{926}\u{93f}\u{928}\u{93e}\u{902}\u{915} 12.05.2026, the purchase is approved.",
+        "\u{92a}\u{924}\u{94d}\u{930}\u{93e}\u{902}\u{915}/\u{936}\u{93f}0/1234/2026 \u{926}\u{93f}\u{928}\u{93e}\u{902}\u{915} 12-05-2026",
+        "\u{936}\u{93e}\u{938}\u{928}\u{93e}\u{926}\u{947}\u{936} \u{938}\u{902}\u{916}\u{94d}\u{92f}\u{93e} 45/\u{968}\u{966}\u{968}\u{96c}",
+        "Exempt as per GO No.  1/2020/3-4-5(\u{932}0\u{909}0)/2020 \u{91f}\u{940}0\u{938}\u{940}0 dated 1 January 2020.",
+        "Vide G.O. No. 1/2020/\u{915}\u{916}\u{917}-1-2(003)/4/2020 Part-1 dated 01-02-2020, the plan was approved.",
+        "See G.O. No. 12/2026 titled \"\u{938}\u{94d}\u{92e}\u{93e}\u{930}\u{94d}\u{91f} \u{915}\u{94d}\u{932}\u{93e}\u{938}\".",
+    ] {
+        let f = non_english(text);
+        assert_eq!(f.len(), 1, "{text}: {f:?}");
+        assert_eq!((f[0].severity.as_str(), f[0].blocks_publish), ("advisory", false), "{text}");
+        assert!(f[0].message.contains("reference"), "{}", f[0].message);
+    }
+}
+
+#[test]
+fn any_other_hindi_text_still_blocks() {
+    for text in [
+        // A sentence, a heading, a specification.
+        "\u{928}\u{93f}\u{935}\u{93f}\u{926}\u{93e}\u{915}\u{930}\u{94d}\u{924}\u{93e} 3 \u{935}\u{930}\u{94d}\u{937} \u{915}\u{940} \u{935}\u{93e}\u{930}\u{902}\u{91f}\u{940} \u{926}\u{947}\u{917}\u{93e}",
+        "\u{938}\u{94d}\u{92e}\u{93e}\u{930}\u{94d}\u{91f} \u{915}\u{94d}\u{932}\u{93e}\u{938}",
+        "| \u{930}\u{948}\u{92e} | 8 GB |",
+        // A sentence after a letter number.
+        "\u{92a}\u{924}\u{94d}\u{930}\u{93e}\u{902}\u{915} 12/2026 \u{915}\u{947} \u{905}\u{928}\u{941}\u{938}\u{93e}\u{930} \u{915}\u{93e}\u{930}\u{94d}\u{92f} \u{939}\u{94b}\u{917}\u{93e}",
+        // Quoted, but with no order named.
+        "The bidder writes \"\u{938}\u{94d}\u{92e}\u{93e}\u{930}\u{94d}\u{91f} \u{915}\u{94d}\u{932}\u{93e}\u{938}\" on the cover.",
+    ] {
+        let f = non_english(text);
+        assert!(f.iter().any(|f| f.blocks_publish && f.severity == "high"), "{text}: {f:?}");
+    }
+}
+
+// ---------- key personnel ----------
+
+#[test]
+fn training_for_key_personnel_is_not_a_clause_about_the_bidders_staff() {
+    let of = |text: &str| check_clause_types(&data(), "goods", text).unwrap().len();
+    for text in [
+        "Training of the key personnel takes two days.",
+        "The seller plans the training for all key personnel.",
+        "A guide is handed over to the key personnel.",
+    ] {
+        assert_eq!(of(text), 0, "{text}");
+    }
+    for text in ["Attach the CVs of key personnel.", "Key personnel trained in networking shall be deployed.", "Training certificates of the key personnel shall be submitted."] {
+        assert_eq!(of(text), 1, "{text}");
+    }
+}
+
+#[test]
+fn a_hindi_sentence_does_not_pass_as_a_reference() {
+    let hindi = "\u{928}\u{93f}\u{935}\u{93f}\u{926}\u{93e}\u{915}\u{930}\u{94d}\u{924}\u{93e}";
+    let sentence = [hindi; 12].join(" ");
+    for text in [
+        format!("Order No. 12: the bidder shall follow \"{sentence}\""),
+        format!("Order No. 12 titled \"{sentence}\""),
+        format!("Order No. 12: the bidder shall follow \"{hindi} {hindi}\""),
+        format!("File No. 7/2026 {hindi}3{hindi} {hindi}5{hindi}"),
+        format!("\u{938}\u{902}\u{916}\u{94d}\u{92f}\u{93e} 5 {hindi}8GB{hindi} 16GB{hindi}"),
+        format!("Order No. 12 {hindi} titled \"{hindi}\""),
+    ] {
+        let f = non_english(&text);
+        assert!(f.iter().any(|f| f.blocks_publish), "{text}: {f:?}");
+    }
+    assert!(non_english(&format!("Order No. 12 titled \"{hindi} {hindi}\"")).iter().all(|f| !f.blocks_publish));
+}
+
+#[test]
+fn text_in_any_other_script_blocks() {
+    for text in ["\u{4fdd}\u{4fee}", "\u{413}\u{430}\u{440}\u{430}\u{43d}\u{442}\u{438}\u{44f}", "\u{e01}\u{e32}\u{e23}", "\u{30ab}\u{30e1}\u{30e9}", "\u{5d0}\u{5d1}"] {
+        assert!(non_english(text).iter().any(|f| f.blocks_publish), "{text}");
+    }
+    for text in ["4 \u{3a9} at 5 \u{b5}F \u{b1} 2 \u{b0}C \u{2264} \u{20b9} \u{2013} \u{2611} \u{201c}Caf\u{e9}\u{201d}", "\u{feff}Text \u{f0b7} item"] {
+        assert!(non_english(text).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn a_reference_with_its_date_and_title_is_advisory() {
+    let smart_class = "\u{938}\u{94d}\u{92e}\u{93e}\u{930}\u{94d}\u{91f} \u{915}\u{94d}\u{932}\u{93e}\u{938}";
+    for text in [
+        format!("As per G.O. No. 12/2026 dated 01.02.2026 \"{smart_class}\""),
+        format!("As per G.O. No. 12/2026, \"{smart_class}\""),
+        "Letter No. 45/\u{936}\u{93f}0/2026-27, \u{926}\u{93f}\u{928}\u{93e}\u{902}\u{915} 12.05.2026".to_string(),
+    ] {
+        let f = non_english(&text);
+        assert!(!f.is_empty() && f.iter().all(|f| !f.blocks_publish), "{text}: {f:?}");
+    }
+    assert!(non_english(&format!("Letter No. 45 dated 12.05.2026, {smart_class}")).iter().any(|f| f.blocks_publish), "words without quotes");
+}

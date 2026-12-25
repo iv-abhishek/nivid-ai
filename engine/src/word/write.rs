@@ -2,6 +2,7 @@
 //! the bytes that are there, so everything that Nivid does not know stays as it is.
 
 use super::comments::{Comment, shorten};
+use super::round::{Point, Status};
 use super::read::{Document, Piece, decode};
 use super::xml::{UNUSUAL, links_of, prefix};
 use crate::Data;
@@ -11,18 +12,20 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 /// Stands for the prefix of Word's elements until the text is put in the file.
-const P: char = '\u{e000}';
+pub(super) const P: char = '\u{e000}';
 /// The mark on the pages that Nivid adds, so that they can be found and removed.
 pub(super) const PAGES: &str = "nivid-pages";
+/// The start of the name of the marks that Nivid puts around words. Word hides such names.
+pub(super) const MARK: &str = "_Nivid";
 const CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml";
 
 /// Text for an XML file. Characters that Word refuses are left out.
-fn escape(s: &str) -> String {
+pub(super) fn escape(s: &str) -> String {
     let refused = |c: char| (c.is_control() && !matches!(c, '\t' | '\n')) || matches!(c, P | '\u{fffe}' | '\u{ffff}');
     s.chars().filter(|c| !refused(*c)).collect::<String>().replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-fn run(text: &str, bold: bool) -> String {
+pub(super) fn run(text: &str, bold: bool) -> String {
     let look = if bold { format!("<{P}rPr><{P}b/></{P}rPr>") } else { String::new() };
     format!("<{P}r>{look}<{P}t xml:space=\"preserve\">{}</{P}t></{P}r>", escape(text))
 }
@@ -34,6 +37,13 @@ struct Mark<'a> {
     split: Option<&'a Piece>,
     ends: String,
     starts: String,
+}
+
+/// A line of the findings summary.
+pub(super) struct Row<'a> {
+    pub point: &'a Point,
+    /// The number of the mark that it points to.
+    pub mark: Option<usize>,
 }
 
 impl Document {
@@ -61,28 +71,33 @@ impl Document {
     }
 
     /// An older file copy can leave its bookmarks behind, and names must differ.
-    fn first_name(&self) -> usize {
+    pub(super) fn first_name(&self) -> usize {
         static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"["']_Nivid(\d{1,9})["']"#).expect("valid pattern"));
         numbers(&NAME, &self.xml).max().map_or(1, |n| n + 1)
     }
 
-    /// The document with the marks of the comments and the added pages.
-    fn marked(&self, comments: &[Comment], first_id: usize, pages: &str) -> Result<String, String> {
+    /// The document with a mark at each place, and the added pages. A place may have a comment.
+    fn marked(&self, places: &[(Range<usize>, Option<usize>)], first_id: usize, pages: &str) -> Result<String, String> {
         static BOOKMARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"bookmark(?:Start|End)\b[^>]*?\bid\s*=\s*["'](\d+)"#).expect("valid pattern"));
-        let next_bookmark = free_ids(numbers(&BOOKMARK, &self.xml), comments.len());
+        let next_bookmark = free_ids(numbers(&BOOKMARK, &self.xml), places.len());
         let names = self.first_name();
         let mut marks: BTreeMap<usize, Mark> = BTreeMap::new();
-        for (n, at) in comments.iter().enumerate().filter_map(|(n, c)| Some((n, c.at.clone()?))) {
-            let (id, bookmark) = (first_id + n, next_bookmark + n);
+        for (n, (at, comment)) in places.iter().enumerate() {
+            let bookmark = next_bookmark + n;
+            let only = |s: String| if comment.is_some() { s } else { String::new() };
+            let id = first_id + comment.unwrap_or(0);
             let (Some((from, split_from)), Some((to, split_to))) = (self.place(at.start, true), self.place(at.end, false)) else {
                 return Err("A comment has no place in the file.".into());
             };
             let start = marks.entry(from).or_default();
             start.split = start.split.or(split_from);
-            start.starts += &format!("<{P}bookmarkStart {P}id=\"{bookmark}\" {P}name=\"{}\"/><{P}commentRangeStart {P}id=\"{id}\"/>", bookmark_name(names + n));
+            start.starts += &format!("<{P}bookmarkStart {P}id=\"{bookmark}\" {P}name=\"{}\"/>", bookmark_name(names + n));
+            start.starts += &only(format!("<{P}commentRangeStart {P}id=\"{id}\"/>"));
             let end = marks.entry(to).or_default();
             end.split = end.split.or(split_to);
-            end.ends += &format!("<{P}commentRangeEnd {P}id=\"{id}\"/><{P}bookmarkEnd {P}id=\"{bookmark}\"/><{P}r><{P}commentReference {P}id=\"{id}\"/></{P}r>");
+            end.ends += &only(format!("<{P}commentRangeEnd {P}id=\"{id}\"/>"));
+            end.ends += &format!("<{P}bookmarkEnd {P}id=\"{bookmark}\"/>");
+            end.ends += &only(format!("<{P}r><{P}commentReference {P}id=\"{id}\"/></{P}r>"));
         }
         // Bytes to replace, and what comes in their place.
         let mut edits: Vec<(Range<usize>, String)> = Vec::new();
@@ -118,13 +133,24 @@ impl Document {
         Ok(out)
     }
 
-    /// The file with these comments, the help page and the summary.
+    /// The file with these comments, the help page and the summary, with nothing decided yet.
     pub fn file_copy(&self, data: &Data, comments: &[Comment]) -> Result<Vec<u8>, String> {
+        let first = self.first_name();
+        let placed: Vec<(Range<usize>, Option<usize>)> = comments.iter().enumerate().filter_map(|(n, c)| Some((c.at.clone()?, Some(n)))).collect();
+        let mark = |n: usize| placed.iter().position(|(_, c)| *c == Some(n)).map(|k| first + k);
+        let point = |n: usize, f| (super::round::open_point(data, self, f, comments[n].at.as_ref()), mark(n));
+        let points: Vec<(Point, Option<usize>)> = comments.iter().enumerate().flat_map(|(n, c)| c.findings.iter().map(move |f| (n, f))).map(|(n, f)| point(n, f)).collect();
+        let rows: Vec<Row> = points.iter().map(|(p, mark)| Row { point: p, mark: *mark }).collect();
+        self.write(data, comments, &placed, &rows, "")
+    }
+
+    /// `id` is written in the added pages, so that the record of this file can be told from others.
+    pub(super) fn write(&self, data: &Data, comments: &[Comment], places: &[(Range<usize>, Option<usize>)], rows: &[Row], id: &str) -> Result<Vec<u8>, String> {
         static COMMENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"comment(?:RangeStart|RangeEnd|Reference)\b[^>]*?\bid\s*=\s*["'](\d+)"#).expect("valid pattern"));
         let used = self.comments().iter().filter_map(|c| c.id.parse().ok()).chain(numbers(&COMMENT, &self.xml));
         let first_id = free_ids(used, comments.len());
         let mut changed = BTreeMap::new();
-        changed.insert(self.main.clone(), self.marked(comments, first_id, &self.pages(data, comments))?);
+        changed.insert(self.main.clone(), self.marked(places, first_id, &pages(data, rows, id))?);
         // A comment without a place is only in the summary.
         let placed = comments.iter().enumerate().filter(|(_, c)| c.at.is_some());
         let new: String = placed.map(|(n, c)| comment(c, first_id + n, &data.comments.initials)).collect();
@@ -161,72 +187,74 @@ impl Document {
 
         let list = links_of(&self.main);
         let links = self.package.part(&list)?.unwrap_or_else(|| "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>".into());
-        let id = (1..).map(|n| format!("rIdNivid{n}")).find(|id| !links.contains(&format!("\"{id}\""))).unwrap_or_default();
+        let id = (1..).map(|n| format!("rIdComments{n}")).find(|id| !links.contains(&format!("\"{id}\""))).unwrap_or_default();
         let link = |p: &str| format!("<{p}Relationship Id=\"{id}\" Type=\"{}comments\" Target=\"/{name}\"/>", self.link_base);
         changed.insert(list, add_inside(&links, "Relationships", link)?);
         Ok(())
     }
+}
 
-    /// The help page and the summary, in a frame that Nivid can find again.
-    fn pages(&self, data: &Data, comments: &[Comment]) -> String {
-        let t = &data.comments;
-        let line = |s: &str| format!("<{P}p><{P}pPr><{P}spacing {P}after=\"120\"/></{P}pPr>{}</{P}p>", run(s, false));
-        let title = |s: &str, new_page: bool| {
-            let look = if new_page { format!("<{P}pPr><{P}pageBreakBefore/></{P}pPr>") } else { String::new() };
-            format!("<{P}p>{look}{}</{P}p>", run(s, true))
+/// The help page and the summary, in a frame that Nivid can find again.
+pub(super) fn pages(data: &Data, rows: &[Row], id: &str) -> String {
+    let t = &data.comments;
+    let mut out = title(&t.help.title, true);
+    t.help.lines.iter().for_each(|l| out += &line(l));
+    out += &title(&t.summary.title, true);
+    out += &if rows.is_empty() { line(&t.summary.none) } else { summary(data, rows) };
+    let tag = if id.is_empty() { PAGES.to_string() } else { format!("{PAGES}-{id}") };
+    // People type at the end of a document. Their words must not land inside the frame.
+    format!("<{P}sdt><{P}sdtPr><{P}alias {P}val=\"Nivid\"/><{P}tag {P}val=\"{tag}\"/></{P}sdtPr><{P}sdtContent>{out}</{P}sdtContent></{P}sdt><{P}p/>")
+}
+
+pub(super) fn line(s: &str) -> String {
+    format!("<{P}p><{P}pPr><{P}spacing {P}after=\"120\"/></{P}pPr>{}</{P}p>", run(s, false))
+}
+
+pub(super) fn title(s: &str, new_page: bool) -> String {
+    let look = if new_page { format!("<{P}pPr><{P}pageBreakBefore/></{P}pPr>") } else { String::new() };
+    format!("<{P}p>{look}{}</{P}p>", run(s, true))
+}
+
+/// A table with lines, and the paragraph that Word needs after it. The cells hold runs.
+pub(super) fn table<const N: usize>(widths: [usize; N], head: &[String; N], rows: impl IntoIterator<Item = [String; N]>) -> String {
+    let cell = |n: usize, inside: &str| format!("<{P}tc><{P}tcPr><{P}tcW {P}w=\"{}\" {P}type=\"dxa\"/></{P}tcPr><{P}p>{inside}</{P}p></{P}tc>", widths[n]);
+    let head: String = head.iter().enumerate().map(|(i, s)| cell(i, &run(s, true))).collect();
+    let side = |side: &str| format!("<{P}{side} {P}val=\"single\" {P}sz=\"4\" {P}space=\"0\" {P}color=\"auto\"/>");
+    let sides: String = ["top", "left", "bottom", "right", "insideH", "insideV"].iter().map(|s| side(s)).collect();
+    let grid: String = widths.iter().map(|w| format!("<{P}gridCol {P}w=\"{w}\"/>")).collect();
+    let row = |cells: [String; N]| format!("<{P}tr>{}</{P}tr>", cells.iter().enumerate().map(|(i, s)| cell(i, s)).collect::<String>());
+    let body: String = rows.into_iter().map(row).collect();
+    format!(
+        "<{P}tbl><{P}tblPr><{P}tblW {P}w=\"{}\" {P}type=\"dxa\"/><{P}tblBorders>{sides}</{P}tblBorders><{P}tblLayout {P}type=\"fixed\"/></{P}tblPr><{P}tblGrid>{grid}</{P}tblGrid><{P}tr><{P}trPr><{P}tblHeader/></{P}trPr>{head}</{P}tr>{body}</{P}tbl><{P}p/>",
+        widths.iter().sum::<usize>()
+    )
+}
+
+fn summary(data: &Data, rows: &[Row]) -> String {
+    const LONGEST: usize = 160;
+    // In twentieths of a point; together the width of an A4 page with usual margins.
+    const WIDTHS: [usize; 6] = [1100, 1100, 700, 2200, 2700, 1200];
+    let t = &data.comments;
+    let cells = |r: &&Row| {
+        let p = r.point;
+        let unknown = run("\u{2013}", false);
+        // Word fills in the number when the user updates the field. It must not be told to do
+        // so when the file opens ("dirty"): with many comments on a long document it hangs.
+        // The page marks that Word leaves in a file are not used: they can be pages out.
+        let page = match r.mark {
+            Some(n) => format!("<{P}fldSimple {P}instr=\" PAGEREF {} \\h \">{unknown}</{P}fldSimple>", bookmark_name(n)),
+            None => unknown,
         };
-        let mut out = title(&t.help.title, true);
-        t.help.lines.iter().for_each(|l| out += &line(l));
-        out += &title(&t.summary.title, true);
-        if comments.is_empty() {
-            out += &line(&t.summary.none);
-        } else {
-            out += &self.summary(data, comments);
-            // Word needs a paragraph after a table.
-            out += &format!("<{P}p/>");
-        }
-        format!("<{P}sdt><{P}sdtPr><{P}alias {P}val=\"Nivid\"/><{P}tag {P}val=\"{PAGES}\"/></{P}sdtPr><{P}sdtContent>{out}</{P}sdtContent></{P}sdt>")
-    }
-
-    fn summary(&self, data: &Data, comments: &[Comment]) -> String {
-        const LONGEST: usize = 160;
-        // In twentieths of a point; together the width of an A4 page with usual margins.
-        const WIDTHS: [usize; 6] = [1100, 1100, 700, 2200, 2700, 1200];
-        let t = &data.comments;
-        let cell = |n: usize, inside: &str| format!("<{P}tc><{P}tcPr><{P}tcW {P}w=\"{}\" {P}type=\"dxa\"/></{P}tcPr><{P}p>{inside}</{P}p></{P}tc>", WIDTHS[n]);
-        let names = self.first_name();
-        let mut rows: Vec<(usize, usize, String)> = Vec::new();
-        for (n, c) in comments.iter().enumerate() {
-            let unknown = run("\u{2013}", false);
-            // Word fills in the number when the user updates the field. It must not be told to do
-            // so when the file opens ("dirty"): with many comments on a long document it hangs.
-            // The page marks that Word leaves in a file are not used: they can be pages out.
-            let page = match c.at {
-                Some(_) => format!("<{P}fldSimple {P}instr=\" PAGEREF {} \\h \">{unknown}</{P}fldSimple>", bookmark_name(names + n)),
-                None => unknown,
-            };
-            let clause = c.at.as_ref().map_or(String::new(), |r| self.clause_at(r.start));
-            for f in &c.findings {
-                let texts = [&f.rule, t.severity(&f.severity), "", &clause, &shorten(&f.message, LONGEST), &t.summary.pending];
-                let cells: String = texts.iter().enumerate().map(|(i, s)| cell(i, &if i == 2 { page.clone() } else { run(s, false) })).collect();
-                rows.push((t.rank(&f.severity), n, format!("<{P}tr>{cells}</{P}tr>")));
-            }
-        }
-        rows.sort_by_key(|(rank, n, _)| (*rank, *n));
-        let head: String = t.summary.columns.iter().enumerate().map(|(i, s)| cell(i, &run(s, true))).collect();
-        let line = |side: &str| format!("<{P}{side} {P}val=\"single\" {P}sz=\"4\" {P}space=\"0\" {P}color=\"auto\"/>");
-        let lines: String = ["top", "left", "bottom", "right", "insideH", "insideV"].iter().map(|s| line(s)).collect();
-        let grid: String = WIDTHS.iter().map(|w| format!("<{P}gridCol {P}w=\"{w}\"/>")).collect();
-        let body: String = rows.into_iter().map(|(.., r)| r).collect();
-        format!(
-            "<{P}tbl><{P}tblPr><{P}tblW {P}w=\"{}\" {P}type=\"dxa\"/><{P}tblBorders>{lines}</{P}tblBorders><{P}tblLayout {P}type=\"fixed\"/></{P}tblPr><{P}tblGrid>{grid}</{P}tblGrid><{P}tr><{P}trPr><{P}tblHeader/></{P}trPr>{head}</{P}tr>{body}</{P}tbl>",
-            WIDTHS.iter().sum::<usize>()
-        )
-    }
+        let text = |s: &str| run(s, false);
+        [text(&p.rule), text(t.severity(&p.severity)), page, text(&p.clause), text(&shorten(&p.message, LONGEST)), text(t.status(p.status))]
+    };
+    let mut sorted: Vec<&Row> = rows.iter().collect();
+    sorted.sort_by_key(|r| (t.rank(&r.point.severity), r.point.status != Status::Pending));
+    table(WIDTHS, &t.summary.columns, sorted.iter().map(cells))
 }
 
 fn bookmark_name(n: usize) -> String {
-    format!("_Nivid{n}")
+    format!("{MARK}{n}")
 }
 
 fn numbers<'a>(pattern: &'a Regex, xml: &'a str) -> impl Iterator<Item = usize> + 'a {

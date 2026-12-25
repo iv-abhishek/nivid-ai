@@ -24,4 +24,5 @@ Updated by the report-writer agent at the end of every step.
 | TASK-014 Make in India and land border rows | approved and draft merged, to be built after TASK-W1 | [#22](https://github.com/iv-abhishek/nivid-ai/pull/22) | 2026-12-25 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
 | TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |
-| TASK-W1 Word comments, part 1 of 2 | built, waiting for owner | [#23](https://github.com/iv-abhishek/nivid-ai/pull/23) | 2026-12-25 |
+| TASK-W1 Word comments, part 1 of 2 | merged | [#23](https://github.com/iv-abhishek/nivid-ai/pull/23) | 2026-12-25 |
+| TASK-W1 Word comments, part 2 of 2 | built, waiting for owner | [#24](https://github.com/iv-abhishek/nivid-ai/pull/24) | 2026-12-26 |

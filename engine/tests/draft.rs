@@ -1051,3 +1051,41 @@ fn a_rate_of_zero_does_not_hide_the_rule_behind_it() {
 fn only_figures_that_the_draft_shows_are_named_as_unrounded() {
     assert!(!make(small("goods")).notes.iter().any(|n| n.contains("round to zero")));
 }
+
+// ---------- PBG period (owner's decision of 25.12.2026) ----------
+
+#[test]
+fn the_pbg_period_is_worked_out_from_the_obligations() {
+    let period = |edit: &dyn Fn(&mut Value)| {
+        let mut p = project("goods", 40.0, &[]);
+        edit(&mut p);
+        make(p).markdown().lines().find(|l| l.contains("The PBG stays valid for")).map(str::to_string).expect("the PBG clause")
+    };
+    for (warranty, om, months) in [(60, None, 62), (36, None, 38), (36, Some(60), 62)] {
+        let text = period(&|p| {
+            p["warranty_months"] = json!(warranty);
+            p["om_months"] = json!(om);
+        });
+        assert!(text.contains(&format!("valid for {months} months.")), "{text}");
+    }
+    let text = period(&|p| {
+        p["warranty_months"] = json!(null);
+        p["delivery_days"] = json!(90);
+    });
+    assert!(text.contains("valid for 5 months."), "{text}");
+    // The department may ask for more. A shorter period is written, and then reported.
+    let text = period(&|p| p["document"]["values"]["pbg_validity_months"] = json!(70));
+    assert!(text.contains("valid for 70 months."), "{text}");
+    let mut p = project("goods", 40.0, &[]);
+    p["document"]["values"]["pbg_validity_months"] = json!(10);
+    assert!(make(p).findings.iter().any(|f| f.rule == "R018"));
+}
+
+#[test]
+fn an_om_module_without_its_period_leaves_the_pbg_period_open() {
+    let x = make(project("turnkey", 40.0, &["om".to_string()]));
+    assert!(x.missing.iter().any(|m| m.slot == "pbg_validity_months"));
+    let mut p = project("turnkey", 40.0, &["om".to_string()]);
+    p["om_months"] = json!(60);
+    assert!(!make(p).missing.iter().any(|m| m.slot == "pbg_validity_months"));
+}
