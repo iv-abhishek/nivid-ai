@@ -343,6 +343,9 @@ fn t6_each_check_finds_its_case_and_leaves_a_clean_one() {
         ("Certificates", "BIS registration"),
         ("Output voltage", "230 V"),
         ("Paper size", "A4 and Legal"),
+        ("Front glass", "Gorilla Glass 3 or equivalent"),
+        ("Works with", "Windows and Android"),
+        ("App", "For Android and iOS"),
     ];
     for (label, value) in clean {
         let d = k.draft(&own_row(label, value)).unwrap();
@@ -358,6 +361,14 @@ fn a_name_that_comes_often_gives_one_finding() {
     let f: Vec<Finding> = check_document(&k.data, None, text).unwrap().into_iter().filter(|f| f.rule == "R026").collect();
     assert_eq!(f.len(), 1, "{f:?}");
     assert!(f[0].detail.contains('3'), "{}", f[0].detail);
+}
+
+#[test]
+fn a_list_of_abbreviations_asks_for_no_certificate() {
+    let k = Kit::new();
+    let found = |text: &str| check_document(&k.data, None, text).unwrap().iter().any(|f| f.rule == "R029");
+    assert!(!found("| FCC | Federal Communications Commission |"));
+    assert!(found("| 4 | FCC | Needed |"));
 }
 
 #[test]

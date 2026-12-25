@@ -2,7 +2,7 @@
   "_about": "The item library: what to ask for in the specification of an item. A value is a suggestion from the reference RFPs. The officer confirms each item, and can change, leave out or add any line. No value: the sources give no measure, or it depends on the project, so the officer is asked. compare: a figure is the least, the most, or a range. Text is printed as it is. seen: what the sources ask for, where they differ. sources: how many files have the item, and how many of them are independent of each other. gem_category: the name as it stands in stored GeM bids, with the date it was read; it is a hint, not a confirmed match. No brand, buyer, place, number of pieces, cost or guarantee period of a project belongs here.",
   "version": "2026-12-26",
   "texts": {
-    "item": "Item {n}: {item}. Quantity: {quantity} {unit}.",
+    "item": "Item {n}: {item}. Quantity: {quantity} {unit}",
     "not_confirmed": "[Not confirmed: specification of {item}]",
     "label": "specification of {item}: {label}",
     "question": "What do you need for \"{label}\" in the specification of {item}?",
