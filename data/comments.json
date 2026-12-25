@@ -46,13 +46,46 @@
       "High: settle this before you publish. Medium: look at this, and record your reason if you keep it. Advisory and Suggestion: for your information.",
       "If you agree, change the text. If you do not, reply to the comment with your reason and resolve it. Your reply is the record of why the text was kept.",
       "\"Not verified yet\" means that the source of the rule has not been confirmed. Check it before you rely on it.",
+      "When you are done, save the file and let Nivid review it again. Nivid then shows what you changed, kept or deleted. Keep the record file (.json) that Nivid saved beside this copy. It never leaves this computer.",
       "To fill in the page numbers in the summary, select the table and press F9. Do this again if the document changes."
     ]
   },
   "summary": {
     "title": "Findings summary",
     "columns": ["Id", "Severity", "Page", "Clause", "Point", "Status"],
-    "pending": "Pending decision",
     "none": "No points were found. This does not mean that the document is free of mistakes."
+  },
+  "statuses": {
+    "pending": "Pending decision",
+    "changed": "Changed",
+    "kept": "Kept",
+    "kept_no_reason": "Kept – reason not recorded",
+    "kept_comment_deleted": "Kept – comment deleted, reason not recorded",
+    "deleted": "Deleted",
+    "rule_changed": "Closed – the rule has changed"
+  },
+  "again": {
+    "words": "The words were changed, but the point is still there.",
+    "rule": "The rule behind this point has changed since you kept the text. Please decide again."
+  },
+  "decisions": {
+    "title": "Decision summary",
+    "lines": [
+      "Not for publication. This note is for the file and for the competent authority.",
+      "It lists each High and Medium point that Nivid found, what was decided, and the reason in the officer's own words. Nivid only advises. The department decides."
+    ],
+    "decided": "Decided",
+    "changes": "Tracked changes that are still open",
+    "columns": ["Clause", "Severity", "What was flagged", "Decision", "Reason", "Source"],
+    "change_columns": ["Change", "Words"],
+    "none": "None.",
+    "words": "Words in the document: ",
+    "not_english": "(The words are not in English. See the document.)",
+    "reason_not_english": "The reason is not in English. The officer must write it in English.",
+    "added": "Added",
+    "deleted": "Deleted",
+    "moved": "Moved",
+    "format": "Format",
+    "no_words": "No words: a paragraph mark, a table row, or only the look of the text."
   }
 }

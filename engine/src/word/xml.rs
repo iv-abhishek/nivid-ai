@@ -7,6 +7,49 @@ use std::io::{Cursor, Read, Write};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
+/// What to do with an element while a part is copied.
+pub(super) enum Do {
+    Keep,
+    /// With everything in it.
+    Drop,
+    /// Write this in place of the opening tag.
+    Tag(String),
+}
+
+/// Copies a part, with some elements left out. Everything else stays byte for byte.
+/// `look` gets each element, its opening tag, and what follows it.
+pub(super) fn filter<'a>(xml: &'a str, mut look: impl FnMut(&BytesStart, &'a str, &'a str) -> Do) -> Result<String, String> {
+    let bad = |e: quick_xml::Error| e.to_string();
+    let mut reader = Reader::from_str(xml);
+    let (mut out, mut from) = (String::with_capacity(xml.len()), 0);
+    loop {
+        let at = reader.buffer_position() as usize;
+        let event = reader.read_event().map_err(bad)?;
+        let after = reader.buffer_position() as usize;
+        let (e, open) = match &event {
+            Event::Start(e) => (e, true),
+            Event::Empty(e) => (e, false),
+            Event::Eof => break,
+            _ => continue,
+        };
+        let new = match look(e, &xml[at..after], &xml[after..]) {
+            Do::Keep => continue,
+            Do::Tag(t) => t,
+            Do::Drop => {
+                if open {
+                    reader.read_to_end(e.name()).map_err(bad)?;
+                }
+                String::new()
+            }
+        };
+        out += &xml[from..at];
+        out += &new;
+        from = if new.is_empty() { reader.buffer_position() as usize } else { after };
+    }
+    out += &xml[from..];
+    Ok(out)
+}
+
 const NAMESPACES: [&str; 2] =
     ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"];
 
@@ -92,8 +135,23 @@ impl Node {
     }
 }
 
-fn local(name: &str) -> String {
+pub(super) fn local(name: &str) -> String {
     name.rsplit(':').next().unwrap_or("").to_string()
+}
+
+/// The value of an attribute, whatever its prefix.
+pub(super) fn attribute(e: &BytesStart, name: &str) -> Option<String> {
+    e.attributes().flatten().find(|a| local(a.key.as_ref()) == name).map(|a| unescape(&a.value))
+}
+
+/// Word's own form for a file: every part packed anew, with no times and no other traces.
+pub(super) fn pack<'a>(parts: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Result<Vec<u8>, String> {
+    let mut to = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, raw) in parts {
+        to.start_file(name, SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        to.write_all(raw).map_err(|e| e.to_string())?;
+    }
+    Ok(to.finish().map_err(|e| e.to_string())?.into_inner())
 }
 
 pub fn unescape(s: &str) -> String {
@@ -144,7 +202,14 @@ impl Package {
         }
     }
 
-    pub fn part(&self, name: &str) -> Result<Option<String>, String> {
+    /// Every part with its name, unpacked.
+    pub(super) fn all(&self) -> Result<Vec<(String, Vec<u8>)>, String> {
+        let mut zip = ZipArchive::new(Cursor::new(&self.bytes)).map_err(|e| e.to_string())?;
+        let names: Vec<String> = (0..zip.len()).filter_map(|i| Some(zip.by_index_raw(i).ok()?.name().ok()?.into_owned())).filter(|n| !n.ends_with('/')).collect();
+        names.into_iter().map(|n| Ok((n.clone(), self.raw(&n)?.ok_or(UNUSUAL)?))).collect()
+    }
+
+    fn raw(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
         let mut zip = ZipArchive::new(Cursor::new(&self.bytes)).map_err(|e| e.to_string())?;
         let Ok(file) = zip.by_name(name) else { return Ok(None) };
         let mut raw = Vec::new();
@@ -152,6 +217,11 @@ impl Package {
         if raw.len() as u64 > LARGEST_PART {
             return Err(format!("{name} is too large to read."));
         }
+        Ok(Some(raw))
+    }
+
+    pub fn part(&self, name: &str) -> Result<Option<String>, String> {
+        let Some(raw) = self.raw(name)? else { return Ok(None) };
         let text = String::from_utf8(raw).map_err(|_| format!("{name} is not in UTF-8. Open the file in Word, save it again and try once more."))?;
         Ok(Some(text.strip_prefix('\u{feff}').map(str::to_string).unwrap_or(text)))
     }
@@ -196,20 +266,24 @@ pub fn links_of(part: &str) -> String {
 pub fn links(package: &Package, part: &str) -> Result<Vec<Link>, String> {
     let Some(xml) = package.part(&links_of(part))? else { return Ok(Vec::new()) };
     let root = Node::parse(&xml)?;
-    let dir = part.rsplit_once('/').map_or("", |(d, _)| d);
     let read = |n: &Node| {
-        let target = n.attr("Target")?;
         let inside = n.attr("TargetMode") != Some("External");
         inside.then_some(())?;
-        let mut path: Vec<&str> = if target.starts_with('/') { Vec::new() } else { dir.split('/').filter(|s| !s.is_empty()).collect() };
-        for step in target.split('/').filter(|s| !s.is_empty() && *s != ".") {
-            if step == ".." {
-                path.pop();
-            } else {
-                path.push(step);
-            }
-        }
-        Some(Link { kind: n.attr("Type")?.to_string(), target: path.join("/") })
+        Some(Link { kind: n.attr("Type")?.to_string(), target: full_name(part, n.attr("Target")?) })
     };
     Ok(root.children.iter().flat_map(|r| &r.children).filter_map(read).collect())
+}
+
+/// The full name of a part that `part` links to.
+pub(super) fn full_name(part: &str, target: &str) -> String {
+    let dir = part.rsplit_once('/').map_or("", |(d, _)| d);
+    let mut path: Vec<&str> = if target.starts_with('/') { Vec::new() } else { dir.split('/').filter(|s| !s.is_empty()).collect() };
+    for step in target.split('/').filter(|s| !s.is_empty() && *s != ".") {
+        if step == ".." {
+            path.pop();
+        } else {
+            path.push(step);
+        }
+    }
+    path.join("/")
 }

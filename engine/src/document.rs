@@ -839,7 +839,7 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
         };
         let f = Finding { at: x.at, ..finding(r, detail) };
         out.push(match &row {
-            Some(row) => Finding { verified: Some(row.verified), reference: row.reference.clone(), source: Some(row.document.clone()), level: Some(row.level), level_label: data.terms.level(row.level).map(|l| l.label.clone()), ..f },
+            Some(row) => Finding { row: Some(row.id.clone()), verified: Some(row.verified), reference: row.reference.clone(), source: Some(row.document.clone()), level: Some(row.level), level_label: data.terms.level(row.level).map(|l| l.label.clone()), ..f },
             None => f,
         });
     }

@@ -129,6 +129,9 @@ pub struct Rule {
     pub reference: Option<String>,
     #[serde(default)]
     pub blocks_publish: bool,
+    /// It blocks the publish copy even if the officer gives a reason.
+    #[serde(default)]
+    pub always_blocks: bool,
     #[serde(default)]
     pub decision: bool,
 }
@@ -234,8 +237,28 @@ struct ExcludedClause {
     allowed_with: Vec<String>,
 }
 
+/// The same number for the same text, on every machine and in every version (FNV-1a).
+pub(crate) fn fingerprint(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// Row id -> what the row says. Its wording, and whether the owner has verified it, do not count.
+fn row_prints(json: &str, list: &str) -> BTreeMap<String, u64> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let print = |r: &serde_json::Value| {
+        let mut row = r.as_object()?.clone();
+        for k in ["verified", "to_check", "why", "advice", "guidance"] {
+            row.remove(k);
+        }
+        Some((r["id"].as_str()?.to_string(), fingerprint(&serde_json::Value::Object(row).to_string())))
+    };
+    v[list].as_array().into_iter().flatten().filter_map(print).collect()
+}
+
 #[derive(Debug, Clone)]
 pub struct Data {
+    /// Rule or row id -> what it says, to see whether it has changed since a review.
+    pub(crate) prints: BTreeMap<String, u64>,
     pub tiers: Vec<Tier>,
     pub rounding: Rounding,
     pub formulas: Vec<Formula>,
@@ -331,8 +354,10 @@ impl Data {
         let profile: ProfileFile = serde_json::from_str(&read("profile.json")?).map_err(|e| format!("profile.json: {e}"))?;
         let comments = CommentTable::parse(&read("comments.json")?)?;
         let types = k.types;
+        let mut prints = row_prints(&read("rules.json")?, "rules");
+        prints.extend(row_prints(&read("terms.json")?, "rows"));
         let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
-        Ok(Data { intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments })
+        Ok(Data { prints, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {
@@ -541,6 +566,9 @@ pub struct Finding {
     pub why: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub advice: Option<String>,
+    /// The row of `terms.json` that gave a check of `rules.json` its limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub row: Option<String>,
     /// The words it is about, as bytes of the checked text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<Range<usize>>,
@@ -570,6 +598,7 @@ fn finding(r: &Rule, detail: String) -> Finding {
         kind: r.kind,
         why: Some(r.why.clone()),
         advice: Some(r.advice.clone()),
+        row: None,
         at: None,
     };
     match r.strength {
@@ -856,7 +885,7 @@ fn repeated_word(line: &str) -> Option<Range<usize>> {
     })
 }
 
-fn is_indic(c: char) -> bool {
+pub(crate) fn is_indic(c: char) -> bool {
     // Devanagari through Malayalam, plus Odia, Gurmukhi etc. (U+0900–U+0DFF), and Urdu/Arabic.
     ('\u{0900}'..='\u{0DFF}').contains(&c) || ('\u{0600}'..='\u{06FF}').contains(&c)
 }

@@ -82,7 +82,8 @@ enum Cmd {
         #[arg(long)]
         project: Option<PathBuf>,
     },
-    /// Check a Word file and write a copy with a comment for each finding. Your own file is not changed
+    /// Check a Word file and write a copy with a comment for each finding. Your own file is not changed.
+    /// Do the same with the copy after you worked on it, and Nivid sees what you changed, kept or deleted
     Review {
         file: PathBuf,
         /// Name of the copy. Without it, "- Nivid file copy" is added to the name of your file
@@ -94,12 +95,49 @@ enum Cmd {
         /// The project file, to compare its figures with the text and to check its terms
         #[arg(long)]
         project: Option<PathBuf>,
+        /// The record that Nivid saved with the copy. Not needed if it is still beside the copy
+        #[arg(long)]
+        record: Option<PathBuf>,
+    },
+    /// Write the decision summary for the competent authority. It is not for publication
+    Summary {
+        #[command(flatten)]
+        from: Returned,
+    },
+    /// Write the copy for the public, without comments and without personal or machine data
+    Publish {
+        #[command(flatten)]
+        from: Returned,
+        /// Write the final draft instead: only Nivid's comments and pages are taken out
+        #[arg(long)]
+        final_draft: bool,
+        /// Leave out your own comments that are still open
+        #[arg(long, conflicts_with = "final_draft")]
+        drop_my_comments: bool,
     },
     /// Work with a department profile
     Profile {
         #[command(subcommand)]
         cmd: ProfileCmd,
     },
+}
+
+/// A Word file after the review.
+#[derive(clap::Args)]
+struct Returned {
+    file: PathBuf,
+    /// Name of the new file
+    #[arg(long)]
+    out: Option<PathBuf>,
+    /// The record that Nivid saved with the copy. Not needed if it is still beside the copy
+    #[arg(long)]
+    record: Option<PathBuf>,
+    /// Procurement type. Without it, the type of the review is used
+    #[arg(long = "type")]
+    kind: Option<String>,
+    /// The project file. Without it, the project of the review is used
+    #[arg(long)]
+    project: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
@@ -146,6 +184,68 @@ fn write_new(to: &Path, bytes: &[u8]) -> Result<(), String> {
         _ => format!("Cannot write {}: {e}", to.display()),
     })?;
     file.write_all(bytes).map_err(|e| format!("Cannot write {}: {e}", to.display()))
+}
+
+fn with_returned<T>(from: &Returned, make: impl FnOnce(&[u8], &word::Options) -> T) -> T {
+    let bytes = read_file(&from.file);
+    let project = from.project.as_deref().map(load_project);
+    let record = load_record(&from.file, from.record.as_deref());
+    make(&bytes, &word::Options { kind: from.kind.as_deref(), project: project.as_ref(), record: record.as_ref() })
+}
+
+const COPY: &str = " - Nivid file copy";
+const DRAFT: &str = " - Final draft";
+
+/// The record of a Word file stands beside it.
+fn record_of(file: &Path) -> PathBuf {
+    file.with_extension("nivid.json")
+}
+
+fn load_record(file: &Path, given: Option<&Path>) -> Option<word::Record> {
+    let from = given.map(Path::to_path_buf).or_else(|| Some(record_of(file)).filter(|r| r.exists()))?;
+    let json = std::fs::read_to_string(&from).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", from.display())));
+    Some(word::Record::parse(&json).unwrap_or_else(|e| fail(&format!("{}: {e}", from.display()))))
+}
+
+/// The name of the user's own file, without what Nivid added to it, and the number of the copy.
+fn own_name(file: &Path) -> (String, Option<u32>) {
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    if let Some((own, n)) = name.rsplit_once(COPY)
+        && let Some(n) = if n.is_empty() { Some(1) } else { n.trim().parse().ok() }
+    {
+        return (own.into(), Some(n));
+    }
+    (name.strip_suffix(DRAFT).unwrap_or(&name).into(), None)
+}
+
+/// Writes a Word file with its record beside it, or neither.
+fn write_both(to: &Path, file: &[u8], record: &word::Record) {
+    let beside = record_of(to);
+    let json = serde_json::to_string_pretty(record).unwrap_or_else(|e| fail(&e.to_string()));
+    if to.exists() {
+        fail(&format!("{} is already there. Give another name with --out.", to.display()));
+    }
+    write_new(&beside, json.as_bytes()).unwrap_or_else(|e| fail(&e));
+    if let Err(e) = write_new(to, file) {
+        // This record was made just now, and belongs to no file.
+        let _ = std::fs::remove_file(&beside);
+        fail(&e);
+    }
+}
+
+fn read_file(file: &Path) -> Vec<u8> {
+    std::fs::read(file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())))
+}
+
+/// How many points stand where, and what the officer should look at.
+fn print_state(state: &word::Decisions) {
+    let open = |s: &str| state.points.iter().filter(|p| p.status == word::Status::Pending && p.severity == s).count();
+    println!("Pending decision: {} high, {} medium. Points in all: {}.", open("high"), open("medium"), state.points.len());
+    state.open_comments.iter().for_each(|c| println!("[your open comment] {}", c.text.replace('\n', " ")));
+    if !state.changes.is_empty() {
+        println!("[note] {} tracked change(s) are still open.", state.changes.len());
+    }
+    state.notes.iter().for_each(|n| println!("[note] {n}"));
 }
 
 /// The project with the profile filled in, and notes if the profile or the project says what kind of buyer it is.
@@ -370,20 +470,48 @@ fn main() {
             f.iter().for_each(print_finding);
             println!("{} finding(s)", f.len());
         }
-        Cmd::Review { file, out, kind, project } => {
-            let bytes = std::fs::read(&file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
+        Cmd::Review { file, out, kind, project, record } => {
+            let bytes = read_file(&file);
             let project = project.map(|p| load_project(&p));
-            let options = word::Options { kind: kind.as_deref(), project: project.as_ref() };
+            let record = load_record(&file, record.as_deref());
+            let options = word::Options { kind: kind.as_deref(), project: project.as_ref(), record: record.as_ref() };
             let r = word::review(&data, &bytes, &options).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
-            if kind.is_none() {
+            if kind.is_none() && record.is_none() {
                 eprintln!("Note: no --type given, so wrong-type clauses were not checked.");
             }
             let to = out.unwrap_or_else(|| {
-                let name = file.file_stem().unwrap_or_default().to_string_lossy();
-                file.with_file_name(format!("{name} - Nivid file copy.docx"))
+                let (name, copy) = own_name(&file);
+                let number = copy.map_or(String::new(), |n| format!(" {}", n + 1));
+                file.with_file_name(format!("{name}{COPY}{number}.docx"))
             });
-            write_new(&to, &r.file).unwrap_or_else(|e| fail(&e));
+            write_both(&to, &r.file, &r.record);
             println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
+            println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(&to).display());
+        }
+        Cmd::Summary { from } => {
+            let made = with_returned(&from, |bytes, options| word::summary(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
+            let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{} - Decision summary.docx", own_name(&from.file).0)));
+            write_new(&to, &made.file).unwrap_or_else(|e| fail(&e));
+            print_state(&made.state);
+            println!("Written to {}", to.display());
+        }
+        Cmd::Publish { from, final_draft: true, .. } => {
+            let made = with_returned(&from, |bytes, options| word::final_draft(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
+            let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{}{DRAFT}.docx", own_name(&from.file).0)));
+            write_both(&to, &made.file, &made.record);
+            print_state(&made.state);
+            println!("Written to {}", to.display());
+        }
+        Cmd::Publish { from, drop_my_comments, .. } => {
+            let made = with_returned(&from, |bytes, options| word::publish(&data, bytes, options, drop_my_comments)).unwrap_or_else(|stops| {
+                eprintln!("No publish copy was written. Settle these points first:");
+                stops.iter().for_each(|s| eprintln!("- {s}"));
+                std::process::exit(1)
+            });
+            let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{} - Publish copy.docx", own_name(&from.file).0)));
+            write_new(&to, &made.file).unwrap_or_else(|e| fail(&e));
+            print_state(&made.state);
+            println!("Written to {}", to.display());
         }
         Cmd::Profile { cmd: ProfileCmd::Check { file } } => {
             let review = load_profile(&data, &file).review(&data);

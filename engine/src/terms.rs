@@ -521,6 +521,7 @@ pub(crate) fn validity_text(days: Option<u32>, months: Option<u32>, beyond: Beyo
 
 /// How long the PBG must last beyond the obligations, from the row that applies to the buyer.
 pub(crate) struct PbgValidity {
+    pub id: String,
     pub days: f64,
     pub text: String,
     pub document: String,
@@ -534,6 +535,7 @@ impl PbgValidity {
     pub(crate) fn of(r: &Row) -> Option<PbgValidity> {
         match r.check {
             Check::Validity { days, months, beyond: Beyond::Obligations } if r.topic == Topic::Pbg => Some(PbgValidity {
+                id: r.id.clone(),
                 days: days.map_or(f64::from(months.unwrap_or(0)) * 30.0, f64::from),
                 text: validity_text(days, months, Beyond::Obligations, None),
                 document: r.source.document.clone(),
@@ -625,6 +627,7 @@ pub(crate) fn row_finding(r: &Row, severity: &str, message: &str, detail: String
         kind: crate::Kind::Rule,
         why: None,
         advice: None,
+        row: None,
         at: None,
     }
 }
@@ -647,6 +650,7 @@ pub(crate) fn plain_finding(rule: &str, severity: &str, message: &str, detail: S
         kind: crate::Kind::Rule,
         why: None,
         advice: None,
+        row: None,
         at: None,
     }
 }
