@@ -94,6 +94,8 @@ pub(super) fn scan(doc: &Document) -> Result<Seen, String> {
     let (mut hidden, mut fields): (Vec<String>, BTreeSet<String>) = (Vec::new(), BTreeSet::new());
     for name in &doc.text_parts {
         let Some(xml) = doc.package.part(name)? else { continue };
+        // Drawings have elements with the same names, such as "moveTo".
+        let prefix = super::xml::prefix(&xml).map_or(String::new(), |(p, _)| p);
         let mut reader = Reader::from_str(&xml);
         // The change that is open, and how deep it is nested in itself.
         let mut open: Option<(ChangeKind, String, usize)> = None;
@@ -107,7 +109,7 @@ pub(super) fn scan(doc: &Document) -> Result<Seen, String> {
                 Event::Start(e) => (e, true),
                 Event::Empty(e) => (e, false),
                 Event::End(e) => {
-                    match local(e.name().as_ref()).as_str() {
+                    match e.name().as_ref().strip_prefix(prefix.as_str()).unwrap_or("") {
                         "r" => drop(runs.pop()),
                         "p" => last_hidden = false,
                         "ins" | "del" | "moveFrom" | "moveTo" => {
@@ -124,8 +126,9 @@ pub(super) fn scan(doc: &Document) -> Result<Seen, String> {
                 }
                 _ => continue,
             };
-            let tag = local(e.name().as_ref());
-            let kind = match tag.as_str() {
+            let name = e.name().into_inner().to_string();
+            let tag = if name == "mc:Fallback" { "Fallback" } else { name.strip_prefix(prefix.as_str()).unwrap_or("") };
+            let kind = match tag {
                 "ins" => Some(ChangeKind::Added),
                 "del" => Some(ChangeKind::Deleted),
                 "moveFrom" | "moveTo" => Some(ChangeKind::Moved),
@@ -148,7 +151,7 @@ pub(super) fn scan(doc: &Document) -> Result<Seen, String> {
                 }
                 continue;
             }
-            match tag.as_str() {
+            match tag {
                 // The same text once more, for old versions of Word.
                 "Fallback" if start => {
                     reader.read_to_end(e.name()).map_err(|e| e.to_string())?;

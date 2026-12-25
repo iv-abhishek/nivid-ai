@@ -505,6 +505,12 @@ fn open_tracked_changes_are_listed() {
     assert!(s.contains("Two more lamps.") && s.contains("Old words"), "{s}");
 }
 
+#[test]
+fn the_lines_of_a_drawing_are_not_tracked_changes() {
+    let shape = r#"<w:p><w:r><w:drawing><a:path xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:moveTo><a:pt x="0" y="0"/></a:moveTo></a:path></w:drawing></w:r></w:p>"#;
+    assert_eq!(word::decisions(&data(), &docx(&(p("Text.") + shape)), &Options::default()).unwrap().changes, []);
+}
+
 // ---------- 6. publish copy ----------
 
 fn clean_body() -> String {
