@@ -1447,6 +1447,9 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
 
     let text = out.text();
     out.words = words(&text) - out.form_words;
+    if out.words > out.page_words {
+        filler.notes.push(format!("The body has about {} words. That is about {} more than fit the pages of tier {}.", out.words, out.words - out.page_words, tier.id));
+    }
     out.findings = check_figures(data, p, &figures_map(&filler.figures));
     out.findings.extend(check_terms(data, p)?);
     out.findings.extend(check_text(data, &text));

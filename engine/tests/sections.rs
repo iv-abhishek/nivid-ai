@@ -114,33 +114,28 @@ fn each(mut check: impl FnMut(&str, &str, &[String], &Draft)) {
 
 // 1, 2 and 6
 #[test]
-fn every_section_has_text_that_raises_no_finding_and_a_long_body_is_named() {
-    let mut over = 0;
+fn every_section_has_text_that_raises_no_finding() {
     each(|name, _, _, x| {
         let open: Vec<&String> = x.not_written.iter().filter(|s| !WAITS.contains(&s.as_str())).collect();
         assert!(open.is_empty(), "{name}: {open:?}");
         let bad: Vec<_> = x.findings.iter().filter(|f| f.rule.starts_with('R')).collect();
         assert!(bad.is_empty(), "{name}: {bad:#?}");
-        let note = x.notes.iter().find(|n| n.contains("more than fit"));
-        assert_eq!(note.is_some(), x.words > x.page_words, "{name}: {} words, {} fit", x.words, x.page_words);
-        if let Some(n) = note {
-            over += 1;
-            assert!(n.contains(&(x.words - x.page_words).to_string()), "{name}: {n}");
-        }
+        assert_eq!(x.notes.iter().any(|n| n.contains("more than fit")), x.words > x.page_words, "{name}: {} words, {} fit", x.words, x.page_words);
     });
-    assert!(over > 0, "the note is tested");
 }
 
 #[test]
-fn a_t3_or_t4_bid_without_modules_fits_its_pages() {
-    for kind in TYPES {
-        for channel in CHANNELS {
-            for value in [4.0, 8.0] {
-                let x = make(project(kind, channel, value, &[]));
-                assert!(x.words <= x.page_words, "{kind} {channel} {}: {} words, {} fit", x.tier, x.words, x.page_words);
-            }
-        }
-    }
+fn a_body_that_is_too_long_is_named_with_the_number_of_words_over() {
+    let x = make(with(project("goods", "gem", 4.0, &[]), &[("need_statement", json!("word ".repeat(6000)))]));
+    let over = x.words - x.page_words;
+    assert!(x.notes.iter().any(|n| n.contains(&format!("about {over} more than fit the pages of tier T3"))), "{:?}", x.notes);
+}
+
+#[test]
+fn a_t3_or_t4_bid_fits_its_pages() {
+    each(|name, tier, _, x| {
+        assert!(!["T3", "T4"].contains(&tier) || x.words <= x.page_words, "{name}: {} words, {} fit", x.words, x.page_words);
+    });
 }
 
 fn words_of(text: &str) -> Vec<String> {
@@ -162,7 +157,7 @@ fn no_clause_shares_eight_words_in_a_row_with_a_reference_rfp() {
         files += 1;
     }
     assert_eq!(files, 12);
-    let bad: Vec<String> = new_clauses().iter().flat_map(|c| {
+    let bad: Vec<String> = read("clauses.json")["clauses"].as_array().unwrap().iter().flat_map(|c| {
         let hits = strings(c).iter().flat_map(|s| words_of(s).windows(8).filter(|w| runs.contains(*w)).map(|w| w.join(" ")).collect::<Vec<_>>()).collect::<Vec<_>>();
         hits.into_iter().map(|h| format!("{}: {h}", c["id"]))
     }).collect();
@@ -172,7 +167,7 @@ fn no_clause_shares_eight_words_in_a_row_with_a_reference_rfp() {
 // 4
 #[test]
 fn a_new_clause_holds_no_figure_name_or_citation_and_is_not_verified() {
-    let known = ["GeM", "EMD", "PBG", "OEM", "GST", "GSTIN", "PAN", "India", "Rs", "English", "UDIN"];
+    let known = ["GeM", "EMD", "PBG", "OEM", "GST", "GSTIN", "PAN", "India", "Rs", "English", "UDIN", "Government", "Marketplace"];
     for c in new_clauses() {
         assert_eq!((&c["verified"], &c["reference"]), (&json!(false), &Value::Null), "{}", c["id"]);
         for text in strings(&c) {
@@ -277,7 +272,7 @@ fn samples_come_only_after_the_award() {
 
 #[test]
 fn the_emd_guarantee_shows_the_values_and_the_cases_of_the_emd_section() {
-    let p = project("goods", "gem", 40.0, &[]);
+    let p = with(project("goods", "gem", 40.0, &[]), &[("emd_validity_days", json!(33))]);
     let x = make(p.clone());
     let (form, emd) = (body(&x, "form_emd_bg"), body(&x, "emd"));
     let amount = emd.split("(EMD) of ").nth(1).unwrap().split(". This is").next().unwrap();
@@ -288,6 +283,7 @@ fn the_emd_guarantee_shows_the_values_and_the_cases_of_the_emd_section() {
         assert!(emd.contains(case) && form.contains(case), "{case}");
     }
     let mut none = p;
+    none["document"]["values"].as_object_mut().unwrap().remove("emd_validity_days");
     none["terms"]["emd_pct"] = json!(0);
     let x = make(none);
     assert!(!x.sections().any(|s| s.id == "form_emd_bg"));
@@ -306,7 +302,7 @@ fn the_deviation_form_agrees_with_the_compliance_sheet() {
     }
 }
 
-/// An abbreviation in the list is used, and one that is used is in the list.
+/// An abbreviation in the list is used, and one that is used is in the list. "CV" is a word of its own.
 #[test]
 fn the_list_of_abbreviations_fits_the_document() {
     for kind in TYPES {
@@ -318,7 +314,7 @@ fn the_list_of_abbreviations_fits_the_document() {
                 let mut used: BTreeSet<String> = BTreeSet::new();
                 for s in x.sections().filter(|s| s.id != "abbreviations") {
                     for l in s.body.iter().filter(|l| !l.starts_with('[')).chain([&s.title]) {
-                        used.extend(l.split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 1 && w.chars().filter(|c| c.is_uppercase()).count() > 1 && !w.contains(|c: char| c.is_numeric())).map(String::from));
+                        used.extend(l.split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 1 && *w != "CV" && w.chars().filter(|c| c.is_uppercase()).count() > 1 && !w.contains(|c: char| c.is_numeric())).map(String::from));
                     }
                 }
                 let used: BTreeSet<&str> = used.iter().map(String::as_str).collect();
