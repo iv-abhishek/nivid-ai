@@ -247,7 +247,7 @@ fn row_prints(json: &str, list: &str) -> BTreeMap<String, u64> {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     let print = |r: &serde_json::Value| {
         let mut row = r.as_object()?.clone();
-        for k in ["verified", "to_check", "why", "advice", "guidance"] {
+        for k in ["verified", "to_check", "why", "advice", "guidance", "message", "label", "source", "reference", "minor", "notes"] {
             row.remove(k);
         }
         Some((r["id"].as_str()?.to_string(), fingerprint(&serde_json::Value::Object(row).to_string())))
@@ -710,9 +710,9 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
             "non_english" => {
                 for line in text.lines() {
                     // The number or title of an order may stand as it is. All other text may not.
-                    let mild: Vec<_> = r.minor.iter().flat_map(|m| &m.regexes).flat_map(|re| re.find_iter(line)).filter(|m| m.as_str().chars().any(is_indic)).map(|m| m.range()).collect();
+                    let mild: Vec<_> = r.minor.iter().flat_map(|m| &m.regexes).flat_map(|re| re.find_iter(line)).filter(|m| m.as_str().chars().any(is_foreign)).map(|m| m.range()).collect();
                     let bad = |i: &usize| !mild.iter().any(|m| m.contains(i));
-                    let Some(i) = line.char_indices().filter(|(_, c)| is_indic(*c)).map(|(i, _)| i).find(bad) else {
+                    let Some(i) = line.char_indices().filter(|(_, c)| is_foreign(*c)).map(|(i, _)| i).find(bad) else {
                         if let Some(at) = mild.into_iter().min_by_key(|m| m.start) {
                             let f = document::minor(r, snippet(line, at.start));
                             out.push(Finding { at: Some(place_in(text, line, at)), ..f });
@@ -720,7 +720,7 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
                         continue;
                     };
                     {
-                        let other = |c: char| c != '|' && (is_indic(c) || !c.is_alphanumeric());
+                        let other = |c: char| c != '|' && (is_foreign(c) || !c.is_alphanumeric());
                         let end = line[i..].find(|c| !other(c)).map_or(line.len(), |n| i + n);
                         out.push(finding_at(r, snippet(line, i), text, line, i..end));
                     }
@@ -885,9 +885,16 @@ fn repeated_word(line: &str) -> Option<Range<usize>> {
     })
 }
 
-pub(crate) fn is_indic(c: char) -> bool {
-    // Devanagari through Malayalam, plus Odia, Gurmukhi etc. (U+0900–U+0DFF), and Urdu/Arabic.
-    ('\u{0900}'..='\u{0DFF}').contains(&c) || ('\u{0600}'..='\u{06FF}').contains(&c)
+/// A letter of a script that English does not use. Greek is left out, because signs such as
+/// \u{3a9} and \u{3bc} stand in specifications.
+pub(crate) fn is_foreign(c: char) -> bool {
+    matches!(c,
+        // Cyrillic, Armenian, Hebrew and Arabic; the scripts of India, and those after them.
+        '\u{0400}'..='\u{1CFF}'
+        // Japanese, Chinese and Korean, and more scripts of India.
+        | '\u{2E80}'..='\u{2FDF}' | '\u{3005}'..='\u{3007}' | '\u{3021}'..='\u{318F}' | '\u{31A0}'..='\u{31FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{A4CF}' | '\u{A640}'..='\u{A69F}'
+        | '\u{A800}'..='\u{A82F}' | '\u{A840}'..='\u{AB2F}' | '\u{AB70}'..='\u{D7FF}' | '\u{F900}'..='\u{FAFF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFC}' | '\u{FF66}'..='\u{FFDC}'
+        | '\u{11000}'..='\u{11FFF}' | '\u{20000}'..='\u{3FFFF}')
 }
 
 fn snippet(line: &str, at: usize) -> String {

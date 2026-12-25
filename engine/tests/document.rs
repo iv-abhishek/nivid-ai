@@ -751,3 +751,15 @@ fn who_fills_a_part_follows_its_title() {
     // Asked once for each annexure.
     assert_eq!(only("R020", "Annexure 7: BOQ\nQuantity: ______\nAnnexure 8: Site Survey Sheet\nSites: ______\nFloors: ______").len(), 2);
 }
+
+#[test]
+fn the_pbg_is_checked_for_a_buyer_without_a_row_of_its_own() {
+    for terms in [r#"{"rule_set": "up", "channel": "outside_gem", "method": "bid", "bid_date": "2026-12-23"}"#, r#"{"rule_set": "central", "channel": "gem", "method": "bid", "bid_date": "2025-06-01"}"#] {
+        let project: Project = serde_json::from_str(&format!(r#"{{"value_cr": 20, "quantity": 100, "warranty_months": 36, "terms": {terms}}}"#)).unwrap();
+        let found = |months: u32| check_document(&data(), Some(&project), &format!("The warranty is 36 months.\nThe PBG shall be valid for {months} months.")).unwrap().into_iter().find(|f| f.rule == "R018");
+        let f = found(36).unwrap_or_else(|| panic!("nothing for {terms}"));
+        assert!(f.detail.contains("at least 38 months"), "{}", f.detail);
+        assert!(f.source.is_none() && f.row.is_none(), "it is not shown as the rule of this buyer");
+        assert!(found(38).is_none());
+    }
+}

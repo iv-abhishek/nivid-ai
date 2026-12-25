@@ -41,7 +41,7 @@ pub struct Reviewed {
 /// it does the same for a file copy that came back from the officer.
 pub fn review(data: &Data, file: &[u8], options: &Options) -> Result<Reviewed, String> {
     let doc = Document::read(file)?;
-    if options.record.is_none() && (doc.comments().iter().any(|c| data.comments.is_own(&c.author)) || doc.xml.contains(&format!("\"{}", write::PAGES))) {
+    if options.record.is_none() && (doc.comments().iter().any(|c| data.comments.is_own(c)) || doc.xml.contains(&format!("\"{}", write::PAGES))) {
         return Err("This file already has Nivid comments. Give the record that Nivid saved with this copy, or review the file from before the comments were added.".into());
     }
     round::Round::new(data, &doc, options)?.file_copy(data, doc, options.record)

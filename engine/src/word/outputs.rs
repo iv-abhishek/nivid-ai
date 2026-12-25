@@ -6,7 +6,7 @@ use super::round::{ChangeKind, Decisions, Point, Record, Round, Status};
 use super::write::{P, line, run, table, title};
 use super::xml::pack;
 use super::{Options, clean};
-use crate::{Data, is_indic};
+use crate::{Data, is_foreign};
 use std::collections::HashSet;
 
 /// A new file, where the review stands, and the record that goes with the new file.
@@ -26,9 +26,10 @@ pub fn decisions(data: &Data, file: &[u8], options: &Options) -> Result<Decision
 pub fn final_draft(data: &Data, file: &[u8], options: &Options) -> Result<Made, String> {
     let doc = Document::read(file)?;
     let round = Round::new(data, &doc, options)?;
+    round.nothing_on_pages()?;
     let out = clean::strip(&doc, &doc.own_threads(&data.comments))?;
     same_words(&doc, &out)?;
-    Ok(Made { file: out, state: round.decisions(data, &doc)?, record: round.record_without_comments() })
+    Ok(Made { file: out, state: round.decisions(data, &doc)?, record: round.record_without_comments(&doc) })
 }
 
 /// Nivid never changes the words of a document. This makes sure of it.
@@ -50,6 +51,7 @@ pub fn publish(data: &Data, file: &[u8], options: &Options, without_comments: bo
     let round = Round::new(data, &doc, options).map_err(one)?;
     let mut state = round.decisions(data, &doc).map_err(one)?;
     let mut stops = round.blocking(data);
+    stops.extend(round.lost_with_pages());
     let t = &data.comments.decisions;
     let with_words: Vec<_> = state.changes.iter().filter(|c| !c.words.is_empty()).collect();
     stops.extend(with_words.iter().take(SHOWN).map(|c| format!("Open tracked change ({}): \"{}\"", t.kind(c.kind), shorten(&c.words, 80))));
@@ -57,6 +59,7 @@ pub fn publish(data: &Data, file: &[u8], options: &Options, without_comments: bo
     if more > 0 {
         stops.push(format!("{more} more open tracked change(s). Accept or reject all changes in Word."));
     }
+    stops.extend(state.fields.iter().map(|f| super::round::field(f)));
     if !without_comments {
         stops.extend(state.open_comments.iter().map(|c| format!("Your comment is still open: \"{}\"", shorten(&c.text.replace('\n', " "), 80))));
     }
@@ -70,7 +73,7 @@ pub fn publish(data: &Data, file: &[u8], options: &Options, without_comments: bo
         return Err(vec![super::xml::UNUSUAL.into()]);
     }
     state.notes.extend(notes);
-    Ok(Made { file: out, state, record: round.record_without_comments() })
+    Ok(Made { file: out, state, record: round.record_without_comments(&doc) })
 }
 
 /// The note for the competent authority: each High and Medium point once, the open ones first.
@@ -78,7 +81,7 @@ pub fn summary(data: &Data, file: &[u8], options: &Options) -> Result<Made, Stri
     let doc = Document::read(file)?;
     let round = Round::new(data, &doc, options)?;
     let state = round.decisions(data, &doc)?;
-    Ok(Made { file: sheet(data, &state)?, record: round.record_without_comments(), state })
+    Ok(Made { file: sheet(data, &state)?, record: round.record_without_comments(&doc), state })
 }
 
 impl super::comments::DecisionWords {
@@ -93,7 +96,7 @@ impl super::comments::DecisionWords {
 
     /// Words of the document or of the officer, or a remark if they are not in English.
     fn english(&self, s: &str, or: &str) -> String {
-        if s.contains(is_indic) { or.to_string() } else { rupees(s) }
+        if s.contains(is_foreign) { or.to_string() } else { rupees(s) }
     }
 }
 

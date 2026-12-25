@@ -3,11 +3,12 @@
 
 use super::comments::{Comment, CommentTable, comments_with};
 use super::read::{Document, Existing};
-use super::write::{PAGES, Row};
+use super::write::{P, PAGES, Row, pages};
+use super::xml::Node;
 use super::{Options, Reviewed, clean};
-use crate::{Data, Finding, Project, fingerprint, is_indic};
+use crate::{Data, Finding, Project, fingerprint, is_foreign};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 /// The form of the record. A record of another form is refused.
@@ -74,6 +75,12 @@ pub struct Record {
     kind: Option<String>,
     project: Option<serde_json::Value>,
     pub points: Vec<Point>,
+    /// The words that Nivid wrote on its own pages, to find what others typed there.
+    #[serde(default)]
+    pages: Vec<String>,
+    /// The words of the document, as a number, to see whether anyone changed them.
+    #[serde(default)]
+    text: Option<u64>,
 }
 
 impl Record {
@@ -110,6 +117,8 @@ pub struct Decisions {
     /// The officer's own comments that are not resolved.
     pub open_comments: Vec<Existing>,
     pub changes: Vec<Change>,
+    /// Fields that show a person or a folder.
+    pub fields: Vec<String>,
     /// What the officer should know or look at.
     pub notes: Vec<String>,
 }
@@ -145,6 +154,8 @@ pub(super) struct Round {
     kind: Option<String>,
     project: Option<serde_json::Value>,
     notes: Vec<String>,
+    /// What people wrote on Nivid's own pages, where it would be lost.
+    on_pages: Vec<String>,
 }
 
 /// Text without differences that nobody sees.
@@ -175,32 +186,48 @@ impl Document {
         p.map_or("", |p| &self.text()[p.text.clone()])
     }
 
-    fn is_own(&self, t: &CommentTable, n: usize) -> bool {
-        t.is_own(&self.comments()[n].author)
+    /// The words as a number.
+    fn print(&self) -> u64 {
+        fingerprint(&format!("{} {}", plain(self.text()), plain(&self.outside)))
     }
 
     /// Whether a comment is a reply to another, or a reply to a reply.
     fn is_under(&self, c: &Existing, top: &str) -> bool {
         const DEEPEST: usize = 50;
-        let above = |id: &String| self.comments().iter().find(|c| c.id == *id).and_then(|c| c.parent.clone());
-        std::iter::successors(c.parent.clone(), above).take(DEEPEST).any(|id| id == top)
+        let above = |id: &&String| self.above.get(*id);
+        std::iter::successors(c.parent.as_ref(), above).take(DEEPEST).any(|id| id == top)
     }
 
     /// What people wrote under a comment.
     fn replies(&self, t: &CommentTable, top: &str) -> Option<String> {
-        let all = self.comments().iter().filter(|c| !t.is_own(&c.author) && self.is_under(c, top)).map(|c| plain(&c.text));
+        let all = self.comments().iter().filter(|c| self.is_under(c, top) && !t.is_own(c)).map(|c| plain(&c.text));
         Some(all.filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")).filter(|s| !s.is_empty())
     }
 
     /// Nivid's comments with all that was written under them.
     pub(super) fn own_threads(&self, t: &CommentTable) -> HashSet<String> {
-        let tops: Vec<&Existing> = self.comments().iter().filter(|c| t.is_own(&c.author)).collect();
-        let all = self.comments().iter().filter(|c| tops.iter().any(|o| o.id == c.id || self.is_under(c, &o.id)));
+        const DEEPEST: usize = 50;
+        let tops: HashSet<&String> = self.comments().iter().filter(|c| t.is_own(c)).map(|c| &c.id).collect();
+        let all = self.comments().iter().filter(|c| std::iter::successors(Some(&c.id), |id| self.above.get(*id)).take(DEEPEST).any(|id| tops.contains(id)));
         all.map(|c| c.id.clone()).collect()
     }
 
     fn has_own(&self, t: &CommentTable) -> bool {
-        self.comments().iter().any(|c| t.is_own(&c.author)) || self.xml.contains(&format!("\"{PAGES}"))
+        self.comments().iter().any(|c| t.is_own(c)) || !self.walk.marks.is_empty() || self.xml.contains(&format!("\"{PAGES}"))
+    }
+
+    /// What people wrote on the pages that Nivid added.
+    fn on_pages(&self, t: &CommentTable, record: Option<&Record>) -> Vec<String> {
+        let texts = || [&t.help.title, &t.summary.title, &t.summary.none].into_iter().chain(&t.help.lines);
+        // Without the record, nothing is known about the words in the summary.
+        let written = record.map(|r| &r.pages).filter(|p| !p.is_empty());
+        let known: Vec<String> = written.map_or_else(|| texts().map(|s| plain(s)).collect(), Clone::clone);
+        let is_number = |s: &str| s.chars().all(|c| c.is_ascii_digit() || c == '\u{2013}');
+        let is_new = |s: &str, in_table: bool| !is_number(s) && (written.is_some() || !in_table) && !known.iter().any(|k| k.contains(s));
+        let words = self.walk.page_words.iter().map(|(s, in_table)| (plain(s), *in_table)).filter(|(s, in_table)| is_new(s, *in_table)).map(|(s, _)| s);
+        let own = self.own_threads(t);
+        let comments = self.comments().iter().filter(|c| self.walk.page_comments.contains(&c.id) && !own.contains(&c.id)).map(|c| plain(&c.text));
+        words.chain(comments).collect()
     }
 }
 
@@ -208,7 +235,7 @@ impl Document {
 fn points_of_comments(data: &Data, doc: &Document) -> Vec<(Point, usize)> {
     let t = &data.comments;
     let mut out = Vec::new();
-    for (n, c) in doc.comments().iter().enumerate().filter(|(n, _)| doc.is_own(t, *n)) {
+    for (n, c) in doc.comments().iter().enumerate().filter(|(_, c)| t.is_own(c)) {
         let lines: Vec<&str> = c.text.lines().collect();
         for (i, (rule, severity)) in lines.iter().enumerate().filter_map(|(i, l)| Some((i, t.read_title(l)?))) {
             let point = Point {
@@ -243,22 +270,21 @@ fn match_comments(doc: &Document, t: &CommentTable, points: &[Point]) -> Vec<Opt
         let place = p.mark.and_then(|m| doc.walk.marks.get(&m));
         place.zip(c.at.as_ref()).is_some_and(|(a, b)| overlap(a, b))
     };
-    let same = |a: &str, b: &str| plain(a) == plain(b);
+    let own: Vec<(usize, &Existing, String, Vec<String>)> = doc.comments().iter().enumerate().filter(|(_, c)| t.is_own(c)).map(|(n, c)| (n, c, plain(&c.text), head(&c.text))).collect();
+    let texts: Vec<Option<(String, Vec<String>)>> = points.iter().map(|p| p.comment.as_deref().map(|c| (plain(c), head(c)))).collect();
+    // Findings on the same words share one comment.
+    let mut firsts: HashMap<(Option<usize>, Option<&str>), usize> = HashMap::new();
+    let first: Vec<usize> = points.iter().enumerate().map(|(n, p)| *firsts.entry((p.mark, p.comment.as_deref())).or_insert(n)).collect();
     for pass in 0..3 {
         for (n, p) in points.iter().enumerate() {
-            let Some(text) = p.comment.as_deref().filter(|_| out[n].is_none()) else { continue };
-            // Findings on the same words share one comment.
-            let shared = (0..n).find(|k| points[*k].mark == p.mark && points[*k].comment == p.comment);
-            let fits = |c: &Existing| match pass {
-                0 => same(&c.text, text) && at_mark(p, c),
-                1 => same(&c.text, text),
-                _ => head(&c.text) == head(text) && at_mark(p, c),
+            let Some((text, top)) = texts[n].as_ref().filter(|_| out[n].is_none()) else { continue };
+            let fits = |c: &Existing, all: &String, start: &Vec<String>| match pass {
+                0 => all == text && at_mark(p, c),
+                1 => all == text,
+                _ => start == top && at_mark(p, c),
             };
-            let free = || (0..doc.comments().len()).find(|k| doc.is_own(t, *k) && !used.contains(k) && fits(&doc.comments()[*k]));
-            out[n] = match shared {
-                Some(k) => out[k],
-                None => free(),
-            };
+            let free = || own.iter().find(|(k, c, all, start)| !used.contains(k) && fits(c, all, start)).map(|(k, ..)| *k);
+            out[n] = if first[n] < n { out[first[n]] } else { free() };
             used.extend(out[n]);
         }
     }
@@ -304,9 +330,9 @@ impl Round {
         };
         let mut items: Vec<Item> = points.into_iter().zip(comments).map(|(point, comment)| Item { point, now: None, comment, again: None }).collect();
         match_findings(doc, &mut items, &found);
-        let marked = doc.has_own(t);
+        let file = State { marked: doc.has_own(t), untouched: record.is_some_and(|r| r.text == Some(doc.print())) };
         for i in &mut items {
-            settle(data, doc, i, &found, marked);
+            settle(data, doc, i, &found, &file);
         }
         let matched: HashSet<usize> = items.iter().filter_map(|i| i.now).collect();
         for n in (0..found.len()).filter(|n| !matched.contains(n)) {
@@ -315,7 +341,7 @@ impl Round {
             items.push(Item { point, now: Some(n), comment: None, again: None });
         }
         for p in items.iter().map(|i| &i.point) {
-            if p.reason.as_deref().is_some_and(|r| r.contains(is_indic)) {
+            if p.reason.as_deref().is_some_and(|r| r.contains(is_foreign)) {
                 notes.push(format!("{}: the reason is not in English. Please write it in English in your reply. Nivid does not translate it.", p.rule));
             }
         }
@@ -323,17 +349,17 @@ impl Round {
             Some(p) => Some(serde_json::to_value(p).map_err(|e| e.to_string())?),
             None => None,
         };
-        Ok(Round { items, found, kind, project, notes })
+        Ok(Round { items, found, kind, project, notes, on_pages: doc.on_pages(t, record) })
     }
 
-    fn record(&self, file: String, points: Vec<Point>) -> Record {
-        Record { version: VERSION, file, kind: self.kind.clone(), project: self.project.clone(), points }
+    fn record(&self, doc: &Document, file: String, points: Vec<Point>, pages: Vec<String>) -> Record {
+        Record { version: VERSION, file, kind: self.kind.clone(), project: self.project.clone(), points, pages, text: Some(doc.print()) }
     }
 
     /// The record for a file that has no comments of Nivid any more.
-    pub(super) fn record_without_comments(&self) -> Record {
+    pub(super) fn record_without_comments(&self, doc: &Document) -> Record {
         let points = self.items.iter().map(|i| Point { mark: None, comment: None, ..i.point.clone() }).collect();
-        self.record(String::new(), points)
+        self.record(doc, String::new(), points, Vec::new())
     }
 
     pub(super) fn decisions(&self, data: &Data, doc: &Document) -> Result<Decisions, String> {
@@ -343,7 +369,9 @@ impl Round {
         let seen = clean::scan(doc)?;
         let mut notes = self.notes.clone();
         notes.extend(seen.notes);
-        Ok(Decisions { points: self.items.iter().map(|i| i.point.clone()).collect(), open_comments: open.cloned().collect(), changes: seen.changes, notes })
+        notes.extend(self.lost_with_pages());
+        notes.extend(seen.fields.iter().map(|f| field(f)));
+        Ok(Decisions { points: self.items.iter().map(|i| i.point.clone()).collect(), open_comments: open.cloned().collect(), changes: seen.changes, fields: seen.fields, notes })
     }
 
     /// What stops the publish copy: each blocking point that has no reason, and each one that
@@ -361,12 +389,23 @@ impl Round {
         self.items.iter().filter(stops).map(show).collect()
     }
 
+    /// Nothing that people wrote may go with Nivid's pages.
+    pub(super) fn nothing_on_pages(&self) -> Result<(), String> {
+        self.on_pages.first().map_or(Ok(()), |s| Err(lost(s)))
+    }
+
+    pub(super) fn lost_with_pages(&self) -> Vec<String> {
+        self.on_pages.iter().map(|s| lost(s)).collect()
+    }
+
     /// The next file copy: decided comments stay, open ones are written anew.
     pub(super) fn file_copy(mut self, data: &Data, doc: Document, old: Option<&Record>) -> Result<Reviewed, String> {
         let t = &data.comments;
+        self.nothing_on_pages()?;
         // A comment that nobody touched can be written again. All others stay.
         let known: HashSet<String> = old.iter().flat_map(|r| &r.points).filter_map(|p| p.comment.as_deref().map(plain)).collect();
-        let is_free = |c: &Existing| t.is_own(&c.author) && !c.resolved && known.contains(&plain(&c.text)) && !doc.comments().iter().any(|r| doc.is_under(r, &c.id));
+        let answered: HashSet<&String> = doc.above.values().collect();
+        let is_free = |c: &Existing| !c.resolved && !answered.contains(&c.id) && known.contains(&plain(&c.text)) && t.is_own(c);
         let gone: HashSet<String> = doc.comments().iter().filter(|c| is_free(c)).map(|c| c.id.clone()).collect();
         let left: Vec<bool> = self.items.iter().map(|i| i.comment.is_some_and(|n| !gone.contains(&doc.comments()[n].id))).collect();
         let doc = if old.is_some() {
@@ -417,9 +456,29 @@ impl Round {
         let words: String = comments.iter().flat_map(|c| &c.paragraphs).map(String::as_str).collect();
         let id = format!("{:016x}", fingerprint(&format!("{} {} {words}", old.map_or("", |r| &r.file), doc.xml)));
         let file = doc.write(data, &comments, &places, &rows, &id)?;
-        let record = self.record(id, self.items.iter().map(|i| i.point.clone()).collect());
+        let mut walk = super::read::Walk::default();
+        super::read::page_words(&Node::parse(&pages(data, &rows, &id).replace(P, "w:"))?, false, &mut walk);
+        let words: BTreeSet<String> = walk.page_words.iter().map(|(s, _)| plain(s)).collect();
+        let record = self.record(&doc, id, self.items.iter().map(|i| i.point.clone()).collect(), words.into_iter().collect());
         Ok(Reviewed { file, findings: self.found.into_iter().map(|f| f.finding).collect(), comments, record })
     }
+}
+
+/// What is known about the file as a whole.
+struct State {
+    /// It still has something of Nivid in it, so a comment that is missing was deleted by the
+    /// officer.
+    marked: bool,
+    /// Nobody changed a word since the last review.
+    untouched: bool,
+}
+
+pub(super) fn field(code: &str) -> String {
+    format!("A field in the text shows a person or a folder of this computer. Click on it and press Ctrl+Shift+F9, so that only its words stay, and check them: {code}")
+}
+
+fn lost(words: &str) -> String {
+    format!("This stands on the pages that Nivid added at the end, and would be lost with them. Move it into the document first: \"{}\"", super::comments::shorten(words, 100))
 }
 
 fn blank_point() -> Point {
@@ -473,9 +532,8 @@ fn match_findings(doc: &Document, items: &mut [Item], found: &[Found]) {
     }
 }
 
-/// What was decided on a point. `marked`: the file still has something of Nivid in it, so a
-/// comment that is missing was deleted by the officer.
-fn settle(data: &Data, doc: &Document, i: &mut Item, found: &[Found], marked: bool) {
+/// What was decided on a point.
+fn settle(data: &Data, doc: &Document, i: &mut Item, found: &[Found], file: &State) {
     let t = &data.comments;
     let (before, old_reason) = (i.point.status, i.point.reason.clone());
     let (decided, reason) = match (i.comment, &i.point.comment) {
@@ -490,7 +548,7 @@ fn settle(data: &Data, doc: &Document, i: &mut Item, found: &[Found], marked: bo
                 (true, false) => (Status::Pending, old_reason.filter(|_| before == Status::Pending)),
             }
         }
-        (None, Some(_)) if marked => (Status::KeptCommentDeleted, None),
+        (None, Some(_)) if file.marked => (Status::KeptCommentDeleted, None),
         _ => (before, old_reason),
     };
     let today = i.point.print.map(|p| p == print(data, &i.point.rule, i.point.row.as_deref()));
@@ -521,6 +579,8 @@ fn settle(data: &Data, doc: &Document, i: &mut Item, found: &[Found], marked: bo
     let same_words = at.as_ref().is_some_and(|r| plain(&doc.text()[r.clone()]) == p.words);
     let paragraphs = || doc.walk.paragraphs.iter().map(|x| &doc.text()[x.text.clone()]);
     p.status = match () {
+        // The rule, the project or the type is another one now.
+        () if file.untouched => Status::RuleChanged,
         () if today == Some(false) && (p.words.is_empty() || same_words || paragraphs().any(|x| plain(x) == p.around)) => Status::RuleChanged,
         () if p.words.is_empty() || at.is_some() || paragraphs().any(|x| similar(x, &p.around)) => Status::Changed,
         () => Status::Deleted,

@@ -151,9 +151,14 @@ impl CommentTable {
         }
     }
 
-    /// Whether Nivid wrote a comment with this author name.
-    pub(super) fn is_own(&self, author: &str) -> bool {
-        [Kind::Rule, Kind::Legal, Kind::Suggestion, Kind::Missing].iter().any(|k| self.author(*k) == author)
+    /// Whether Nivid wrote this comment. Word can replace every author name with "Author" when
+    /// it saves a file, so the form of the text counts too.
+    pub(super) fn is_own(&self, c: &super::Existing) -> bool {
+        let known = |k: &Kind| self.author(*k) == c.author;
+        let title = |l: &str| l.rsplit_once(TITLE).is_some_and(|(_, label)| self.severities.iter().any(|s| s.label == label.trim()));
+        let source = self.labels.source.trim();
+        [Kind::Rule, Kind::Legal, Kind::Suggestion, Kind::Missing].iter().any(known)
+            || (c.text.lines().next().is_some_and(title) && c.text.lines().any(|l| l.trim_start().starts_with(source)))
     }
 
     /// 0 is the most serious.

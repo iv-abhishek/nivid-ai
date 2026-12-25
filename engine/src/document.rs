@@ -810,7 +810,10 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
         Some(p) => terms::pbg_beyond_obligations(data, p)?,
         None => usual_pbg_row(data),
     };
-    let needed = row.as_ref().map_or(0.0, |x| x.days);
+    // Where no binding row fits this buyer, the usual time still counts, but not as its rule.
+    let usual = usual_pbg_row(data);
+    let time_of = row.as_ref().or(usual.as_ref());
+    let needed = time_of.map_or(0.0, |x| x.days);
     for x in doc.readings(&t.pbg.validity) {
         let time = x.value.days();
         let relative = t.pbg.obligations.is_match(&x.after);
@@ -829,7 +832,7 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
         if beyond >= needed - terms::EPS {
             continue;
         }
-        let detail = match (&longest, &row) {
+        let detail = match (&longest, time_of) {
             (Some(l), _) => {
                 let (months, sum) = l.needed(needed);
                 format!("The PBG must be valid for at least {months} months ({sum}). Found: {}", x.shown)

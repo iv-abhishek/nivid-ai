@@ -308,3 +308,31 @@ fn training_for_key_personnel_is_not_a_clause_about_the_bidders_staff() {
         assert_eq!(of(text), 1, "{text}");
     }
 }
+
+#[test]
+fn a_hindi_sentence_does_not_pass_as_a_reference() {
+    let hindi = "\u{928}\u{93f}\u{935}\u{93f}\u{926}\u{93e}\u{915}\u{930}\u{94d}\u{924}\u{93e}";
+    let sentence = [hindi; 12].join(" ");
+    for text in [
+        format!("Order No. 12: the bidder shall follow \"{sentence}\""),
+        format!("Order No. 12 titled \"{sentence}\""),
+        format!("Order No. 12: the bidder shall follow \"{hindi} {hindi}\""),
+        format!("File No. 7/2026 {hindi}3{hindi} {hindi}5{hindi}"),
+        format!("\u{938}\u{902}\u{916}\u{94d}\u{92f}\u{93e} 5 {hindi}8GB{hindi} 16GB{hindi}"),
+        format!("Order No. 12 {hindi} titled \"{hindi}\""),
+    ] {
+        let f = non_english(&text);
+        assert!(f.iter().any(|f| f.blocks_publish), "{text}: {f:?}");
+    }
+    assert!(non_english(&format!("Order No. 12 titled \"{hindi} {hindi}\"")).iter().all(|f| !f.blocks_publish));
+}
+
+#[test]
+fn text_in_any_other_script_blocks() {
+    for text in ["\u{4fdd}\u{4fee}", "\u{413}\u{430}\u{440}\u{430}\u{43d}\u{442}\u{438}\u{44f}", "\u{e01}\u{e32}\u{e23}", "\u{30ab}\u{30e1}\u{30e9}", "\u{5d0}\u{5d1}"] {
+        assert!(non_english(text).iter().any(|f| f.blocks_publish), "{text}");
+    }
+    for text in ["4 \u{3a9} at 5 \u{b5}F \u{b1} 2 \u{b0}C \u{2264} \u{20b9} \u{2013} \u{2611} \u{201c}Caf\u{e9}\u{201d}", "\u{feff}Text \u{f0b7} item"] {
+        assert!(non_english(text).is_empty(), "{text}");
+    }
+}

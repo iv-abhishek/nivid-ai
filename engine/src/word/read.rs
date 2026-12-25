@@ -58,6 +58,11 @@ pub(super) struct Walk {
     pub marks: BTreeMap<usize, Range<usize>>,
     /// The pages that Nivid added, as bytes of the part, and the id of the file copy in them.
     pub own_pages: Vec<Range<usize>>,
+    /// The words on these pages, a paragraph each, and whether it stands in a table. The page
+    /// numbers are left out.
+    pub page_words: Vec<(String, bool)>,
+    /// The comments that people put on these pages.
+    pub page_comments: Vec<String>,
     pub file_id: Option<String>,
     /// Where pages can be added: before the last section settings of the body.
     pub end: Option<usize>,
@@ -277,6 +282,30 @@ pub(super) fn own_pages(prefix: &str, inside: &str) -> Option<String> {
     Some(tag.trim_start_matches('-').to_string())
 }
 
+/// Collects the words and the comments on the pages that Nivid added.
+pub(super) fn page_words(n: &Node, in_table: bool, out: &mut Walk) {
+    fn has(n: &Node, test: &dyn Fn(&Node) -> bool) -> bool {
+        test(n) || n.children.iter().any(|c| has(c, test))
+    }
+    match n.name.as_str() {
+        "sdtPr" => {}
+        "commentRangeStart" | "commentReference" => out.page_comments.extend(n.attr("id").map(str::to_string).filter(|id| !out.page_comments.contains(id))),
+        "p" => {
+            let is_number = |n: &Node| n.attr("instr").is_some_and(|i| i.contains("PAGEREF")) || (n.name == "instrText" && n.is_text("PAGEREF"));
+            let mut words = String::new();
+            n.words(&mut words);
+            if has(n, &|n| matches!(n.name.as_str(), "drawing" | "pict" | "object")) {
+                words += " (a picture)";
+            }
+            if !has(n, &is_number) {
+                out.page_words.push((words.trim().to_string(), in_table));
+            }
+            n.children.iter().for_each(|c| page_words(c, in_table, out));
+        }
+        name => n.children.iter().for_each(|c| page_words(c, in_table || name == "tbl", out)),
+    }
+}
+
 struct Walker<'a> {
     xml: &'a str,
     prefix: &'a str,
@@ -467,7 +496,8 @@ impl Walker<'_> {
                         }
                         Some("sdt") if own_pages(self.prefix, &xml[at..]).is_some() => {
                             self.out.file_id = own_pages(self.prefix, &xml[at..]).filter(|id| !id.is_empty());
-                            skip()?;
+                            let inner = skip()?;
+                            page_words(&Node::parse(&xml[inner])?, false, &mut self.out);
                             self.out.own_pages.push(from..reader.buffer_position() as usize);
                             continue;
                         }
@@ -669,6 +699,8 @@ pub struct Document {
     /// Text in headers, footers, footnotes and text boxes.
     pub(super) outside: String,
     comments: Vec<Existing>,
+    /// The id of a reply -> the id of the comment that it is under.
+    pub(super) above: HashMap<String, String>,
 }
 
 impl Document {
@@ -709,7 +741,8 @@ impl Document {
             Some(x) => existing(&Node::parse(&x)?, read("/commentsExtended")?.as_deref().map(Node::parse).transpose()?, &walk),
             None => Vec::new(),
         };
-        Ok(Document { package, main, link_base, comments_part, text_parts: seen, prefix: prefix_, namespace, walk, outside, comments, xml })
+        let above = comments.iter().filter_map(|c| Some((c.id.clone(), c.parent.clone()?))).collect();
+        Ok(Document { above, package, main, link_base, comments_part, text_parts: seen, prefix: prefix_, namespace, walk, outside, comments, xml })
     }
 
     /// The text as the checks read it: with list numbers, and a table row as "| a | b |".

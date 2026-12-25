@@ -115,6 +115,10 @@ impl Node {
         self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
 
+    pub fn is_text(&self, part: &str) -> bool {
+        self.text.contains(part)
+    }
+
     /// The `val` of a child, which is how Word stores most settings.
     pub fn val(&self, child: &str) -> Option<&str> {
         self.child(child)?.attr("val")
@@ -137,6 +141,22 @@ impl Node {
 
 pub(super) fn local(name: &str) -> String {
     name.rsplit(':').next().unwrap_or("").to_string()
+}
+
+/// Whether every element of a part is closed.
+pub(super) fn is_whole(xml: &str) -> bool {
+    let mut reader = Reader::from_str(xml);
+    let mut open = 0usize;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) if e.attributes().all(|a| a.is_ok()) => open += 1,
+            Ok(Event::Empty(e)) if e.attributes().all(|a| a.is_ok()) => {}
+            Ok(Event::Start(_) | Event::Empty(_)) | Err(_) => return false,
+            Ok(Event::End(_)) => open = open.saturating_sub(1),
+            Ok(Event::Eof) => return open == 0,
+            Ok(_) => {}
+        }
+    }
 }
 
 /// The value of an attribute, whatever its prefix.
@@ -188,18 +208,28 @@ pub struct Package {
 const LARGEST_PART: u64 = 200 * 1024 * 1024;
 
 impl Package {
+    /// The document itself. It must not be a template, and must not be able to hold macros.
     pub fn open(bytes: &[u8]) -> Result<Package, String> {
+        let p = Package::open_any(bytes)?;
+        let types = p.part("[Content_Types].xml")?.unwrap_or_default();
+        if ["macroEnabled.main+xml", "macroEnabledTemplate.main+xml", "wordprocessingml.template.main+xml"].iter().any(|t| types.contains(t)) {
+            return Err("This file is a template or can hold macros. Open it in Word and save it as .docx first.".into());
+        }
+        Ok(p)
+    }
+
+    /// Any Office file, such as a sheet in the document.
+    pub(super) fn open_any(bytes: &[u8]) -> Result<Package, String> {
         let bad = || "This is not a .docx file that Nivid can read. Open it in Word and save it as .docx, without a password.".to_string();
         ZipArchive::new(Cursor::new(bytes)).map_err(|_| bad())?;
         let p = Package { bytes: bytes.to_vec() };
-        match p.part("[Content_Types].xml")? {
-            None => Err(bad()),
-            // The type of the document itself. An embedded sheet may have macros of its own.
-            Some(types) if ["macroEnabled.main+xml", "macroEnabledTemplate.main+xml", "wordprocessingml.template.main+xml"].iter().any(|t| types.contains(t)) => {
-                Err("This file is a template or can hold macros. Open it in Word and save it as .docx first.".into())
-            }
-            Some(_) => Ok(p),
-        }
+        if p.part("[Content_Types].xml")?.is_none() { Err(bad()) } else { Ok(p) }
+    }
+
+    /// The name of a part as it is in the file, where only small and large letters differ.
+    pub(super) fn real_name(&self, name: &str) -> Option<String> {
+        let zip = ZipArchive::new(Cursor::new(&self.bytes)).ok()?;
+        zip.file_names().filter_map(|n| Some(n.ok()?.into_owned())).find(|n| n.eq_ignore_ascii_case(name))
     }
 
     /// Every part with its name, unpacked.
@@ -252,6 +282,7 @@ impl Package {
 
 /// One link from a part to another.
 pub struct Link {
+    pub id: String,
     pub kind: String,
     pub target: String,
 }
@@ -269,13 +300,13 @@ pub fn links(package: &Package, part: &str) -> Result<Vec<Link>, String> {
     let read = |n: &Node| {
         let inside = n.attr("TargetMode") != Some("External");
         inside.then_some(())?;
-        Some(Link { kind: n.attr("Type")?.to_string(), target: full_name(part, n.attr("Target")?) })
+        Some(Link { id: n.attr("Id").unwrap_or("").to_string(), kind: n.attr("Type")?.to_string(), target: full_name(part, n.attr("Target")?) })
     };
     Ok(root.children.iter().flat_map(|r| &r.children).filter_map(read).collect())
 }
 
 /// The full name of a part that `part` links to.
-pub(super) fn full_name(part: &str, target: &str) -> String {
+fn full_name(part: &str, target: &str) -> String {
     let dir = part.rsplit_once('/').map_or("", |(d, _)| d);
     let mut path: Vec<&str> = if target.starts_with('/') { Vec::new() } else { dir.split('/').filter(|s| !s.is_empty()).collect() };
     for step in target.split('/').filter(|s| !s.is_empty() && *s != ".") {

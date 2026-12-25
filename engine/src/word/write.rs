@@ -195,14 +195,15 @@ impl Document {
 }
 
 /// The help page and the summary, in a frame that Nivid can find again.
-fn pages(data: &Data, rows: &[Row], id: &str) -> String {
+pub(super) fn pages(data: &Data, rows: &[Row], id: &str) -> String {
     let t = &data.comments;
     let mut out = title(&t.help.title, true);
     t.help.lines.iter().for_each(|l| out += &line(l));
     out += &title(&t.summary.title, true);
     out += &if rows.is_empty() { line(&t.summary.none) } else { summary(data, rows) };
     let tag = if id.is_empty() { PAGES.to_string() } else { format!("{PAGES}-{id}") };
-    format!("<{P}sdt><{P}sdtPr><{P}alias {P}val=\"Nivid\"/><{P}tag {P}val=\"{tag}\"/></{P}sdtPr><{P}sdtContent>{out}</{P}sdtContent></{P}sdt>")
+    // People type at the end of a document. Their words must not land inside the frame.
+    format!("<{P}sdt><{P}sdtPr><{P}alias {P}val=\"Nivid\"/><{P}tag {P}val=\"{tag}\"/></{P}sdtPr><{P}sdtContent>{out}</{P}sdtContent></{P}sdt><{P}p/>")
 }
 
 pub(super) fn line(s: &str) -> String {

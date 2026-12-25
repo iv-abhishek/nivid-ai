@@ -5,7 +5,7 @@
 use super::read::{Document, own_pages};
 use super::round::{Change, ChangeKind};
 use super::write::MARK;
-use super::xml::{Do, UNUSUAL, Package, attribute, filter, full_name, links, links_of, local, pack};
+use super::xml::{Do, Link, Package, UNUSUAL, attribute, filter, is_whole, links, links_of, local, pack};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use regex::Regex;
@@ -30,13 +30,27 @@ fn only_reference<'a>(prefix: &str, inside: &'a str) -> Option<&'a str> {
     id.get(1..)?.split(['"', '\'']).next()
 }
 
+/// Whether a paragraph holds nothing but its look. `inside` starts after its tag.
+fn is_empty_paragraph(prefix: &str, inside: &str) -> bool {
+    let all = inside.split(&format!("</{prefix}p>")).next().unwrap_or("").trim();
+    let look = all.strip_prefix(&format!("<{prefix}pPr>")).and_then(|r| r.split_once(&format!("</{prefix}pPr>")));
+    all.is_empty() || look.is_some_and(|(look, rest)| rest.trim().is_empty() && !look.contains("sectPr"))
+}
+
 /// A part without the comments that `gone` names, Nivid's marks and Nivid's pages.
 fn without(xml: &str, prefix: &str, gone: &dyn Fn(&str) -> bool) -> Result<String, String> {
     let mut marks: HashSet<String> = HashSet::new();
+    let mut last_was_pages = false;
     filter(xml, |e, tag, after| {
         let name = local(e.name().as_ref());
+        let after_pages = std::mem::take(&mut last_was_pages);
         let drop = match name.as_str() {
-            "sdt" => own_pages(prefix, after).is_some(),
+            "sdt" => {
+                last_was_pages = own_pages(prefix, after).is_some();
+                last_was_pages
+            }
+            // The empty paragraph that Nivid puts after its pages.
+            "p" => after_pages && (tag.ends_with("/>") || is_empty_paragraph(prefix, after)),
             "commentRangeStart" | "commentRangeEnd" | "commentReference" => attribute(e, "id").is_some_and(|id| gone(&id)),
             "r" => !tag.ends_with("/>") && only_reference(prefix, after).is_some_and(gone),
             "bookmarkStart" => {
@@ -85,11 +99,14 @@ pub(super) fn strip(doc: &Document, gone: &HashSet<String>) -> Result<Vec<u8>, S
 pub(super) struct Seen {
     pub changes: Vec<Change>,
     pub notes: Vec<String>,
+    /// Fields that show a person or a folder. They cannot be published.
+    pub fields: Vec<String>,
 }
 
 /// Looks for open tracked changes, hidden text, and fields that can show a name or a folder.
 pub(super) fn scan(doc: &Document) -> Result<Seen, String> {
-    static FIELD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)^\s*(?:AUTHOR|LASTSAVEDBY|USERNAME|USERINITIALS|USERADDRESS|FILENAME|TEMPLATE)\b|[A-Z]:\\|\\\\\\\\\w|file:"#).expect("valid pattern"));
+    static PERSON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)^\s*(?:AUTHOR|LASTSAVEDBY|USERNAME|USERINITIALS|USERADDRESS)\b|^\s*FILENAME\b.*\\p\b|\b[A-Z]:\\|\\\\\\\\\w|file:"#).expect("valid pattern"));
+    static OTHER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\s*(?:FILENAME|TEMPLATE|DOCPROPERTY|DOCVARIABLE|TITLE|SUBJECT|KEYWORDS|COMMENTS|INFO)\b").expect("valid pattern"));
     let mut seen = Seen::default();
     let (mut hidden, mut fields): (Vec<String>, BTreeSet<String>) = (Vec::new(), BTreeSet::new());
     for name in &doc.text_parts {
@@ -102,6 +119,8 @@ pub(super) fn scan(doc: &Document) -> Result<Seen, String> {
         // The run that is open: whether it is hidden, and its hidden words.
         let mut runs: Vec<bool> = Vec::new();
         let mut last_hidden = false;
+        // The codes of the fields that are open. Word can cut a code in pieces.
+        let mut codes: Vec<Option<String>> = Vec::new();
         loop {
             let event = reader.read_event().map_err(|e| e.to_string())?;
             let (e, start) = match &event {
@@ -152,14 +171,29 @@ pub(super) fn scan(doc: &Document) -> Result<Seen, String> {
                 continue;
             }
             match tag {
+                // Nivid's own pages do not stay in the file.
+                "sdt" if start && own_pages(&prefix, &xml[reader.buffer_position() as usize..]).is_some() => {
+                    reader.read_to_end(e.name()).map_err(|e| e.to_string())?;
+                }
                 // The same text once more, for old versions of Word.
                 "Fallback" if start => {
                     reader.read_to_end(e.name()).map_err(|e| e.to_string())?;
                 }
                 "r" if start => runs.push(false),
                 "vanish" if !matches!(attribute(e, "val").as_deref(), Some("0" | "false" | "off")) => runs.iter_mut().last().into_iter().for_each(|r| *r = true),
-                "fldSimple" => fields.extend(attribute(e, "instr").filter(|i| FIELD.is_match(i))),
-                "instrText" if start => fields.extend(Some(super::xml::unescape(&reader.read_text(e.name()).map_err(|e| e.to_string())?)).filter(|i| FIELD.is_match(i))),
+                "fldSimple" => fields.extend(attribute(e, "instr")),
+                "fldChar" => match attribute(e, "fldCharType").as_deref() {
+                    Some("begin") => codes.push(Some(String::new())),
+                    Some("separate") => fields.extend(codes.last_mut().and_then(Option::take)),
+                    _ => fields.extend(codes.pop().flatten()),
+                },
+                "instrText" if start => {
+                    let part = super::xml::unescape(&reader.read_text(e.name()).map_err(|e| e.to_string())?);
+                    match codes.last_mut().and_then(Option::as_mut) {
+                        Some(code) => *code += &part,
+                        None => fields.extend([part]),
+                    }
+                }
                 "t" | "delText" if start => {
                     let words = super::xml::unescape(&reader.read_text(e.name()).map_err(|e| e.to_string())?);
                     let is_hidden = runs.last() == Some(&true);
@@ -180,84 +214,120 @@ pub(super) fn scan(doc: &Document) -> Result<Seen, String> {
     }
     let short = |s: &str| super::comments::shorten(s.trim(), 100);
     seen.notes.extend(hidden.iter().map(|h| format!("The file has hidden text that others can make visible: \"{}\"", short(h))));
-    seen.notes.extend(fields.iter().map(|f| format!("A field in the text can show a name or a folder of this computer. Please check it: {}", short(f))));
+    let (person, rest): (Vec<_>, Vec<_>) = fields.iter().partition(|f| PERSON.is_match(f));
+    seen.notes.extend(rest.iter().filter(|f| OTHER.is_match(f)).map(|f| format!("A field in the text shows something about the file, and can change or fail in the publish copy. Please check it: {}", short(f))));
+    seen.fields.extend(person.iter().map(|f| short(f)));
     Ok(seen)
 }
 
 // ---------- personal and machine data ----------
 
-/// The last part of the link types that lead to personal or machine data, or that only serve editing.
-const PERSONAL: [&str; 24] = [
-    "core-properties", "extended-properties", "custom-properties", "thumbnail", "classificationlabels", "customXml", "customXmlProps", "people", "comments",
-    "commentsExtended", "commentsIds", "commentsExtensible", "printerSettings", "attachedTemplate", "mailMergeSource", "mailMergeHeaderSource", "recipientData",
-    "glossaryDocument", "keyMapCustomizations", "attachedToolbars", "webextensiontaskpanes", "webextension", "origin", "userXmlData",
+/// The last part of the link types that lead to personal or machine data, or that only serve
+/// editing. In small letters and without hyphens, because the two forms of the format differ.
+const PERSONAL: [&str; 32] = [
+    "coreproperties", "extendedproperties", "customproperties", "thumbnail", "classificationlabels", "customxml", "customxmlprops", "people", "comments",
+    "commentsextended", "commentsids", "commentsextensible", "printersettings", "attachedtemplate", "mailmergesource", "mailmergeheadersource", "recipientdata",
+    "glossarydocument", "keymapcustomizations", "attachedtoolbars", "webextensiontaskpanes", "webextension", "origin", "userxmldata", "documenttasks",
+    "person", "threadedcomment", "commentauthors", "authors", "revisionheaders", "revisionlog", "usernames",
 ];
 
 /// Elements that hold such data, or that point to a part that goes.
-const ELEMENTS: [&str; 16] = [
+const ELEMENTS: [&str; 18] = [
     "rsids", "rsid", "docVars", "docId", "attachedTemplate", "mailMerge", "dataBinding", "printerSettings", "permStart", "permEnd", "commentRangeStart", "commentRangeEnd",
-    "commentReference", "attachedSchema", "documentTasks", "savePreviewPicture",
+    "commentReference", "attachedSchema", "documentTasks", "savePreviewPicture", "absPath", "fileSharing",
 ];
 
-/// The folder of a computer or of a network.
-static FOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:file:|[a-z]:[\\/]|\\\\|/(?:users|home|volumes)/)").expect("valid pattern"));
+/// The folder of a computer or of a network, also inside other words.
+static FOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)(?:^|[\s"'(=:])(?:file:|[a-z]:[\\/]|\\\\|/(?:users|home|volumes)/)"#).expect("valid pattern"));
 
 fn is_personal(kind: &str) -> bool {
-    kind.rsplit('/').next().is_some_and(|k| PERSONAL.contains(&k))
+    kind.rsplit('/').next().is_some_and(|k| PERSONAL.contains(&k.replace('-', "").to_lowercase().as_str()))
 }
 
 /// An embedded Office file, which has data of its own.
 fn is_office(name: &str) -> bool {
-    [".xlsx", ".docx", ".pptx", ".xlsm", ".docm", ".pptm", ".xlsb"].iter().any(|e| name.to_lowercase().ends_with(e))
-}
-
-fn is_picture(name: &str) -> bool {
-    [".png", ".jpg", ".jpeg"].iter().any(|e| name.to_lowercase().ends_with(e))
+    [".xlsx", ".docx", ".pptx", ".xlsm", ".docm", ".pptm", ".xlsb"].iter().any(|e| name.ends_with(e))
 }
 
 /// A Word file with nothing about the people and the computers that made it, and notes on what
 /// Nivid cannot clean.
 pub(super) fn clean(file: &[u8]) -> Result<(Vec<u8>, Vec<String>), String> {
-    let mut notes = Vec::new();
-    let out = clean_package(&Package::open(file)?, 0, &mut notes)?;
+    let (mut notes, mut unclear) = (Vec::new(), Vec::new());
+    let out = clean_package(&Package::open(file)?, 0, &mut notes, &mut unclear)?;
+    if !unclear.is_empty() {
+        notes.push(format!("The document holds pictures or objects that Nivid cannot clean. They can hold a name or a folder. Please check them: {}", unclear.join(", ")));
+    }
     Ok((out, notes))
 }
 
-fn clean_package(package: &Package, deep: usize, notes: &mut Vec<String>) -> Result<Vec<u8>, String> {
+/// The parts with this type, in small letters.
+fn of_type(package: &Package, kind: &str) -> Result<BTreeSet<String>, String> {
+    let types = package.part("[Content_Types].xml")?.unwrap_or_default();
+    let mut out = BTreeSet::new();
+    filter(&types, |e, _, _| {
+        if attribute(e, "ContentType").is_some_and(|t| t == kind) {
+            out.extend(attribute(e, "PartName").map(|p| p.trim_start_matches('/').to_lowercase()));
+        }
+        Do::Keep
+    })?;
+    Ok(out)
+}
+
+/// `unclear` gets the parts that Nivid cannot clean.
+fn clean_package(package: &Package, deep: usize, notes: &mut Vec<String>, unclear: &mut Vec<String>) -> Result<Vec<u8>, String> {
     const DEEPEST: usize = 3;
     if deep > DEEPEST {
         return Err(UNUSUAL.into());
     }
+    // Word links a drawing made by hand as if it were data.
+    let ink = of_type(package, "application/inkml+xml")?;
     // Only parts that a link leads to are kept, because no one can see the others.
+    // Names are compared in small letters, as Office does.
     let mut keep: BTreeSet<String> = BTreeSet::new();
+    let mut gone: BTreeMap<String, Gone> = BTreeMap::new();
     let mut next = vec![String::new()];
     while let Some(part) = next.pop() {
-        for l in links(package, &part)?.into_iter().filter(|l| !is_personal(&l.kind)) {
-            if keep.insert(l.target.clone()) {
-                next.push(l.target);
+        let all = links(package, &part)?;
+        let has_comments = all.iter().any(|l| l.kind.ends_with("/comments"));
+        let is_sheet = part.to_lowercase().contains("/worksheets/");
+        // The boxes of the comments of a sheet.
+        let goes = |l: &Link| (is_personal(&l.kind) && !ink.contains(&l.target.to_lowercase())) || (is_sheet && has_comments && l.kind.ends_with("/vmlDrawing"));
+        gone.insert(part.to_lowercase(), Gone(all.iter().filter(|l| goes(l)).map(|l| l.id.clone()).collect()));
+        for l in all.into_iter().filter(|l| !goes(l)) {
+            if keep.insert(l.target.to_lowercase()) {
+                next.push(package.real_name(&l.target).unwrap_or(l.target));
             }
         }
     }
     let lists: BTreeMap<String, String> = keep.iter().cloned().chain([String::new()]).map(|p| (links_of(&p), p)).collect();
+    let none = Gone::default();
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     for (name, raw) in package.all()? {
+        let small = name.to_lowercase();
         let raw = if name == "[Content_Types].xml" {
-            let known = |part: &str| keep.contains(part.trim_start_matches('/'));
+            let known = |part: &str| keep.contains(&part.trim_start_matches('/').to_lowercase());
             text(&name, raw, |x| filter(x, |e, _, _| if attribute(e, "PartName").is_some_and(|p| !known(&p)) { Do::Drop } else { Do::Keep }))?
-        } else if let Some(part) = lists.get(&name) {
-            text(&name, raw, |x| clean_links(x, part, notes))?
-        } else if !keep.contains(&name) {
+        } else if let Some(part) = lists.get(&small) {
+            text(&name, raw, |x| clean_links(x, gone.get(part).unwrap_or(&none), notes))?
+        } else if !keep.contains(&small) {
             continue;
-        } else if is_office(&name) {
+        } else if is_office(&small) {
             notes.push(format!("The document holds another Office file ({name}). Readers can open it. Please check what is in it."));
-            clean_package(&Package::open(&raw)?, deep + 1, notes)?
-        } else if is_picture(&name) {
-            clean_picture(&raw).unwrap_or(raw)
-        } else if name.to_lowercase().ends_with(".xml") {
-            text(&name, raw, clean_xml)?
+            match Package::open_any(&raw).and_then(|p| clean_package(&p, deep + 1, notes, unclear)) {
+                Ok(clean) => clean,
+                Err(_) => {
+                    unclear.push(name.clone());
+                    raw
+                }
+            }
+        } else if small.ends_with(".xml") || small.ends_with(".vml") {
+            text(&name, raw, |x| clean_xml(x, gone.get(&small).unwrap_or(&none)))?
+        } else if let Some(clean) = clean_picture(&raw) {
+            clean
         } else {
-            if name.to_lowercase().ends_with(".bin") {
-                notes.push(format!("The document holds an object that Nivid cannot look into ({name}). Please check it."));
+            // A font cannot name a person.
+            if !small.ends_with(".odttf") {
+                unclear.push(name.clone());
             }
             raw
         };
@@ -266,84 +336,117 @@ fn clean_package(package: &Package, deep: usize, notes: &mut Vec<String>) -> Res
     pack(out.iter().map(|(n, r)| (n.as_str(), r.as_slice())))
 }
 
+/// The ids of the links of a part that go.
+#[derive(Default)]
+struct Gone(BTreeSet<String>);
+
 fn text(name: &str, raw: Vec<u8>, change: impl FnOnce(&str) -> Result<String, String>) -> Result<Vec<u8>, String> {
     let s = String::from_utf8(raw).map_err(|_| format!("{name} is not in UTF-8. Open the file in Word, save it again and try once more."))?;
-    change(&s).map(String::into_bytes)
+    // Some programs write a sign for the encoding before the first element.
+    let new = change(s.strip_prefix('\u{feff}').unwrap_or(&s))?;
+    if is_whole(&new) { Ok(new.into_bytes()) } else { Err(UNUSUAL.into()) }
 }
 
-fn clean_links(xml: &str, part: &str, notes: &mut Vec<String>) -> Result<String, String> {
+fn clean_links(xml: &str, gone: &Gone, notes: &mut Vec<String>) -> Result<String, String> {
     static TARGET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\bTarget\s*=\s*(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
     filter(xml, |e, tag, _| {
-        if attribute(e, "Type").is_some_and(|k| is_personal(&k)) {
+        let outside = attribute(e, "TargetMode").as_deref() == Some("External");
+        if attribute(e, "Id").is_some_and(|id| gone.0.contains(&id)) || (outside && attribute(e, "Type").is_some_and(|k| is_personal(&k))) {
             return Do::Drop;
         }
-        let outside = attribute(e, "TargetMode").as_deref() == Some("External");
         match attribute(e, "Target").filter(|t| outside && FOLDER.is_match(t)) {
             Some(t) => {
                 notes.push(format!("A link led to a folder of this computer or network, and no longer does. Please check it: {t}"));
                 Do::Tag(TARGET.replace(tag, "Target=\"about:blank\"").into_owned())
             }
-            None => {
-                debug_assert!(outside || attribute(e, "Target").is_none_or(|t| !full_name(part, &t).is_empty()));
-                Do::Keep
-            }
+            None => Do::Keep,
         }
     })
 }
 
-fn clean_xml(xml: &str) -> Result<String, String> {
+fn clean_xml(xml: &str, gone: &Gone) -> Result<String, String> {
     static IDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\s(?:[\w.-]+:)?(?:rsid\w*|paraId|textId)\s*=\s*(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
-    static NAMES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(\s(?:name|descr|title)\s*=\s*)(?:"([^"]*)"|'([^']*)')"#).expect("valid pattern"));
+    static NAMES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(\s(?:[\w.-]+:)?(?:name|descr|title|alt|href|src)\s*=\s*)(?:"([^"]*)"|'([^']*)')"#).expect("valid pattern"));
+    static AUTHOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(\s[\w.-]+:(?:author|initials)\s*=\s*)(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
+    static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\s[\w.-]+:(?:date|dateUtc)\s*=\s*(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\sr:id\s*=\s*(?:"[^"]*"|'[^']*')"#).expect("valid pattern"));
     filter(xml, |e, tag, _| {
         let name = local(e.name().as_ref());
         if ELEMENTS.contains(&name.as_str()) {
             return Do::Drop;
         }
         let mut new = std::borrow::Cow::Borrowed(tag);
+        // It points to a part that is no longer there.
+        if !gone.0.is_empty() && e.attributes().flatten().any(|a| a.key.as_ref().starts_with("r:") && gone.0.contains(a.value.as_ref())) {
+            if name != "pageSetup" {
+                return Do::Drop;
+            }
+            new = LINK.replace_all(tag, "").into_owned().into();
+        }
         if tag.contains("rsid") || tag.contains("paraId") || tag.contains("textId") {
-            new = IDS.replace_all(tag, "").into_owned().into();
+            new = IDS.replace_all(&new, "").into_owned().into();
+        }
+        // The person behind a tracked change. Word needs a name there.
+        if tag.contains(":author") {
+            new = DATE.replace_all(&AUTHOR.replace_all(&new, "$1\"Author\""), "").into_owned().into();
         }
         // Word writes the folder of a picture as its name or description.
-        if name == "docPr" || name == "cNvPr" {
-            let is_folder = |c: &regex::Captures| FOLDER.is_match(c.get(2).or(c.get(3)).map_or("", |m| m.as_str()));
+        if FOLDER.is_match(tag) || tag.contains(":\\") {
+            let is_folder = |c: &regex::Captures| FOLDER.is_match(&super::xml::unescape(c.get(2).or(c.get(3)).map_or("", |m| m.as_str())));
             new = NAMES.replace_all(&new, |c: &regex::Captures| if is_folder(c) { format!("{}\"\"", &c[1]) } else { c[0].to_string() }).into_owned().into();
         }
         if new == tag { Do::Keep } else { Do::Tag(new.into_owned()) }
     })
 }
 
-/// A picture without the text, time and camera data in it. None: it cannot be read.
+/// A PNG or JPEG picture without the text, time and camera data in it, and without anything
+/// after its end. None: it is another kind, or it cannot be read.
 fn clean_picture(raw: &[u8]) -> Option<Vec<u8>> {
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
-    if raw.starts_with(PNG) {
+    if let Some(mut rest) = raw.strip_prefix(PNG) {
         let mut out = PNG.to_vec();
-        let mut rest = &raw[PNG.len()..];
-        while !rest.is_empty() {
+        loop {
             let size = u32::from_be_bytes(rest.get(..4)?.try_into().ok()?) as usize;
             // The size, the kind and the check sum take four bytes each.
             let chunk = rest.get(..size.checked_add(12)?)?;
             if ![b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"].iter().any(|k| &chunk[4..8] == k.as_slice()) {
                 out.extend_from_slice(chunk);
             }
+            if &chunk[4..8] == b"IEND" {
+                return Some(out);
+            }
             rest = &rest[chunk.len()..];
         }
-        return Some(out);
     }
     let mut rest = raw.strip_prefix(&[0xFF, 0xD8])?;
     let mut out = vec![0xFF, 0xD8];
     loop {
         let [0xFF, mark, ..] = *rest else { return None };
-        // The picture itself starts here.
-        if mark == 0xDA {
-            out.extend_from_slice(rest);
-            return Some(out);
+        match mark {
+            // Some programs fill the space between two parts.
+            0xFF => {
+                rest = &rest[1..];
+                continue;
+            }
+            0xD9 => {
+                out.extend_from_slice(&[0xFF, 0xD9]);
+                return Some(out);
+            }
+            _ => {}
         }
         let size = usize::from(u16::from_be_bytes(rest.get(2..4)?.try_into().ok()?));
-        let segment = rest.get(..size.checked_add(2)?)?;
-        // Camera data, Photoshop data and remarks.
-        if !matches!(mark, 0xE1 | 0xED | 0xFE) {
+        let mut end = size.checked_add(2)?;
+        // The picture itself runs up to the next sign that is not part of it.
+        if mark == 0xDA {
+            let inside = |w: &[u8]| w[0] != 0xFF || matches!(w[1], 0x00 | 0xD0..=0xD7 | 0xFF);
+            end += rest.get(end..)?.windows(2).position(|w| !inside(w))?;
+        }
+        let segment = rest.get(..end)?;
+        // Camera data, Photoshop data, remarks, and the list of further pictures in the file.
+        let is_list = mark == 0xE2 && segment[4..].starts_with(b"MPF");
+        if !matches!(mark, 0xE1 | 0xED | 0xFE) && !is_list {
             out.extend_from_slice(segment);
         }
-        rest = &rest[segment.len()..];
+        rest = &rest[end..];
     }
 }

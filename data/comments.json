@@ -62,7 +62,7 @@
     "kept_no_reason": "Kept – reason not recorded",
     "kept_comment_deleted": "Kept – comment deleted, reason not recorded",
     "deleted": "Deleted",
-    "rule_changed": "Closed – the rule has changed"
+    "rule_changed": "Closed – the rule or the project details changed"
   },
   "again": {
     "words": "The words were changed, but the point is still there.",
