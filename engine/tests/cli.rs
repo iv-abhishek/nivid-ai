@@ -48,3 +48,11 @@ fn a_mistake_in_the_file_stops_with_a_message() {
         assert!(!out.stderr.is_empty(), "{name}");
     }
 }
+
+#[test]
+fn the_help_says_which_type_fits_supply_with_installation() {
+    for command in ["review", "check-text"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_nivid-engine")).args([command, "--help"]).output().unwrap();
+        assert!(String::from_utf8_lossy(&out.stdout).contains("Use turnkey for supply with installation"), "{command}");
+    }
+}

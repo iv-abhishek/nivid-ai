@@ -75,7 +75,7 @@ enum Cmd {
     /// Check a document's text (plain text file) for rule findings
     CheckText {
         file: PathBuf,
-        /// Procurement type, e.g. goods or services. Needed for the wrong-type clause check
+        /// Procurement type, e.g. goods or services. Use turnkey for supply with installation, such as a fitted lab. Needed for the wrong-type clause check
         #[arg(long = "type")]
         kind: Option<String>,
         /// The project file, to compare its figures with the text and to know the buyer
@@ -88,7 +88,7 @@ enum Cmd {
         /// Name of the copy. Without it, "- Nivid file copy" is added to the name of your file
         #[arg(long)]
         out: Option<PathBuf>,
-        /// Procurement type, e.g. goods or services. Needed for the wrong-type clause check
+        /// Procurement type, e.g. goods or services. Use turnkey for supply with installation, such as a fitted lab. Needed for the wrong-type clause check
         #[arg(long = "type")]
         kind: Option<String>,
         /// The project file, to compare its figures with the text and to check its terms
