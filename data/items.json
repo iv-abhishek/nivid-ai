@@ -1,5 +1,5 @@
 {
-  "_about": "The item library: what to ask for in the specification of an item. A value is a suggestion from the reference RFPs. The officer confirms each item, and can change, leave out or add any line. No value: the sources give no measure, or it depends on the project, so the officer is asked. compare: a figure is the least, the most, or a range. Text is printed as it is. seen: what the sources ask for, where they differ. sources: how many files have the item, and how many of them are independent of each other. gem_category: the name as it stands in stored GeM bids, with the date it was read; it is a hint, not a confirmed match. No brand, buyer, place, number of pieces, cost or guarantee period of a project belongs here.",
+  "_about": "The item library: what to ask for in the specification of an item. A value is a suggestion from the reference RFPs. The officer confirms each item, and can change, leave out or add any line. No value: the sources give no measure, or it depends on the project, so the officer is asked. The code to confirm an entry comes from its content, so a changed entry asks again. compare: a figure is the least, the most, or a range. Text is printed as it is. seen: what the sources ask for, where they differ. sources: how many files have the item, and how many of them are independent of each other. gem_category: the name as it stands in stored GeM bids, with the date it was read; it is a hint, not a confirmed match. No brand, buyer, place, number of pieces, cost or guarantee period of a project belongs here.",
   "version": "2026-12-26",
   "texts": {
     "item": "Item {n}: {item}. Quantity: {quantity} {unit}",
@@ -16,6 +16,7 @@
     "price_columns": ["No.", "Item", "Quantity", "Unit", "Unit price (Rs.)", "Tax (percent)", "Total with tax (Rs.)"],
     "compare": {"at_least": "At least {value}", "at_most": "At most {value}", "range": "{value}, or wider"},
     "changed": "The library entry for '{item}' has changed since you confirmed it. Look at it again.",
+    "one_source": "The suggestions for '{item}' come from one source only. Look at each line.",
     "gem_category": "GeM category for '{item}': stored bids use \"{category}\" (read on {date}). Check that it fits.",
     "no_gem_category": "GeM category for '{item}': not confirmed. Choose it on GeM."
   },
@@ -130,9 +131,9 @@
       {"id": "capacity", "label": "Capacity", "compare": "at_least", "unit": "kVA", "seen": "1 to 80 kVA"},
       {"id": "type", "label": "Type", "value": "True online, with double conversion and pure sine wave output"},
       {"id": "phases", "label": "Phases", "seen": "Single-phase input and output up to 10 kVA; three-phase at 80 kVA"},
-      {"id": "input_voltage", "label": "Input voltage", "compare": "range", "unit": "V", "value": [160, 280]},
+      {"id": "input_voltage", "label": "Input voltage", "compare": "range", "unit": "V", "seen": "160 to 280 V, for a unit of 1 kVA"},
       {"id": "output_voltage", "label": "Output voltage", "value": "230 V for each phase, within 2% above or below"},
-      {"id": "backup", "label": "Backup time at full load", "compare": "at_least", "unit": "minutes", "value": 30, "seen": "15 to 30 minutes"},
+      {"id": "backup", "label": "Backup time at full load", "compare": "at_least", "unit": "minutes", "value": 15, "seen": "15 to 30 minutes"},
       {"id": "battery", "label": "Battery", "value": "Sealed and free of maintenance, with rack and connections"},
       {"id": "protection", "label": "Protection", "value": "Against overload, short circuit, deep discharge and surges"},
       {"id": "display", "label": "Display", "value": "Shows load, battery and faults"},
@@ -153,10 +154,10 @@
       {"id": "yield", "label": "Pages from one black cartridge or bottle", "compare": "at_least", "unit": "pages", "value": 1500},
       {"id": "consumables", "label": "Ink or toner", "value": "A first full set is supplied with the printer"}
     ]},
-    {"id": "web_camera", "name": "Web camera", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Video Conferencing Camera / Web Camera", "read_on": "2026-12-26"}, "sources": {"files": 8, "independent": 2}, "parameters": [
+    {"id": "web_camera", "name": "Web camera", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Video Conferencing Camera / Web Camera", "read_on": "2026-12-26"}, "sources": {"files": 9, "independent": 2}, "parameters": [
       {"id": "resolution", "label": "Video resolution", "value": "At least 1920 x 1080 pixels"},
       {"id": "frame_rate", "label": "Frame rate", "compare": "at_least", "unit": "frames per second", "value": 30},
-      {"id": "view", "label": "Field of view", "compare": "at_least", "unit": "degrees", "value": 90},
+      {"id": "view", "label": "Field of view", "compare": "at_least", "unit": "degrees", "seen": "90 degrees, in one source"},
       {"id": "microphone", "label": "Microphone", "value": "Built in, two microphones, with noise reduction"},
       {"id": "connection", "label": "Connection", "value": "USB, works without extra software"},
       {"id": "mount", "label": "Mounting", "value": "With a mount for the screen it is used with"}
@@ -166,22 +167,22 @@
       {"id": "layout", "label": "Keyboard layout", "value": "Standard English layout"},
       {"id": "batteries", "label": "Batteries", "value": "Supplied with the set"}
     ]},
-    {"id": "computer_table", "name": "Computer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Computer Table", "read_on": "2026-12-26"}, "sources": {"files": 1, "independent": 1}, "standards": ["IS 12406 or IS 12823, Grade II, or equivalent"], "parameters": [
-      {"id": "height", "label": "Height", "compare": "at_least", "unit": "mm", "value": 725},
-      {"id": "width", "label": "Width", "compare": "at_least", "unit": "mm", "value": 600},
+    {"id": "computer_table", "name": "Computer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Computer Table", "read_on": "2026-12-26"}, "sources": {"files": 2, "independent": 1}, "standards": ["IS 12406 or IS 12823, Grade II, or equivalent"], "parameters": [
+      {"id": "height", "label": "Height", "compare": "at_least", "unit": "mm", "value": 725, "seen": "725 to 750 mm"},
+      {"id": "width", "label": "Width", "compare": "at_least", "unit": "mm", "value": 600, "seen": "600 to 750 mm"},
       {"id": "depth", "label": "Depth", "compare": "at_least", "unit": "mm", "value": 450},
       {"id": "keyboard_tray", "label": "Keyboard tray", "value": "Sliding tray"},
       {"id": "material", "label": "Material", "value": "Board of medium density fibre or pre-laminated particle board"}
     ]},
-    {"id": "printer_table", "name": "Printer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "standards": ["IS 12406 or IS 12823, Grade II, or equivalent"], "parameters": [
+    {"id": "printer_table", "name": "Printer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 2, "independent": 1}, "standards": ["IS 12406 or IS 12823, Grade II, or equivalent"], "parameters": [
       {"id": "height", "label": "Height", "compare": "at_least", "unit": "mm", "value": 725},
       {"id": "width", "label": "Width", "compare": "at_least", "unit": "mm", "value": 600},
       {"id": "depth", "label": "Depth", "compare": "at_least", "unit": "mm", "value": 450},
       {"id": "material", "label": "Material", "value": "Board of medium density fibre or pre-laminated particle board"}
     ]},
-    {"id": "chair", "name": "Chair for a computer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
-      {"id": "type", "label": "Type", "value": "Moulded chair without arms"},
-      {"id": "material", "label": "Material", "value": "Plastic"},
+    {"id": "chair", "name": "Chair for a computer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 2, "independent": 1}, "parameters": [
+      {"id": "type", "label": "Type", "value": "Without arms"},
+      {"id": "material", "label": "Material", "seen": "Moulded plastic; metal frame with a cushion"},
       {"id": "load", "label": "Load it carries", "compare": "at_least", "unit": "kg"}
     ]},
     {"id": "wifi_router", "name": "Wi-Fi router", "group": "network", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 2, "independent": 1}, "standards": ["MTCTE certificate, if it is mandatory for this product"], "parameters": [
@@ -405,13 +406,13 @@
       {"id": "operating_system", "label": "Operating system", "value": "A version that its maker still supports"},
       {"id": "updates", "label": "Security updates from the date of supply", "compare": "at_least", "unit": "months", "value": 36},
       {"id": "screen", "label": "Screen size", "compare": "at_least", "unit": "inch", "value": 6.5},
-      {"id": "resolution", "label": "Resolution", "value": "At least 1600 x 720 pixels"},
-      {"id": "refresh", "label": "Refresh rate", "compare": "at_least", "unit": "Hz", "value": 90},
-      {"id": "brightness", "label": "Brightness", "compare": "at_least", "unit": "nits", "value": 450},
+      {"id": "resolution", "label": "Resolution", "seen": "1600 x 720 pixels"},
+      {"id": "refresh", "label": "Refresh rate", "compare": "at_least", "unit": "Hz", "seen": "90 Hz"},
+      {"id": "brightness", "label": "Brightness", "compare": "at_least", "unit": "nits", "seen": "450 nits"},
       {"id": "glass", "label": "Front glass", "value": "Toughened glass"},
       {"id": "housing", "label": "Protection against dust and water", "value": "IP54"},
-      {"id": "rear_camera", "label": "Rear camera", "compare": "at_least", "unit": "megapixels", "value": 50},
-      {"id": "front_camera", "label": "Front camera", "compare": "at_least", "unit": "megapixels", "value": 8},
+      {"id": "rear_camera", "label": "Rear camera", "compare": "at_least", "unit": "megapixels", "seen": "50 megapixels"},
+      {"id": "front_camera", "label": "Front camera", "compare": "at_least", "unit": "megapixels", "seen": "8 megapixels"},
       {"id": "location", "label": "Location", "value": "GPS and at least one more satellite system"},
       {"id": "network", "label": "Mobile network", "value": "5G on the bands used in India, and 4G with voice"},
       {"id": "sim", "label": "SIM cards", "value": "Two, both with 4G voice"},
@@ -419,7 +420,7 @@
       {"id": "fingerprint", "label": "Unlocking", "value": "Fingerprint"},
       {"id": "battery", "label": "Battery", "compare": "at_least", "unit": "mAh", "value": 5000},
       {"id": "charging", "label": "Charging power", "compare": "at_least", "unit": "W", "value": 15},
-      {"id": "languages", "label": "Languages", "value": "English and Hindi, for display and keyboard"},
+      {"id": "languages", "label": "Languages for display and keyboard", "seen": "English and Hindi"},
       {"id": "management", "label": "Device management", "value": "The phones can be managed from one place, with work data kept apart"},
       {"id": "accessories", "label": "Accessories", "value": "Charger, cable, back cover and screen protector"}
     ]},

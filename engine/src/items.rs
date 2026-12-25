@@ -26,6 +26,7 @@ pub(crate) struct ItemTexts {
     pub price_columns: Vec<String>,
     compare: BTreeMap<Compare, String>,
     changed: String,
+    one_source: String,
     gem_category: String,
     no_gem_category: String,
 }
@@ -45,6 +46,8 @@ pub enum SpecValue {
     Figure(f64),
     Range([f64; 2]),
     Text(String),
+    /// Of no use. It is kept so that the error can name the item.
+    Other(serde_json::Value),
 }
 
 /// `data/items.json`.
@@ -69,8 +72,10 @@ pub struct LibraryItem {
     pub group: String,
     pub kind: ItemKind,
     pub unit: String,
-    /// The officer confirms this version.
     pub version: String,
+    /// What the officer gives to confirm the entry. It is made from the content, so it changes with each change.
+    #[serde(skip_deserializing)]
+    pub confirm: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gem_category: Option<GemCategory>,
     pub sources: Sources,
@@ -132,7 +137,7 @@ pub struct Specification {
     /// The unit in which the item is counted, if it is not that of the library.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
-    /// The version of the library entry that the officer has confirmed.
+    /// The code of the library entry that the officer has confirmed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub confirmed: Option<String>,
     /// By parameter: the officer's value in place of the suggestion.
@@ -185,9 +190,19 @@ fn cell(at: &str, text: &str) -> Result<String, String> {
     if text.contains('|') { Err(format!("{at}: the text cannot hold the sign '|'")) } else { Ok(one_line(text)) }
 }
 
+impl LibraryItem {
+    /// The id, and a number from all that a document would show of the entry (FNV-1a, the same on every machine).
+    fn code(&self) -> String {
+        let lines: Vec<_> = self.parameters.iter().map(|p| (&p.id, &p.label, p.compare, &p.unit, &p.value)).collect();
+        let shown = serde_json::json!([self.unit, self.standards, lines]).to_string();
+        let sum = shown.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+        format!("{}@{sum:08x}", self.id)
+    }
+}
+
 impl Library {
     pub(crate) fn parse(json: &str) -> Result<Library, String> {
-        let lib: Library = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let mut lib: Library = serde_json::from_str(json).map_err(|e| e.to_string())?;
         draft::unique("items", lib.items.iter().map(|i| &i.id))?;
         for c in [Compare::AtLeast, Compare::AtMost, Compare::Range] {
             if !lib.texts.compare.get(&c).is_some_and(|t| t.contains("{value}")) {
@@ -212,6 +227,9 @@ impl Library {
                 lib.words(at, &p.label, p.value.as_ref(), p.compare, p.unit.as_deref())?;
             }
         }
+        for i in &mut lib.items {
+            i.confirm = i.code();
+        }
         Ok(lib)
     }
 
@@ -231,9 +249,11 @@ impl Library {
         }
         let figure = match (value, compare) {
             (None, _) => return Ok(None),
+            (Some(SpecValue::Other(v)), _) => return Err(format!("{at}: '{v}' is not a value. Give a text, a figure or two figures")),
+            (Some(SpecValue::Text(t)), Some(_)) if t.trim().parse::<f64>().is_ok() => return Err(format!("{at}: give the figure {} without quotation marks, so that its limit and unit are printed", t.trim())),
             (Some(SpecValue::Text(t)), _) => return Ok(Some(cell(&at, t)?).filter(|t| !t.is_empty())),
-            (Some(SpecValue::Figure(x)), Some(Compare::AtLeast | Compare::AtMost)) if *x > 0.0 => plain(*x, 4),
-            (Some(SpecValue::Range([from, to])), Some(Compare::Range)) if from < to => format!("{} to {}", plain(*from, 4), plain(*to, 4)),
+            (Some(SpecValue::Figure(x)), Some(Compare::AtLeast | Compare::AtMost)) if *x > 0.0 && plain(*x, 4) != "0" => plain(*x, 4),
+            (Some(SpecValue::Range([from, to])), Some(Compare::Range)) if from < to && plain(*from, 4) != plain(*to, 4) => format!("{} to {}", plain(*from, 4), plain(*to, 4)),
             _ => return Err(format!("{at}: a figure needs 'compare' (at_least or at_most) and is more than zero; a range needs 'compare': 'range' and two figures, the lower one first")),
         };
         let gap = if unit == Some("%") { "" } else { " " };
@@ -249,6 +269,13 @@ impl Library {
         }
         if let Some(name) = p.specifications.keys().find(|n| !p.items.contains_key(*n)) {
             return Err(format!("The specification of '{name}' has no item with this name in the list of items"));
+        }
+        // Names that look the same would give lines that the bidder cannot tell apart.
+        let mut names: BTreeMap<String, &String> = BTreeMap::new();
+        for name in p.items.keys() {
+            if let Some(other) = names.insert(one_line(name).to_lowercase(), name) {
+                return Err(format!("The items '{other}' and '{name}' have the same name. Give each its own name"));
+            }
         }
         let none = Specification::default();
         p.items.iter().map(|(name, quantity)| self.item(name, *quantity, p.specifications.get(name).unwrap_or(&none))).collect()
@@ -298,9 +325,12 @@ impl Library {
         }
         let unit = spec.unit.clone().or_else(|| entry.map(|e| e.unit.clone())).ok_or_else(|| open(&t.unit, &t.unit_question));
         let mut notes = Vec::new();
-        let unconfirmed = entry.is_some_and(|e| spec.confirmed.as_ref() != Some(&e.version));
+        let unconfirmed = entry.is_some_and(|e| spec.confirmed.as_ref() != Some(&e.confirm));
         if unconfirmed && spec.confirmed.is_some() {
             notes.push(named(&t.changed, name, ""));
+        }
+        if unconfirmed && entry.is_some_and(|e| e.sources.independent == 1) {
+            notes.push(named(&t.one_source, name, ""));
         }
         Ok(ItemSpec { name: one_line(name), quantity: plain(quantity, 4), unit, rows, unconfirmed, notes })
     }

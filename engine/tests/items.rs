@@ -33,7 +33,7 @@ impl Kit {
     }
 
     fn version(&self, id: &str) -> String {
-        self.library().items.iter().find(|i| i.id == id).unwrap().version.clone()
+        self.library().items.iter().find(|i| i.id == id).unwrap().confirm.clone()
     }
 }
 
@@ -57,7 +57,7 @@ fn two_items(k: &Kit) -> Value {
         2.0,
         json!({"Desktop for the lab": 20, "Reading stand": 7}),
         json!({
-            "Desktop for the lab": {"item": "desktop_computer", "confirmed": entry.version, "values": values},
+            "Desktop for the lab": {"item": "desktop_computer", "confirmed": entry.confirm, "values": values},
             "Reading stand": {"unit": "Nos.", "rows": [{"label": "Load it carries", "value": 12, "unit": "kg", "compare": "at_least"}, {"label": "Finish", "value": "Smooth, without sharp edges"}]},
         }),
     )
@@ -164,7 +164,7 @@ fn t2_the_library_holds_no_brand_buyer_place_quantity_or_price() {
 fn every_item_of_the_library_gives_a_draft_without_a_finding_of_its_own() {
     let k = Kit::new();
     for i in &k.library().items {
-        let d = k.draft(&project(2.0, json!({&i.name: 3}), json!({&i.name: {"item": i.id, "confirmed": i.version}}))).unwrap();
+        let d = k.draft(&project(2.0, json!({&i.name: 3}), json!({&i.name: {"item": i.id, "confirmed": i.confirm}}))).unwrap();
         let bad: Vec<_> = d.findings.iter().filter(|f| SPEC_CHECKS.contains(&f.rule.as_str()) || ["R009", "R010", "R012", "R015", "R020", "R021", "R025"].contains(&f.rule.as_str())).map(|f| (&f.rule, &f.detail)).collect();
         assert!(bad.is_empty(), "{}: {bad:?}", i.id);
         let empty = i.parameters.iter().filter(|p| p.value.is_none()).count();
@@ -203,10 +203,79 @@ fn t3_a_starting_value_that_is_not_confirmed_is_marked_and_blocks() {
 }
 
 #[test]
+fn a_mark_that_is_half_deleted_or_typed_again_still_counts() {
+    let k = Kit::new();
+    let hits = |text: &str| check_marks(&k.data, text).into_iter().filter(|f| f.blocks_publish).map(|f| f.rule).collect::<Vec<_>>();
+    for (rule, text) in [
+        ("R025", "[Not confirmed]"),
+        ("R025", "[Not confirmed: specification]"),
+        ("R025", "Quantity: 2 Nos. Not confirmed"),
+        ("R025", "Quantity: 2 Nos. Not confirmed: specification"),
+        ("R025", "Not confirmed - specification of Desk"),
+        ("R025", "[Not confirmed yet: specification of X]"),
+        ("R025", "[Not confirmed: specifications of X]"),
+        ("R025", "[Not confirmed: the specification of X]"),
+        ("R025", "[Not\u{a0}confirmed: specification of X]"),
+        ("R022", "| 3 | Processor cores | [Missing] |"),
+        ("R022", "| 3 | Processor cores | Missing: Processor cores |"),
+        ("R022", "| 3 | Processor cores | missing - Processor cores |"),
+        ("R022", "| Desk | Load: Missing: specification of Desk: Load |  |"),
+        ("R022", "[Missing: specification of Desk: Load"),
+    ] {
+        assert_eq!(hits(text), [rule], "{text}");
+    }
+    for text in [
+        "A bid with a missing specification of an item is rejected.",
+        "The specification is missing: specification of the pump",
+        "Missing: damaged goods are replaced within 7 days.",
+        "| Item | Missing | Not confirmed | Remarks |",
+        "| 2 | Missing items | Replaced within 7 days |",
+        "The dates are not confirmed.",
+        "If the order is not confirmed within 3 days, it ends.",
+    ] {
+        assert!(hits(text).is_empty(), "{text}: {:?}", hits(text));
+    }
+}
+
+#[test]
+fn a_confirmation_holds_for_one_entry_only() {
+    let k = Kit::new();
+    let mut p = two_items(&k);
+    p["specifications"]["Desktop for the lab"] = json!({"item": "server", "confirmed": k.version("desktop_computer")});
+    assert!(k.draft(&p).unwrap().text().contains("[Not confirmed: specification of Desktop for the lab]"));
+    // The code comes from the content, also if nobody changed the version.
+    let to = std::env::temp_dir().join(format!("nivid-items-code-{}", std::process::id()));
+    fs::create_dir_all(to.join("templates")).unwrap();
+    for f in ["templates/sections.json", "templates/slots.json", "clauses.json"] {
+        fs::copy(dir().join(f), to.join(f)).unwrap();
+    }
+    let mut v: Value = serde_json::from_str(&fs::read_to_string(dir().join("items.json")).unwrap()).unwrap();
+    let mut code = |edit: &dyn Fn(&mut Value)| {
+        edit(&mut v["items"][0]);
+        fs::write(to.join("items.json"), v.to_string()).unwrap();
+        Templates::load(&k.data, &to).unwrap().library.items[0].confirm.clone()
+    };
+    let first = code(&|_| {});
+    assert_eq!(first, k.library().items[0].confirm);
+    assert_eq!(code(&|i| i["note"] = json!("Another remark")), first, "a remark is not in the document");
+    assert_ne!(code(&|i| i["parameters"][0]["label"] = json!("Another label")), first);
+}
+
+#[test]
+fn suggestions_from_one_source_say_so_until_they_are_confirmed() {
+    let k = Kit::new();
+    let mut p = two_items(&k);
+    let said = |p: &Value| k.draft(p).unwrap().notes.iter().any(|n| n.contains("one source only") && n.contains("Desktop for the lab"));
+    assert!(!said(&p));
+    p["specifications"]["Desktop for the lab"].as_object_mut().unwrap().remove("confirmed");
+    assert!(said(&p));
+}
+
+#[test]
 fn a_confirmation_ends_when_the_library_entry_changes() {
     let k = Kit::new();
     let mut p = two_items(&k);
-    p["specifications"]["Desktop for the lab"]["confirmed"] = json!("2020-01-01");
+    p["specifications"]["Desktop for the lab"]["confirmed"] = json!("desktop_computer@00000000");
     let d = k.draft(&p).unwrap();
     assert!(d.text().contains("[Not confirmed: specification of Desktop for the lab]"));
     assert!(d.notes.iter().any(|n| n.contains("Desktop for the lab") && n.contains("changed")), "{:?}", d.notes);
@@ -319,6 +388,12 @@ fn t6_each_check_finds_its_case_and_leaves_a_clean_one() {
         ("R028", "Weight", "4.2 kg"),
         ("R028", "Screen size", "65 inch"),
         ("R028", "Dimensions", "600 x 450 x 725 mm"),
+        ("R026", "Processor", "intel core i5"),
+        ("R026", "Processor", "i5-13400 or higher"),
+        ("R028", "Monitor size", "21.5 inch"),
+        ("R028", "Display", "65 inch"),
+        ("R028", "Weight (kg)", "4.2"),
+        ("R029", "Certificates", "CE certified"),
         ("R029", "Certificates", "CE and FCC"),
         ("R029", "Certificates", "UL listed"),
     ];
@@ -344,6 +419,15 @@ fn t6_each_check_finds_its_case_and_leaves_a_clean_one() {
         ("Output voltage", "230 V"),
         ("Paper size", "A4 and Legal"),
         ("Front glass", "Gorilla Glass 3 or equivalent"),
+        ("Weight", "Not exceeding 5 kg"),
+        ("Weight", "Should not exceed 5 kg"),
+        ("Weight", "Less than 5 kg"),
+        ("Weight", "5 kg or under"),
+        ("Weight", "5 kg +/- 5%"),
+        ("Screen size", "55 inch or bigger"),
+        ("Screen size", "65 inch+"),
+        ("Approval", "By the CE, PWD"),
+        ("Works", "Doors and Windows 12 Nos."),
         ("Works with", "Windows and Android"),
         ("App", "For Android and iOS"),
     ];
@@ -403,6 +487,11 @@ fn t7_an_unknown_id_in_the_project_is_refused_and_named() {
         (row(json!({"label": "Load", "value": "a | b"})), "Load"),
         (row(json!({"label": " ", "value": "x"})), "label"),
         (one(json!({"item": "desktop_computer", "rows": [{"label": "Memory", "value": "x"}]})), "Memory"),
+        (row(json!({"label": "Load", "value": true})), "Load"),
+        (row(json!({"label": "Load", "value": [1, 2, 3], "compare": "range"})), "Load"),
+        (row(json!({"label": "Load", "value": 0.000001, "unit": "kg", "compare": "at_least"})), "Load"),
+        (row(json!({"label": "Load", "value": "4", "unit": "kg", "compare": "at_least"})), "Load"),
+        (k.draft(&project(2.0, json!({"X": 1, "x ": 2}), json!({"X": {"unit": "Nos."}}))).unwrap_err(), "'x '"),
         (k.draft(&project(2.0, json!({"A": 1}), json!({"B": {"unit": "Nos."}}))).unwrap_err(), "'B'"),
         (k.draft(&project(2.0, json!({"A [x]": 1}), json!({"A [x]": {"unit": "Nos."}}))).unwrap_err(), "A [x]"),
     ];

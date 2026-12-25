@@ -373,7 +373,7 @@ fn print_library(l: &Library) {
     for (group, items) in l.by_group() {
         println!("\n{group}");
         for i in items {
-            println!("\n  {} ({}), version {}, in {} file(s), {} of them independent", i.id, i.name, i.version, i.sources.files, i.sources.independent);
+            println!("\n  {} ({}), to confirm: {}, version {}, in {} file(s), {} of them independent", i.id, i.name, i.confirm, i.version, i.sources.files, i.sources.independent);
             for p in &i.parameters {
                 let seen = p.seen.as_ref().map(|s| format!(" (sources: {s})")).unwrap_or_default();
                 println!("    {}: {} = {}{seen}", p.id, p.label, l.suggestion(p).unwrap_or_else(|| "to be entered".into()));
