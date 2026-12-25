@@ -58,6 +58,7 @@ An agent that did not write the code reviewed it.
 - Word in another language may write its own word for "Author" when it takes names out of a file. Nivid then takes its comments for the officer's, lists them, and does not delete them.
 - About 2,000 replies in one file take several seconds.
 - French or another language in Latin letters, and Greek, are not detected. Greek signs are common in specifications.
+- A short Hindi sentence in quotes right after an order number is taken for a title (R012). It gets an advisory comment and does not block the publish copy. Accepted on 26.12.2026.
 - The record file holds text of the document and is not encrypted. It stays beside the document until encrypted project storage is built.
 
 ## For the owner
