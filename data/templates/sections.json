@@ -4,7 +4,8 @@
   "types": ["goods", "turnkey"],
   "no_template": "No template yet – needs reference RFPs of this type",
   "words_per_page": 350,
-  "texts": {"pointer": "On the following, the General Terms and Conditions of GeM apply: {labels}.", "not_confirmed": "[Check: GTC cover not confirmed: {labels}]", "not_verified": "[Not verified: {labels}]", "not_written": "[Text not written yet]", "missing": "[Missing: {labels}]", "not_due": "Not required", "see": "See {labels}."},
+  "texts": {"pointer": "On the following, the General Terms and Conditions of GeM apply: {labels}.", "not_confirmed": "[Check: GTC cover not confirmed: {labels}]", "not_verified": "[Not verified: {labels}]", "not_written": "[Text not written yet]", "missing": "[Missing: {labels}]", "not_due": "Not required", "see": "See {labels}.",
+    "page": "Page {page} of {pages}"},
   "fixed_order": {"T0": ["requirement_note", "schedule_specs", "delivery", "warranty", "short_atc", "short_terms"]},
   "parts": [
     {"id": "front", "title": "Front matter", "sections": [

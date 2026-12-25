@@ -62,15 +62,18 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Put a draft document together from a project file (JSON), as Markdown
+    /// Put a draft document together from a project file (JSON), as Markdown or as a Word file
     Draft {
         file: PathBuf,
         /// Department profile (JSON) that fills in what the project does not say
         #[arg(long)]
         profile: Option<PathBuf>,
         /// Print JSON instead of Markdown
-        #[arg(long)]
+        #[arg(long, conflicts_with = "word")]
         json: bool,
+        /// Write a Word file with this name, with a comment for each finding and each open question
+        #[arg(long)]
+        word: Option<PathBuf>,
     },
     /// Check a document's text (plain text file) for rule findings
     CheckText {
@@ -231,6 +234,19 @@ fn write_both(to: &Path, file: &[u8], record: &word::Record) {
         let _ = std::fs::remove_file(&beside);
         fail(&e);
     }
+}
+
+/// Writes the draft as a Word file that is already reviewed, with its record beside it.
+fn write_draft(data: &Data, t: &Templates, p: &Project, d: &Draft, who: Option<(&Profile, &Path)>, to: &Path) {
+    let logo = who.and_then(|(w, file)| w.read_logo(file).unwrap_or_else(|e| fail(&e)));
+    let file = word::from_draft(data, t, d, who.map(|(w, _)| w), logo.as_deref()).unwrap_or_else(|e| fail(&e));
+    let options = word::Options { kind: Some(&d.kind), project: Some(p), record: None };
+    let r = word::review(data, &file, &options).unwrap_or_else(|e| fail(&e));
+    write_both(to, &r.file, &r.record);
+    println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
+    println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(to).display());
+    d.blocked.iter().for_each(|b| println!("[open] {b}"));
+    println!("In Word, click on the contents list and press F9 to see the page numbers.");
 }
 
 fn read_file(file: &Path) -> Vec<u8> {
@@ -445,12 +461,16 @@ fn main() {
                 print_intake(&r);
             }
         }
-        Cmd::Draft { file, profile, json } => {
+        Cmd::Draft { file, profile, json, word } => {
             let templates = Templates::load(&data, &cli.data).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
             let who = profile.as_deref().map(|f| load_profile(&data, f));
             let (p, notes) = with_profile(&data, profile.as_deref(), load_project(&file));
             let d = draft(&data, &templates, &p, who.as_ref()).unwrap_or_else(|e| fail(&e));
-            if json {
+            if let Some(to) = word {
+                write_draft(&data, &templates, &p, &d, who.as_ref().zip(profile.as_deref()), &to);
+                d.notes.iter().for_each(|n| println!("[note] {n}"));
+                print_notes(&notes);
+            } else if json {
                 println!("{}", serde_json::json!({"draft": d, "buyer_notes": notes}));
             } else {
                 print_draft(&d);
@@ -462,6 +482,7 @@ fn main() {
             let project = project.map(|p| load_project(&p));
             let modules = project.as_ref().and_then(|p| p.modules.as_deref());
             let mut f = check_text(&data, &text);
+            f.extend(check_marks(&data, &text));
             f.extend(check_document(&data, project.as_ref(), &text).unwrap_or_else(|e| fail(&e)));
             match &kind {
                 Some(k) => f.extend(check_clause_types_with(&data, k, modules, &text).unwrap_or_else(|e| fail(&e))),

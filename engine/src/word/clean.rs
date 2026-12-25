@@ -392,7 +392,8 @@ fn clean_xml(xml: &str, gone: &Gone) -> Result<String, String> {
     let points = |a: &str| a.split_once(':').is_some_and(|(p, _)| prefix.contains(p));
     filter(xml, |e, tag, _| {
         let name = local(e.name().as_ref());
-        if ELEMENTS.contains(&name.as_str()) {
+        // The look of an open mark stays when the officer types over it.
+        if ELEMENTS.contains(&name.as_str()) || (name == "rStyle" && attribute(e, "val").as_deref() == Some(super::build::MARK_STYLE)) {
             return Do::Drop;
         }
         let mut new = std::borrow::Cow::Borrowed(tag);
