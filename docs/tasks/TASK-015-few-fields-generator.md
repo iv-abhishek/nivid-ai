@@ -8,7 +8,7 @@
 
 **Read first:** `docs/SPEC.md`, "User journey" and "Core modules and data model"; TASK-008, TASK-011 and TASK-W1; `docs/research/reference-rfps.md`.
 
-It needs part 2 of TASK-W1 (pull request #24) in main.
+Part 2 of TASK-W1 (pull request #24) is in main, so the build can start.
 
 ## Where we are
 
@@ -50,7 +50,14 @@ The buyer's name, rules, officers and usual answers come from the profile. They 
 
 ## 015a — From the draft to a Word file
 
-**First, a small fix the owner approved on 26.12.2026.** The intake asks whether O&M starts only after the warranty. The PBG period then counts the time from award to delivery, the warranty and the O&M one after the other. Today it takes only the longest one. Example: with 3 years of warranty and then 5 years of O&M, the PBG needs 98 months plus the delivery period, not 62.
+**First, a small fix, approved by the owner on 26.12.2026 and confirmed on pull request #5.** The PBG runs from the award to the end of the last obligation, plus the extra time that the rule row asks for. The intake asks two things: the delivery and installation period, and whether O&M starts after the warranty or runs alongside it.
+
+| O&M | PBG period | Example: 6 months of delivery, 3 years of warranty, 5 years of O&M, 2 months extra |
+| --- | --- | --- |
+| After the warranty | Delivery + warranty + O&M + extra | 6 + 36 + 60 + 2 = 104 months |
+| Alongside the warranty | Delivery + the longer of the two + extra | 6 + 60 + 2 = 68 months |
+
+Today the engine takes only the longest period and adds the extra time, which gives 62 months.
 
 **Then the writer.** `nivid-engine draft <project> --profile <file> --word <out.docx>`
 
@@ -79,7 +86,7 @@ The buyer's name, rules, officers and usual answers come from the profile. They 
 | 6 | The review run on the file | The same findings as on the draft, each on the right words |
 | 7 | The publish copy with an open point | Refused, with the list |
 | 8 | Officer names switched off | Not in the file, nor in its properties |
-| 9 | O&M with the warranty, after it, and not answered | The longest period, the sum, or a question |
+| 9 | O&M after the warranty, alongside it, and not answered | 104 months, 68 months, and a question, for the example above |
 | 10 | The same project twice | The same file, byte for byte |
 
 Opened by hand in Word for Mac. Word on Windows is for the owner to try.
