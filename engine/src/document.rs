@@ -659,6 +659,32 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
                     out.push(Finding { blocks_publish: false, at: Some(at), ..minor(r, detail) });
                 }
             }
+            "in_specification" => {
+                // The bidder's form repeats the requirements, so it is left out.
+                let mut seen: Vec<(String, &str, Range<usize>, usize)> = Vec::new();
+                for (line, _) in doc.lines.iter().zip(&doc.places).filter(|(_, p)| !p.in_form && p.filler != Filler::Bidder && !p.contents) {
+                    if r.except_regex.as_ref().is_some_and(|e| e.is_match(line)) {
+                        continue;
+                    }
+                    // One finding for a line, and one for a name with or without its model.
+                    let mut found = false;
+                    for m in r.regex.iter().flat_map(|re| re.find_iter(line)) {
+                        let words = m.as_str().trim_matches(['|', ' ']).to_lowercase();
+                        match seen.iter_mut().find(|(w, ..)| w.starts_with(&words) || words.starts_with(w.as_str())) {
+                            Some((.., n)) => *n += 1,
+                            None if found => {}
+                            None => {
+                                seen.push((words, line, m.range(), 1));
+                                found = true;
+                            }
+                        }
+                    }
+                }
+                for (_, line, at, n) in seen {
+                    let more = if n > 1 { format!(" It is there {n} times.") } else { String::new() };
+                    out.push(finding_at(r, snippet(line, at.start) + &more, text, line, at));
+                }
+            }
             "symbol" => {
                 let Some(re) = &r.regex else { continue };
                 let hits: Vec<(&str, Range<usize>)> = doc.lines.iter().flat_map(|l| re.find_iter(l).map(|m| (*l, m.range()))).collect();

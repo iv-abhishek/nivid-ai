@@ -22,7 +22,7 @@ Updated by the report-writer agent at the end of every step.
 | TASK-012 Smaller rounding step for small amounts | merged | [#20](https://github.com/iv-abhishek/nivid-ai/pull/20) | 2026-12-24 |
 | TASK-013 Round-down never above the nearest step | merged | [#21](https://github.com/iv-abhishek/nivid-ai/pull/21) | 2026-12-25 |
 | TASK-014 Make in India and land border rows | approved and draft merged, to be built after TASK-W1 | [#22](https://github.com/iv-abhishek/nivid-ai/pull/22) | 2026-12-25 |
-| TASK-015 Few-fields RFP generator | draft merged; part 015a built, waiting for owner | [#25](https://github.com/iv-abhishek/nivid-ai/pull/25), [#26](https://github.com/iv-abhishek/nivid-ai/pull/26) | 2026-12-26 |
+| TASK-015 Few-fields RFP generator | draft and part 015a merged; part 015c built, waiting for owner | [#25](https://github.com/iv-abhishek/nivid-ai/pull/25), [#26](https://github.com/iv-abhishek/nivid-ai/pull/26), [#27](https://github.com/iv-abhishek/nivid-ai/pull/27) | 2026-12-26 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
 | TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |
 | TASK-W1 Word comments, part 1 of 2 | merged | [#23](https://github.com/iv-abhishek/nivid-ai/pull/23) | 2026-12-25 |

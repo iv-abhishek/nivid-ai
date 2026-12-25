@@ -16,6 +16,7 @@ mod contract;
 mod document;
 mod draft;
 mod intake;
+mod items;
 mod precedence;
 mod profile;
 mod strength;
@@ -25,6 +26,7 @@ pub use contract::{Agrees, ContractPoint, ContractTerm, Cover, CoverRow, Input, 
 pub use document::check_document;
 pub use draft::*;
 pub use intake::*;
+pub use items::*;
 pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, GemMandatory, Government, Layer, Level, Precedence, RuleSet};
 pub use profile::*;
 pub use strength::*;
@@ -399,6 +401,9 @@ pub struct Project {
     /// Quantity per OEM item, e.g. {"office chair": 200}.
     #[serde(default)]
     pub items: BTreeMap<String, f64>,
+    /// What is asked of each item, by the same name as in `items`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub specifications: BTreeMap<String, Specification>,
     /// Ratios set for this RFP, by formula id. They replace any default.
     #[serde(default)]
     pub ratio_overrides: BTreeMap<String, f64>,
