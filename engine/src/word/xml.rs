@@ -115,15 +115,21 @@ impl Node {
         self.attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
 
-    /// The words without what a field shows, such as a page number. `open`: the fields that
-    /// are open at this place.
-    pub fn words_without_fields(&self, open: &mut usize, out: &mut String) {
+    /// The words without the page numbers that Word fills in. `open`: whether each field that
+    /// is open at this place is such a number.
+    pub fn words_without_pages(&self, open: &mut Vec<bool>, out: &mut String) {
+        let is_page = |code: &str| code.contains("PAGEREF");
         match (self.name.as_str(), self.attr("fldCharType")) {
-            ("fldSimple" | "delText" | "instrText", _) => {}
-            ("fldChar", Some("begin")) => *open += 1,
-            ("fldChar", Some("end")) => *open = open.saturating_sub(1),
-            ("t" | "tab" | "br", _) if *open == 0 => self.words(out),
-            _ => self.children.iter().for_each(|c| c.words_without_fields(open, out)),
+            ("fldSimple", _) if self.attr("instr").is_some_and(is_page) => {}
+            ("instrText", _) => {
+                if let Some(last) = open.last_mut() {
+                    *last |= is_page(&self.text);
+                }
+            }
+            ("fldChar", Some("begin")) => open.push(false),
+            ("fldChar", Some("end")) => drop(open.pop()),
+            ("t" | "tab" | "br", _) if !open.contains(&true) => self.words(out),
+            _ => self.children.iter().for_each(|c| c.words_without_pages(open, out)),
         }
     }
 

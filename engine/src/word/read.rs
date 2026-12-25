@@ -292,7 +292,7 @@ pub(super) fn page_words(n: &Node, in_table: bool, out: &mut Walk) {
         "commentRangeStart" | "commentReference" => out.page_comments.extend(n.attr("id").map(str::to_string).filter(|id| !out.page_comments.contains(id))),
         "p" => {
             let mut words = String::new();
-            n.words_without_fields(&mut 0, &mut words);
+            n.words_without_pages(&mut Vec::new(), &mut words);
             if has(n, &|n| matches!(n.name.as_str(), "drawing" | "pict" | "object")) {
                 words += " (a picture)";
             }

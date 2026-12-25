@@ -318,21 +318,24 @@ impl Round {
         }
         let kind = options.kind.map(str::to_string).or_else(|| record.and_then(|r| r.kind.clone()));
         let kept: Option<Project> = match record.and_then(|r| r.project.clone()) {
-            Some(v) if options.project.is_none() => Some(serde_json::from_value(v).map_err(|e| format!("The project in the record cannot be read: {e}"))?),
-            _ => None,
+            Some(v) => Some(serde_json::from_value(v).map_err(|e| format!("The project in the record cannot be read: {e}"))?),
+            None => None,
         };
         let project = options.project.or(kept.as_ref());
-        let findings = super::findings(data, doc, &Options { kind: kind.as_deref(), project, record })?;
-        let found: Vec<Found> = findings.into_iter().map(|f| {
-            let (at, own) = doc.place_of(data, &f);
-            let words = at.clone().filter(|_| own);
-            Found {
-                around: words.as_ref().map_or(String::new(), |r| plain(doc.paragraph_at(r.start))),
-                words: words.map_or(String::new(), |r| plain(&doc.text()[r])),
-                at,
-                finding: f,
-            }
-        }).collect();
+        let check = |kind: Option<&str>, project: Option<&Project>| -> Result<Vec<Found>, String> {
+            let findings = super::findings(data, doc, &Options { kind, project, record })?;
+            Ok(findings.into_iter().map(|f| {
+                let (at, own) = doc.place_of(data, &f);
+                let words = at.clone().filter(|_| own);
+                Found {
+                    around: words.as_ref().map_or(String::new(), |r| plain(doc.paragraph_at(r.start))),
+                    words: words.map_or(String::new(), |r| plain(&doc.text()[r])),
+                    at,
+                    finding: f,
+                }
+            }).collect())
+        };
+        let found = check(kind.as_deref(), project)?;
 
         let mut notes = Vec::new();
         let (points, comments): (Vec<Point>, Vec<Option<usize>>) = match record {
@@ -346,14 +349,17 @@ impl Round {
         };
         let mut items: Vec<Item> = points.into_iter().zip(comments).map(|(point, comment)| Item { point, now: None, comment, again: None }).collect();
         match_findings(doc, &mut items, &found);
-        let project = match project {
+        let as_kept = match project {
             Some(p) => Some(serde_json::to_value(p).map_err(|e| e.to_string())?),
             None => None,
         };
         let file = State {
             marked: doc.has_own(t),
             untouched: record.is_some_and(|r| r.text == Some(doc.print())),
-            other_project: record.is_some_and(|r| r.kind != kind || r.project != project),
+            before: match record.filter(|r| r.kind != kind || r.project != as_kept) {
+                Some(r) => check(r.kind.as_deref(), kept.as_ref())?,
+                None => Vec::new(),
+            },
         };
         for i in &mut items {
             settle(data, doc, i, &found, &file);
@@ -369,7 +375,7 @@ impl Round {
                 notes.push(format!("{}: the reason is not in English. Please write it in English in your reply. Nivid does not translate it.", p.rule));
             }
         }
-        Ok(Round { items, found, kind, project, notes, on_pages: doc.on_pages(t, record) })
+        Ok(Round { items, found, kind, project: as_kept, notes, on_pages: doc.on_pages(t, record) })
     }
 
     fn record(&self, doc: &Document, file: String, points: Vec<Point>, pages: Vec<String>) -> Record {
@@ -492,8 +498,9 @@ struct State {
     marked: bool,
     /// Nobody changed a word since the last review.
     untouched: bool,
-    /// The type or the project is another one than at the last review.
-    other_project: bool,
+    /// What the checks still find with the type and the project of the last review. Empty if
+    /// these are the same as now.
+    before: Vec<Found>,
 }
 
 pub(super) fn field(code: &str) -> String {
@@ -604,7 +611,8 @@ fn settle(data: &Data, doc: &Document, i: &mut Item, found: &[Found], file: &Sta
     p.status = match () {
         // The rule, the project or the type is another one now.
         () if file.untouched => Status::RuleChanged,
-        () if (today == Some(false) || file.other_project) && (p.words.is_empty() || same_words || paragraphs().any(|x| plain(x) == p.around)) => Status::RuleChanged,
+        () if file.before.iter().any(|f| f.finding.rule == p.rule && f.words == p.words && (!p.words.is_empty() || f.finding.detail == p.detail)) => Status::RuleChanged,
+        () if today == Some(false) && (p.words.is_empty() || same_words || paragraphs().any(|x| plain(x) == p.around)) => Status::RuleChanged,
         () if p.words.is_empty() || at.is_some() || paragraphs().any(|x| similar(x, &p.around)) => Status::Changed,
         () => Status::Deleted,
     };

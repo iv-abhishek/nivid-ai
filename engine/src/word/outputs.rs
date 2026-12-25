@@ -73,6 +73,9 @@ pub fn publish(data: &Data, file: &[u8], options: &Options, without_comments: bo
     if !new.comments().is_empty() || new.xml.contains(super::write::PAGES) {
         return Err(vec![super::xml::UNUSUAL.into()]);
     }
+    // The officer agreed to leave these comments out.
+    let left_out = round.lost_with_pages(true);
+    state.notes.retain(|n| !left_out.contains(n));
     state.notes.extend(notes);
     Ok(Made { file: out, state, record: round.record_without_comments(&doc) })
 }

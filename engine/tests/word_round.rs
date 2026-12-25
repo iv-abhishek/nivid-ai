@@ -1067,6 +1067,9 @@ fn a_part_of_the_words_of_nivid_is_still_the_officers() {
         format!("{}<w:r><w:t>Ask the finance wing</w:t></w:r>{}", &x[..at], &x[at..])
     });
     assert!(refused(&cell, &r.record)[0].contains("Ask the finance wing"));
+    // Words that a link shows.
+    let link = r#"<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> HYPERLINK "https://example.in" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Site plan of the hall</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#;
+    assert!(refused(&edit(&r.file, "word/document.xml", |x| x.replace("</w:sdtContent>", &format!("{link}</w:sdtContent>"))), &r.record)[0].contains("Site plan"));
     // A deleted line of Nivid is no loss.
     let title = "How to read Nivid comments";
     assert!(word::final_draft(&data(), &replace(&r.file, title, ""), &with(&r.record)).is_ok());
@@ -1122,7 +1125,8 @@ fn comments_on_the_pages_of_nivid_may_be_left_out_of_the_publish_copy() {
         x.replace("</w:sdtContent>", &format!("<w:p>{mark}</w:p></w:sdtContent>"))
     });
     assert!(word::publish(&data(), &f, &with(&r.record), false).err().unwrap().join(" ").contains("Your comment is still open"));
-    assert!(word::publish(&data(), &f, &with(&r.record), true).is_ok());
+    let notes = word::publish(&data(), &f, &with(&r.record), true).unwrap().state.notes;
+    assert!(!notes.join(" ").contains("Who fills"), "{notes:?}");
 }
 
 #[test]
@@ -1131,4 +1135,35 @@ fn a_link_with_another_prefix_does_not_point_to_nothing() {
     let f = add(&docx(&body), &[("word/glossary/document.xml", &format!("{REL}/glossaryDocument"), b"<g/>".to_vec())]);
     let out = word::publish(&data(), &f, &Options::default(), false).unwrap().file;
     assert!(!part(&out, "word/document.xml").contains("rAdd0"));
+}
+
+#[test]
+fn a_correction_stays_the_officers_when_the_project_changes_too() {
+    let project = |value: f64| -> Project { serde_json::from_value(serde_json::json!({"value_cr": value, "quantity": 5})).unwrap() };
+    let (old, new) = (project(20.0), project(21.0));
+    let options = |p, record| Options { kind: None, project: Some(p), record };
+    let r = word::review(&data(), &docx(&(p("Fill in Annexure 7.") + &p("Lamps."))), &options(&old, None)).unwrap();
+    let before = r.record.points.iter().find(|x| x.rule == "R016").expect("a missing annexure");
+    assert_eq!(before.status, Status::Pending);
+    let f = replace(&r.file, "Lamps.", "Annexure 7: Bid form");
+    let now = word::decisions(&data(), &f, &options(&new, Some(&r.record))).unwrap().points;
+    assert_eq!(now.iter().find(|x| x.rule == "R016").unwrap().status, Status::Changed);
+}
+
+#[test]
+fn a_reply_that_quotes_nivid_is_still_a_reason() {
+    let r = first(&body());
+    let n = r.comments.iter().position(|c| c.paragraphs[0].contains("R010")).unwrap();
+    let (last, others) = r.comments[n].paragraphs.split_last().unwrap();
+    let f = answer(&r.file, "R010", Some("REASON"), true);
+    let f = edit(&f, "word/comments.xml", |x| {
+        // Word's id of a comment is on its last paragraph.
+        let at = x[..x.find("REASON").unwrap()].rfind("<w:p ").unwrap();
+        let before: String = others.iter().map(|w| p(w)).collect();
+        let x = format!("{}{before}{}", &x[..at], x[at..].replace("REASON", last));
+        ["Nivid \u{2013} Rule", "Officer Name"].iter().fold(x, |x, n| x.replace(n, "Author"))
+    });
+    let now = points(&f, &r.record);
+    let of = now.iter().find(|x| x.rule == "R010").unwrap();
+    assert!(of.status == Status::Kept && of.reason.is_some(), "{of:?}");
 }
