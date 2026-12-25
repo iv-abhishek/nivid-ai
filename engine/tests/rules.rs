@@ -251,3 +251,60 @@ fn other_leftover_notes_are_flagged_even_inside_forms() {
     assert!(text_rules("Annexure-B\nBid Form\nEMD of Rs. XX lakh").is_empty());
     assert_eq!(text_rules("Annexure-B\nBid Form\nDate (should be removed)"), ["R009"]);
 }
+
+// ---------- non-English references (owner's decision of 25.12.2026) ----------
+
+fn non_english(text: &str) -> Vec<Finding> {
+    check_text(&data(), text).into_iter().filter(|f| f.rule == "R012").collect()
+}
+
+#[test]
+fn a_hindi_letter_number_is_only_an_advisory_comment() {
+    for text in [
+        "As per letter \u{92a}\u{924}\u{94d}\u{930}\u{93e}\u{902}\u{915} 1234/\u{936}\u{93f}0/2026-27 \u{926}\u{93f}\u{928}\u{93e}\u{902}\u{915} 12.05.2026, the purchase is approved.",
+        "\u{92a}\u{924}\u{94d}\u{930}\u{93e}\u{902}\u{915}/\u{936}\u{93f}0/1234/2026 \u{926}\u{93f}\u{928}\u{93e}\u{902}\u{915} 12-05-2026",
+        "\u{936}\u{93e}\u{938}\u{928}\u{93e}\u{926}\u{947}\u{936} \u{938}\u{902}\u{916}\u{94d}\u{92f}\u{93e} 45/\u{968}\u{966}\u{968}\u{96c}",
+        "Exempt as per GO No.  11/2022/18-2-97(\u{932}0\u{909}0)/2016 \u{91f}\u{940}0\u{938}\u{940}0 dated 29 June 2022.",
+        "Vide G.O. No. 20/2026/\u{915}\u{943}\u{936}\u{905}-67-1002(002)/12/2026 Part-3 dated 18-12-2026, the plan was approved.",
+        "See G.O. No. 12/2026 titled \"\u{938}\u{94d}\u{92e}\u{93e}\u{930}\u{94d}\u{91f} \u{915}\u{94d}\u{932}\u{93e}\u{938}\".",
+    ] {
+        let f = non_english(text);
+        assert_eq!(f.len(), 1, "{text}: {f:?}");
+        assert_eq!((f[0].severity.as_str(), f[0].blocks_publish), ("advisory", false), "{text}");
+        assert!(f[0].message.contains("reference"), "{}", f[0].message);
+    }
+}
+
+#[test]
+fn any_other_hindi_text_still_blocks() {
+    for text in [
+        // A sentence, a heading, a specification.
+        "\u{928}\u{93f}\u{935}\u{93f}\u{926}\u{93e}\u{915}\u{930}\u{94d}\u{924}\u{93e} 3 \u{935}\u{930}\u{94d}\u{937} \u{915}\u{940} \u{935}\u{93e}\u{930}\u{902}\u{91f}\u{940} \u{926}\u{947}\u{917}\u{93e}",
+        "\u{938}\u{94d}\u{92e}\u{93e}\u{930}\u{94d}\u{91f} \u{915}\u{94d}\u{932}\u{93e}\u{938}",
+        "| \u{930}\u{948}\u{92e} | 8 GB |",
+        // A sentence after a letter number.
+        "\u{92a}\u{924}\u{94d}\u{930}\u{93e}\u{902}\u{915} 12/2026 \u{915}\u{947} \u{905}\u{928}\u{941}\u{938}\u{93e}\u{930} \u{915}\u{93e}\u{930}\u{94d}\u{92f} \u{939}\u{94b}\u{917}\u{93e}",
+        // Quoted, but with no order named.
+        "The bidder writes \"\u{938}\u{94d}\u{92e}\u{93e}\u{930}\u{94d}\u{91f} \u{915}\u{94d}\u{932}\u{93e}\u{938}\" on the cover.",
+    ] {
+        let f = non_english(text);
+        assert!(f.iter().any(|f| f.blocks_publish && f.severity == "high"), "{text}: {f:?}");
+    }
+}
+
+// ---------- key personnel ----------
+
+#[test]
+fn training_for_key_personnel_is_not_a_clause_about_the_bidders_staff() {
+    let of = |text: &str| check_clause_types(&data(), "goods", text).unwrap().len();
+    for text in [
+        "The training of the key personnel should include the following.",
+        "Ensure that training of all the key personnel\u{2019}s is in line with the schedule.",
+        "The user manual and training certificates will be provided to the key personnel.",
+    ] {
+        assert_eq!(of(text), 0, "{text}");
+    }
+    for text in ["Attach the CVs of key personnel.", "Key personnel trained in networking shall be deployed.", "Training certificates of the key personnel shall be submitted."] {
+        assert_eq!(of(text), 1, "{text}");
+    }
+}

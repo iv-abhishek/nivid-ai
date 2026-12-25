@@ -99,6 +99,10 @@ struct Measure {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Pbg {
+    /// The row that gives the time after the obligations, when the buyer has none of its own.
+    usual_row: String,
+    om: Measure,
+    contract: Measure,
     validity: Measure,
     #[serde(deserialize_with = "pattern")]
     obligations: Regex,
@@ -668,8 +672,48 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
     Ok(out)
 }
 
+/// The row on how long the PBG lasts after the obligations. Some buyers have a binding row of their own.
+fn usual_pbg_row(data: &Data) -> Option<terms::PbgValidity> {
+    data.terms.rows.iter().find(|r| r.id == data.document.pbg.usual_row).and_then(terms::PbgValidity::of)
+}
+
+/// The longest obligation that the PBG must cover, with its name.
+struct Longest {
+    value: Value,
+    name: &'static str,
+}
+
+impl Longest {
+    /// The longer of warranty and O&M. The contract period counts only where there is neither.
+    fn new(warranty: Option<Value>, om: Option<Value>, contract: Option<Value>) -> Option<Longest> {
+        let both = [(warranty, "warranty"), (om, "O&M")].into_iter().filter_map(|(v, name)| Some(Longest { value: v?, name }));
+        // Of two equal periods, the first is named.
+        both.reduce(|a, b| if b.value.days() > a.value.days() + terms::EPS { b } else { a }).or(contract.map(|value| Longest { value, name: "contract period" }))
+    }
+
+    /// The whole months that the PBG needs, and how they are made up.
+    fn needed(&self, beyond: f64) -> (u32, String) {
+        // A day or two of rounding does not make a month more.
+        let months = |days: f64| (days / DAYS_IN_MONTH - 0.1).ceil();
+        let own = format!("{}-month {}", months(self.value.days()), self.name);
+        let shown = if beyond > 0.0 { format!("{own} + {} months", months(beyond)) } else { own };
+        (months(self.value.days() + beyond) as u32, shown)
+    }
+}
+
+/// The months for which the PBG must be valid, from the periods of the project.
+/// None: a period that is needed is not entered yet.
+pub(crate) fn pbg_months(data: &Data, p: &Project) -> Result<Option<u32>, String> {
+    let om_open = p.om_months.is_none() && p.modules.iter().flatten().any(|m| m == "om");
+    let months = |m: u32| Value::Months(m.into());
+    let contract = p.delivery_days.map(|d| Value::Days(d.into(), false));
+    let Some(longest) = Longest::new(p.warranty_months.map(months), p.om_months.map(months), contract).filter(|_| !om_open) else { return Ok(None) };
+    let row = terms::pbg_beyond_obligations(data, p)?.or_else(|| usual_pbg_row(data));
+    Ok(Some(longest.needed(row.map_or(0.0, |r| r.days)).0))
+}
+
 /// The second, milder finding of a rule that has two.
-fn minor(r: &Rule, detail: String) -> Finding {
+pub(crate) fn minor(r: &Rule, detail: String) -> Finding {
     let f = finding(r, detail);
     match &r.minor {
         Some(m) => Finding {
@@ -678,6 +722,7 @@ fn minor(r: &Rule, detail: String) -> Finding {
             kind: m.kind,
             why: m.why.clone().or(f.why),
             advice: m.advice.clone().or(f.advice),
+            blocks_publish: false,
             ..f
         },
         None => f,
@@ -756,9 +801,14 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
     let in_text = t.figures.iter().filter(|m| matches!(m.project, Some(Field::Warranty))).flat_map(|m| doc.readings(m)).map(|x| x.value);
     let warranty = entered.or_else(|| in_text.max_by(|a, b| a.days().total_cmp(&b.days())));
 
+    let longest_of = |m: &Measure| doc.readings(m).into_iter().map(|x| x.value).max_by(|a, b| a.days().total_cmp(&b.days()));
+    let om = project.and_then(|p| p.om_months).map(|m| Value::Months(m.into())).or_else(|| longest_of(&t.pbg.om));
+    let contract = longest_of(&t.pbg.contract).or_else(|| project.and_then(|p| p.delivery_days).map(|d| Value::Days(d.into(), false)));
+    let longest = Longest::new(warranty.clone(), om, contract);
+
     let row = match project.filter(|p| p.terms.is_some()) {
         Some(p) => terms::pbg_beyond_obligations(data, p)?,
-        None => None,
+        None => usual_pbg_row(data),
     };
     let needed = row.as_ref().map_or(0.0, |x| x.days);
     for x in doc.readings(&t.pbg.validity) {
@@ -771,17 +821,27 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
             -time
         } else if (t.pbg.beyond.is_match(&x.after) && relative) || (t.pbg.plus.is_match(&x.between) && t.pbg.obligations.is_match(&x.between)) {
             time
-        } else if let Some(w) = warranty.as_ref().filter(|_| t.gap.is_match(&x.between) || t.pbg.from_go_live.is_match(&x.between)) {
+        } else if let Some(w) = longest.as_ref().map(|l| &l.value).filter(|_| t.gap.is_match(&x.between) || t.pbg.from_go_live.is_match(&x.between)) {
             time - w.days()
         } else {
             continue;
         };
-        if beyond < -terms::EPS {
-            out.push(Finding { at: x.at, ..finding(r, format!("The PBG ends before the warranty: {}", x.shown)) });
-        } else if let Some(row) = row.as_ref().filter(|_| beyond < needed - terms::EPS) {
-            let f = finding(r, format!("The PBG must last {}: {}", row.text, x.shown));
-            out.push(Finding { at: x.at, verified: Some(row.verified), reference: row.reference.clone(), source: Some(row.document.clone()), level: Some(row.level), level_label: data.terms.level(row.level).map(|l| l.label.clone()), ..f });
+        if beyond >= needed - terms::EPS {
+            continue;
         }
+        let detail = match (&longest, &row) {
+            (Some(l), _) => {
+                let (months, sum) = l.needed(needed);
+                format!("The PBG must be valid for at least {months} months ({sum}). Found: {}", x.shown)
+            }
+            (None, Some(row)) => format!("The PBG must last {}. Found: {}", row.text, x.shown),
+            (None, None) => format!("The PBG ends before the obligations. Found: {}", x.shown),
+        };
+        let f = Finding { at: x.at, ..finding(r, detail) };
+        out.push(match &row {
+            Some(row) => Finding { verified: Some(row.verified), reference: row.reference.clone(), source: Some(row.document.clone()), level: Some(row.level), level_label: data.terms.level(row.level).map(|l| l.label.clone()), ..f },
+            None => f,
+        });
     }
 
     let Some(warranty) = warranty else { return Ok(()) };

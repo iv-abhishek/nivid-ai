@@ -157,6 +157,11 @@ pub struct Minor {
     pub advice: Option<String>,
     pub severity: String,
     pub message: String,
+    /// Which text gets this finding, for a check that decides by the text.
+    #[serde(default)]
+    pub patterns: Vec<String>,
+    #[serde(skip)]
+    regexes: Vec<Regex>,
 }
 
 /// Where a rule of `rules.json` comes from: a level of `terms.json`, or this product's own spec.
@@ -269,6 +274,9 @@ impl Data {
             };
             let (regex, except_regex) = (compile(&rule.pattern)?, compile(&rule.except)?);
             rule.form_blank_regex = compile(&rule.form_blank)?;
+            if let Some(m) = &mut rule.minor {
+                m.regexes = m.patterns.iter().map(|p| Regex::new(p)).collect::<Result<_, _>>().map_err(|e| format!("rules.json {}: {e}", rule.id))?;
+            }
             rule.regex = regex;
             rule.except_regex = except_regex;
             let document = rule.document.as_deref().unwrap_or("").trim();
@@ -361,6 +369,9 @@ pub struct Project {
     /// The warranty of single items, by item name.
     #[serde(default)]
     pub item_warranty_months: BTreeMap<String, u32>,
+    /// Operation and maintenance after the supply, if the bid has it.
+    #[serde(default)]
+    pub om_months: Option<u32>,
     #[serde(default)]
     pub delivery_days: Option<u32>,
     /// Modules of `modules.json` in this bid. None: not entered yet.
@@ -669,7 +680,17 @@ pub fn check_text(data: &Data, text: &str) -> Vec<Finding> {
             }
             "non_english" => {
                 for line in text.lines() {
-                    if let Some((i, _)) = line.char_indices().find(|(_, c)| is_indic(*c)) {
+                    // The number or title of an order may stand as it is. All other text may not.
+                    let mild: Vec<_> = r.minor.iter().flat_map(|m| &m.regexes).flat_map(|re| re.find_iter(line)).filter(|m| m.as_str().chars().any(is_indic)).map(|m| m.range()).collect();
+                    let bad = |i: &usize| !mild.iter().any(|m| m.contains(i));
+                    let Some(i) = line.char_indices().filter(|(_, c)| is_indic(*c)).map(|(i, _)| i).find(bad) else {
+                        if let Some(at) = mild.into_iter().min_by_key(|m| m.start) {
+                            let f = document::minor(r, snippet(line, at.start));
+                            out.push(Finding { at: Some(place_in(text, line, at)), ..f });
+                        }
+                        continue;
+                    };
+                    {
                         let other = |c: char| c != '|' && (is_indic(c) || !c.is_alphanumeric());
                         let end = line[i..].find(|c| !other(c)).map_or(line.len(), |n| i + n);
                         out.push(finding_at(r, snippet(line, i), text, line, i..end));
