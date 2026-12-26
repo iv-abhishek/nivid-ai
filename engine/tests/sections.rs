@@ -120,6 +120,8 @@ fn every_section_has_text_that_raises_no_finding() {
         assert!(open.is_empty(), "{name}: {open:?}");
         let bad: Vec<_> = x.findings.iter().filter(|f| f.rule.starts_with('R')).collect();
         assert!(bad.is_empty(), "{name}: {bad:#?}");
+        let left_out: Vec<&String> = x.notes.iter().filter(|n| n.contains("a paragraph is left out")).collect();
+        assert!(left_out.is_empty(), "{name}: {left_out:?}");
         assert_eq!(x.notes.iter().any(|n| n.contains("more than fit")), x.words > x.page_words, "{name}: {} words, {} fit", x.words, x.page_words);
     });
 }
@@ -164,6 +166,11 @@ fn no_clause_shares_eight_words_in_a_row_with_a_reference_rfp() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// Words for a figure. "One" and "first" are ordinary words.
+const NUMBERS: [&str; 21] = [
+    "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "fifteen", "twenty", "thirty", "sixty", "ninety", "hundred", "half", "percent", "lakh", "crore",
+];
+
 // 4
 #[test]
 fn a_new_clause_holds_no_figure_name_or_citation_and_is_not_verified() {
@@ -180,9 +187,10 @@ fn a_new_clause_holds_no_figure_name_or_citation_and_is_not_verified() {
                 }
             }
             let lower = words_of(&plain);
-            for w in ["rule", "para", "gfr", "circular", "notification", "dated"] {
+            for w in ["rule", "rules", "para", "gfr", "circular", "notification", "dated"].iter().chain(&NUMBERS) {
                 assert!(!lower.iter().any(|l| l == w), "{}: '{w}' in {text}", c["id"]);
             }
+            assert!(!lower.windows(2).any(|w| w[0] == "the" && w[1] == "act"), "{}: an act in {text}", c["id"]);
         }
     }
 }
@@ -190,23 +198,32 @@ fn a_new_clause_holds_no_figure_name_or_citation_and_is_not_verified() {
 // 5
 #[test]
 fn a_module_that_is_off_leaves_nothing_behind() {
-    // Words that only a module brings.
-    let signs = [
-        ("software", vec!["software", "source code", "licence"]),
-        ("om", vec!["help desk", "operation and maintenance", "service level"]),
-        ("recurring", vec!["recurring", "billing cycle", "bandwidth", "service level"]),
-        ("manpower", vec!["project management unit", "form for each person"]),
-        ("training", vec!["trainer"]),
-        ("multi_location", vec!["survey"]),
-        ("installation", vec!["survey", "premises"]),
+    // Words that are out of place when all of these modules are off.
+    let signs: [(&[&str], &[&str]); 8] = [
+        (&["software"], &["software", "source code"]),
+        (&["om"], &["help desk", "operation and maintenance"]),
+        (&["recurring"], &["recurring", "bandwidth"]),
+        (&["om", "recurring"], &["billing cycle", "service level"]),
+        (&["manpower"], &["project management unit", "form for each person"]),
+        (&["training"], &["trainer"]),
+        (&["installation", "multi_location"], &["survey"]),
+        (&["installation"], &["premises"]),
     ];
     let all = sections();
-    let plain = make(project("turnkey", "gem", 40.0, &[]));
-    for id in NEW.iter().filter(|id| plain.sections().any(|s| s.id == **id)) {
-        let text = body(&plain, id).to_lowercase();
-        for (module, words) in &signs {
-            for w in words {
-                assert!(!text.contains(w), "{id} speaks of '{w}' without {module}: {text}");
+    for (off, words) in &signs {
+        let on: Vec<String> = all_modules().into_iter().filter(|m| !off.contains(&m.as_str())).collect();
+        for (_, value) in &TIERS[2..] {
+            for channel in CHANNELS {
+                for modules in [Vec::new(), on.clone()] {
+                    let x = make(project("turnkey", channel, *value, &modules));
+                    for s in x.sections().filter(|s| NEW.contains(&s.id.as_str())) {
+                        // A mark names the blank, not the text.
+                        let text = own_text(s).to_lowercase();
+                        for w in *words {
+                            assert!(!text.contains(w), "{} speaks of '{w}' without {off:?}: {text}", s.id);
+                        }
+                    }
+                }
             }
         }
     }
@@ -225,6 +242,36 @@ fn a_module_that_is_off_leaves_nothing_behind() {
         let left_out: Vec<&String> = x.notes.iter().filter(|n| n.contains("a paragraph is left out")).collect();
         assert!(left_out.is_empty(), "{off}: {left_out:?}");
     }
+}
+
+/// The body without the marks.
+fn own_text(s: &DraftSection) -> String {
+    let mark = regex::Regex::new(r"\[[^\]]*\]").unwrap();
+    s.body.iter().map(|l| mark.replace_all(l, "").into_owned()).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn a_new_clause_has_the_title_of_its_section() {
+    let clauses = new_clauses();
+    for s in sections().iter().filter(|s| NEW.contains(&s["id"].as_str().unwrap())) {
+        let c = clauses.iter().find(|c| s["clauses"] == json!([c["id"]])).expect("one clause");
+        assert_eq!(c["title"], s["title"], "{}", c["id"]);
+    }
+}
+
+/// A text of T3 that names a form of T4 sends the bidder to a page that is not there.
+#[test]
+fn no_new_text_names_a_section_that_the_draft_does_not_have() {
+    let all = sections();
+    each(|name, _, _, x| {
+        let absent: Vec<String> = all.iter().filter(|s| !x.sections().any(|y| s["id"] == y.id.as_str())).map(|s| s["title"].as_str().unwrap().to_lowercase()).filter(|t| t.contains(' ')).collect();
+        for s in x.sections().filter(|s| NEW.contains(&s.id.as_str())) {
+            let text = own_text(s).to_lowercase();
+            for t in &absent {
+                assert!(!text.contains(t), "{name} {}: '{t}'", s.id);
+            }
+        }
+    });
 }
 
 // 7
@@ -248,14 +295,16 @@ fn the_answers_are_in_the_text() {
         ("manpower", "position_list", json!("Post X"), "Post X"),
         ("helpdesk", "helpdesk_hours", json!("Hours X"), "Hours X"),
         ("data_protection", "hosting_location", json!("Place X"), "Place X"),
+        ("pq_manpower_office", "minimum_staff", json!(21), "21"),
         ("sample_approval", "sample_days", json!(19), "19 days"),
         ("payment_recurring", "billing_cycle", json!("Cycle X"), "Cycle X"),
         ("sla_table", "sla_target", json!("Target X"), "Target X"),
         ("sla_recurring", "recurring_sla_target", json!("Target Y"), "Target Y"),
     ];
     let values: Vec<(&str, Value)> = answers.iter().map(|(_, slot, v, _)| (*slot, v.clone())).collect();
-    let empty = make(project("turnkey", "gem", 40.0, &all_modules()));
-    let x = make(with(project("turnkey", "gem", 40.0, &all_modules()), &values));
+    let p = with(project("turnkey", "gem", 40.0, &all_modules()), &[("staff_needed", json!("yes")), ("sample_needed", json!("yes"))]);
+    let empty = make(p.clone());
+    let x = make(with(p, &values));
     for (id, slot, _, shown) in &answers {
         assert!(body(&x, id).contains(shown), "{id}: {}", body(&x, id));
         assert!(empty.missing.iter().any(|m| m.slot == *slot) && !x.missing.iter().any(|m| m.slot == *slot), "{slot}");
@@ -266,8 +315,67 @@ fn the_answers_are_in_the_text() {
 
 #[test]
 fn samples_come_only_after_the_award() {
-    let text = body(&make(project("goods", "gem", 40.0, &[])), "sample_approval");
-    assert!(text.contains("after the award") && text.contains("No sample is asked for with the bid"), "{text}");
+    for kind in TYPES {
+        for channel in CHANNELS {
+            let x = make(with(project(kind, channel, 40.0, &all_modules()), &[("sample_needed", json!("yes"))]));
+            assert!(body(&x, "sample_approval").contains("only after the award"));
+            let text = x.text();
+            let with_bid: Vec<&str> = text.split(['.', '\n']).map(str::trim).filter(|s| s.to_lowercase().contains("sample") && words_of(s).iter().any(|w| ["bid", "bids"].contains(&w.as_str()))).collect();
+            assert_eq!(with_bid, ["No sample is asked for with the bid"], "{kind} {channel}");
+        }
+    }
+}
+
+#[test]
+fn the_department_can_say_that_no_sample_and_no_number_of_staff_is_needed() {
+    let of = |answer: Option<&str>| {
+        let p = project("goods", "gem", 40.0, &[]);
+        make(answer.map_or(p.clone(), |a| with(p, &[("sample_needed", json!(a)), ("staff_needed", json!(a))])))
+    };
+    let asked = |x: &Draft, slot: &str| x.missing.iter().any(|m| m.slot == slot);
+    let (open, yes, no) = (of(None), of(Some("yes")), of(Some("no")));
+    for (choice, detail) in [("sample_needed", "sample_count"), ("staff_needed", "minimum_staff")] {
+        assert!(asked(&open, choice) && !asked(&open, detail));
+        assert!(!asked(&yes, choice) && asked(&yes, detail));
+        assert!(!asked(&no, choice) && !asked(&no, detail));
+    }
+    assert!(body(&no, "sample_approval").contains("No sample is needed after the award") && !body(&no, "sample_approval").contains("submits"));
+    assert!(body(&no, "pq_manpower_office").contains("No minimum number of staff") && !body(&no, "pq_manpower_office").contains("at least"));
+}
+
+#[test]
+fn on_gem_the_texts_leave_gems_own_points_to_gem() {
+    let answers = [("matching_rule", json!("Step X")), ("price_change_laws", json!("Law X"))];
+    for (channel, gem) in [("gem", true), ("outside_gem", false)] {
+        let x = make(with(project("turnkey", channel, 40.0, &all_modules()), &answers));
+        let (withdraws, law, marks) = (body(&x, "matching_rounds"), body(&x, "change_in_law"), body(&x, "technical_scoring_poc"));
+        assert_eq!(withdraws.contains("only the steps that the terms of GeM allow"), gem);
+        assert_eq!(withdraws.contains("Step X"), !gem);
+        assert_eq!(law.contains("only as far as the terms of GeM allow"), gem);
+        assert_eq!(law.contains("Law X") && law.contains("actual difference"), !gem);
+        assert_eq!(marks.contains("the method shown in the bid on GeM allows it"), gem);
+        if gem {
+            assert!(!law.contains("actual difference") && !law.contains("Law X"), "{law}");
+            assert!(withdraws.matches("match").count() == 1, "{withdraws}");
+        }
+    }
+}
+
+/// GeM forbids a fee for taking part. The only fees are those that the contractor pays for permits.
+#[test]
+fn no_new_text_asks_for_a_fee() {
+    for c in new_clauses().iter().filter(|c| c["title"] != "Permits and approvals") {
+        for text in strings(c) {
+            assert!(!words_of(&text).iter().any(|w| ["fee", "fees"].contains(&w.as_str())), "{}: {text}", c["id"]);
+        }
+    }
+}
+
+/// Paid operation and maintenance can start after the warranty, and not every bid has service levels.
+#[test]
+fn recurring_payment_starts_with_the_service_and_names_levels_only_if_there_are_any() {
+    let text = body(&make(project("goods", "gem", 4.0, &["recurring".into()])), "payment_recurring");
+    assert!(text.contains("starts when the service starts") && text.contains("If this document sets service levels"), "{text}");
 }
 
 #[test]
@@ -279,15 +387,18 @@ fn the_emd_guarantee_shows_the_values_and_the_cases_of_the_emd_section() {
     assert!(amount.starts_with("Rs.") && form.contains(amount), "{amount}: {form}");
     let beyond = emd.split("stays valid for ").nth(1).unwrap().split(" beyond").next().unwrap();
     assert!(beyond.contains("days") && form.contains(&format!("{beyond} beyond")), "{beyond}: {form}");
-    for case in ["withdraws", "does not sign the contract"] {
-        assert!(emd.contains(case) && form.contains(case), "{case}");
-    }
+    // The bank pays in the cases of the EMD section, and in no other.
+    let cases = "if the bidder withdraws the bid while it is valid, or does not sign the contract after the award.";
+    let pays: Vec<&str> = form.lines().filter(|l| l.contains("promise to pay") || l.contains("also pay")).collect();
+    assert!(pays.len() == 1 && pays[0].ends_with(cases), "{pays:?}");
+    assert!(emd.contains("withdraws the bid while it is valid, or does not sign the contract after the award."), "{emd}");
+    assert_eq!(form.matches("not sign").count(), 1);
     let mut none = p;
     none["document"]["values"].as_object_mut().unwrap().remove("emd_validity_days");
     none["terms"]["emd_pct"] = json!(0);
     let x = make(none);
     assert!(!x.sections().any(|s| s.id == "form_emd_bg"));
-    for id in ["abbreviations", "form_pq_checklist", "matching_rounds"] {
+    for id in ["form_pq_checklist", "matching_rounds"] {
         let text = body(&x, id);
         assert!(!text.contains("EMD") && !text.to_lowercase().contains("deposit"), "{id}: {text}");
     }
@@ -306,9 +417,12 @@ fn the_deviation_form_agrees_with_the_compliance_sheet() {
 #[test]
 fn the_list_of_abbreviations_fits_the_document() {
     for kind in TYPES {
-        for channel in CHANNELS {
+        for (channel, rate) in [("gem", 2), ("gem", 0), ("outside_gem", 2), ("outside_gem", 0)] {
             for modules in [Vec::new(), all_modules()] {
-                let x = make(project(kind, channel, 40.0, &modules));
+                let mut p = project(kind, channel, 40.0, &modules);
+                p["terms"]["emd_pct"] = json!(rate);
+                p["terms"]["pbg_pct"] = json!(rate);
+                let x = make(p);
                 let line = |l: &&String| !l.starts_with('[') && l.contains(": ");
                 let listed: BTreeSet<&str> = section(&x, "abbreviations").body.iter().filter(line).map(|l| l.split(": ").next().unwrap()).collect();
                 let mut used: BTreeSet<String> = BTreeSet::new();

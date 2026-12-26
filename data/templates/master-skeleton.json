@@ -1249,7 +1249,7 @@
         },
         {
           "id": "matching_rounds",
-          "title": "If L1 withdraws",
+          "title": "If the lowest bidder withdraws",
           "kind": "rule_checked",
           "tiers": [
             "T5"

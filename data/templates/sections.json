@@ -54,7 +54,7 @@
     ]},
     {"id": "award", "title": "Award and signing", "sections": [
       {"id": "award_criteria", "title": "Award criteria and right to reject", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-57"], "rules": []},
-      {"id": "matching_rounds", "title": "If L1 withdraws", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "clauses": ["CL-69"], "rules": ["ATC-14"]},
+      {"id": "matching_rounds", "title": "If the lowest bidder withdraws", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "clauses": ["CL-69"], "rules": ["ATC-14"]},
       {"id": "split_award", "title": "Split of the order for local suppliers", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "slots": ["split_percent", "price_margin"], "gem_adds": ["split_award"], "rules": [], "covers": ["split_award"]},
       {"id": "signing", "title": "Notice of award and signing", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-58"], "rules": ["PBG-09"]},
       {"id": "fraud_conflict", "title": "Fraud, corruption and conflict of interest", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-11", "CL-12"], "rules": []}

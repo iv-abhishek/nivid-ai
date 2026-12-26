@@ -401,7 +401,8 @@ fn t6_the_review_finds_the_same_as_on_the_draft_on_the_same_words() {
 #[test]
 fn t7_the_publish_copy_is_refused_until_every_mark_is_settled() {
     let k = Kit::new();
-    let p = project("turnkey", 8.0, "gem", &all_modules());
+    // The split of the order has no text yet, and only the largest tier has it.
+    let p = project("turnkey", 40.0, "gem", &all_modules());
     let d = k.draft(&p, None);
     assert!(!d.missing.is_empty() && !d.not_written.is_empty());
     let project: Project = serde_json::from_value(p.clone()).unwrap();

@@ -11,14 +11,14 @@
 
 First used in: T4.
 
-- (Only if an EMD is taken) EMD: earnest money deposit
+- EMD: Earnest money deposit
 - (Only on GeM) GeM: Government e-Marketplace
-- GST: goods and services tax
-- GSTIN: identification number under GST
-- OEM: original equipment manufacturer
-- PAN: permanent account number for income tax
-- (Only if a PBG is taken) PBG: performance bank guarantee
-- UDIN: unique number that an accountant gives to a certificate
+- GST: Goods and services tax
+- GSTIN: Identification number under GST
+- OEM: Original equipment manufacturer
+- PAN: Permanent account number for income tax
+- PBG: Performance bank guarantee
+- UDIN: Unique number that an accountant gives to a certificate
 
 To check: The list holds only the short forms that the product's own text uses. Add those that you use in your answers.
 
@@ -30,7 +30,7 @@ First used in: T3.
 
 - In this document, these words have these meanings.
 - Purchaser: {Purchaser}.
-- End user: {End user}, which will use the goods.
+- End user: {End user}.
 - Bidder: a person or body that submits a bid.
 - Contractor: the bidder to which the contract is given.
 - OEM: the original equipment manufacturer. It makes an item, or owns the brand under which the item is sold.
@@ -48,7 +48,7 @@ Owner (okay / not okay):
 First used in: T3.
 
 - A bid is complete if it has every form, document and price that the bid document asks for.
-- The bidder answers each requirement, and states every difference in {number of the form "Technical compliance sheet"}. A difference that is stated only in another place does not count.
+- The bidder answers each requirement, and states every difference in {number of the form "Technical compliance sheet"}. A difference may be stated only there.
 - A small slip that changes neither the price nor the offer is not a reason to reject a bid. The purchaser may ask the bidder in writing to correct it by a fixed date.
 - A bid that leaves out a needed document, or adds a condition of its own, may fail the conditions of the bid document. Section {number of the part} says what follows.
 
@@ -62,7 +62,6 @@ First used in: T3.
 
 - The cost of the bid includes visits, meetings and trials before the award. The purchaser does not pay for them, whatever the result.
 - If a document and its English translation differ, the bid is checked on the translation. The bidder answers for its accuracy.
-- (Only on GeM) The clock of GeM decides whether a bid is in time.
 - (Only outside GeM) The clock at the place or on the website where bids are received decides whether a bid is in time. A late bid stays unopened.
 - A fault in the bidder's own computer or connection does not extend the last date.
 
@@ -70,28 +69,29 @@ To check: Does your department return a late bid or keep it unopened? What is do
 
 Owner (okay / not okay):
 
-## CL-66 Structure of the technical bid
+## CL-66 Structure of the technical bid and upload list
 
 First used in: T3.
 
 - The technical bid has these documents: {Documents to upload}.
 - The bidder numbers the pages, and fills in {number of the form "Eligibility checklist"} so that each proof can be found.
-- Every file is clear, complete and can be opened without a password. The signatory of the bid signs the forms.
+- Every file is clear, complete and can be opened without a password. Each form is signed by the person that it names.
 - If there is more than one packet, the technical bid shows no price.
 
 To check: Compare the list of documents with row ATC-07: on GeM, a bidder does not send papers to qualify on paper.
 
 Owner (okay / not okay):
 
-## CL-67 Staff strength and local office
+## CL-67 Bidder: staff strength and local office
 
 First used in: T4.
 
-- Number of staff that the bidder has on the last date for bids: at least {Staff strength}. Only people on its own rolls count.
+- (Only if the answer to "Whether a number of staff is asked for" is yes) Number of staff that the bidder has on the last date for bids: at least {Staff strength}. The bidder uploads a signed statement of this number.
+- (Only if the answer to "Whether a number of staff is asked for" is no) No minimum number of staff is asked for.
 - Local office: {Local office}.
-- The bidder uploads a signed statement of its staff strength, and the address of each office that it relies on.
+- If the bidder has to have an office, it uploads the address.
 
-To check: Is a number of staff needed for this purchase? A high number, or an office that must exist before the award, may keep good bidders out. An office opened after the award may be enough.
+To check: Do only people on the bidder's own rolls count, or contract staff too? Is a number of staff needed for this purchase? A high number, or an office that must exist before the award, may keep good bidders out. An office opened after the award may be enough.
 
 Owner (okay / not okay):
 
@@ -99,12 +99,13 @@ Owner (okay / not okay):
 
 First used in: T4. Only with the module software. Turnkey only.
 
-- Technical marks are given in this way: {Scoring table}. The bands of marks meet, with no gap and no overlap.
+- (Only on GeM) This section applies only as far as the method shown in the bid on GeM allows it.
+- Technical marks are given in this way: {Scoring table}.
 - Qualifying marks: {Qualifying marks}. The price of a bid with fewer marks is not considered. The bidder is given its marks and the reasons in writing.
 - Each bidder that meets the other conditions shows a proof of concept. It covers: {Proof of concept}.
 - The purchaser gives all of them the same task, the same time and early notice of the date. It records the result on the same day.
 
-To check: May technical scoring be used for this purchase, and up to what value? On GeM, does the method chosen in the bid allow it? Could a proof of concept count as a sample under row ATC-10?
+To check: Do the bands of marks meet, with no gap and no overlap? May technical scoring be used for this purchase, and up to what value? On GeM, does the method chosen in the bid allow it? Could a proof of concept count as a sample under row ATC-10?
 
 Owner (okay / not okay):
 
@@ -112,13 +113,13 @@ Owner (okay / not okay):
 
 First used in: T5.
 
-- (Only if an EMD is taken) If the lowest bidder withdraws before the award, the terms in section {number of the part} apply to its deposit.
-- (Only on GeM) If the lowest bidder withdraws, the purchaser takes only the steps that the terms of GeM allow. This document adds no further round of matching the price.
-- (Only outside GeM) If the lowest bidder withdraws, the purchaser acts in this way: {Matching the lowest price}.
-- (Only outside GeM) A bidder that is asked to match a price may refuse, and loses nothing by it.
-- The purchaser may instead cancel the bid process, as section {number of the part} says.
+- This section applies if the lowest bidder withdraws before the award.
+- (Only if an EMD is taken) The terms in section {number of the part} apply to its deposit.
+- (Only on GeM) In that case, the purchaser takes only the steps that the terms of GeM allow. This document adds no further round of matching the price.
+- (Only outside GeM) In that case, the purchaser acts in this way: {Matching the lowest price}.
+- The purchaser may also cancel the bid process at any time before the award, as section {number of the part} says.
 
-To check: Do the central manuals ask for a fresh bid if the lowest bidder withdraws? If so, the answer to the question outside GeM must say that. On GeM, see row ATC-14.
+To check: Do the central manuals ask for a fresh bid if the lowest bidder withdraws? If so, the answer to the question outside GeM must say that. If another bidder may be asked to match the price, may it refuse without losing its deposit? On GeM, see row ATC-14.
 
 Owner (okay / not okay):
 
@@ -179,11 +180,11 @@ Owner (okay / not okay):
 First used in: T4. Only with the module recurring.
 
 - Bandwidth: {Bandwidth}. Hosting: {Hosting}.
-- Data is kept for {Time for which data is kept}. It is then deleted, unless the purchaser asks in writing to keep it longer.
+- Data is kept for {Time for which data is kept} from the day it is stored. Before it is deleted, the contractor offers the purchaser a copy.
 - The contractor makes regular backups, and shows by a test that data can be restored from them.
 - The contractor watches the connection and the storage, and warns the purchaser before either is full.
 
-To check: Does an order of the Government limit where data of this kind may be hosted? How often are backups made?
+To check: Does an order of the Government limit where data of this kind may be hosted? How often are backups made? Which data does the time for keeping data cover?
 
 Owner (okay / not okay):
 
@@ -220,7 +221,7 @@ First used in: T3. Only with the module om.
 
 - The contractor runs a help desk during these hours: {Hours of the help desk}. Levels of escalation: {Escalation levels}.
 - Each complaint gets a number and a time, and the user is told the number. It is closed only when the user confirms that the fault is gone.
-- A complaint that is not solved in time goes to the next level without a request from the user.
+- A complaint that is not solved in the time that the service levels give goes to the next level without a request from the user.
 - The contractor keeps a record of all complaints, and gives it to the purchaser with each bill.
 
 To check: Does the help desk work on holidays? Is a phone number free of charge needed?
@@ -272,10 +273,10 @@ Owner (okay / not okay):
 First used in: T3. Only with the module software. Written from candidate CC-21.
 
 - The contractor handles these kinds of data: {Kinds of data}. The data is kept here: {Place where data is kept}.
-- All data of the purchaser and its users belongs to the purchaser. The contractor uses it only for this contract, and shares it only with the purchaser's written consent.
+- All data of the purchaser and its users belongs to the purchaser. The contractor uses it only for this contract. It gives personal data to anyone other than its own staff only with the purchaser's written consent, unless a law or a court requires it.
 - The contractor follows the law of India on personal data. It limits access, encrypts the data and records who has used it.
 - If data is lost, or seen by somebody without a right to it, the contractor tells the purchaser as soon as it knows. It then helps to limit the harm and to make the reports that the law asks for.
-- At the end of the contract, the contractor returns the data and deletes its own copies.
+- When its duties end, including any support after the handover, the contractor returns the data and deletes its own copies.
 
 To check: Compare with the Digital Personal Data Protection Act and its rules. Is a fixed time needed for the report of a loss?
 
@@ -286,7 +287,7 @@ Owner (okay / not okay):
 First used in: T3. Only with the module software. Written from candidate CC-22.
 
 - What is made for this project belongs to: {Owner of what is made for the project}.
-- Each side keeps the rights to what it had before. If the contractor uses such parts in the system, the purchaser may use them with the system without a further charge.
+- Each side keeps the rights to what it had before. If the contractor uses such parts in the system, the purchaser may use them with the system without a further charge. A licence that has an end date ends on that date.
 - If the purchaser is the owner, the contractor hands over the source code, the designs and the documents.
 - The contractor gives a list of all parts that belong to others or are open source, with their licences.
 
@@ -299,12 +300,12 @@ Owner (okay / not okay):
 First used in: T4.
 
 - This section applies if a law changes after the last date for bids, and this changes the cost of the contract.
-- The side that asks for a change of the price writes to the other side, and proves the effect on the cost.
-- (Only on GeM) For a change in the rate of GST, the terms of GeM apply.
+- (Only on GeM) The price changes only as far as the terms of GeM allow.
+- (Only outside GeM) Besides GST, the price may change for these changes in law: {Changes in law that change the price}. The side that asks for it writes to the other side, and proves the effect on the cost.
 - (Only outside GeM) If the rate of GST changes, the price goes up or down by the actual difference. An increase that takes effect during a delay by the contractor is not paid.
 - A change in a tax on income does not change the price.
 
-To check: On GeM, compare with rows CON-25 and CON-26. May the price change for a law other than one on GST? Are wages fixed by the Government covered?
+To check: On GeM, compare with rows CON-25 and CON-26. Outside GeM, are wages fixed by the Government covered?
 
 Owner (okay / not okay):
 
@@ -325,12 +326,13 @@ Owner (okay / not okay):
 
 First used in: T3. Written from candidate CC-13.
 
-- No sample is asked for with the bid. Samples are checked only after the award.
-- Number of samples of each item: {Number of samples}. The contractor submits them within {Time to submit samples} of the date of the contract, and before the main supply.
-- The purchaser checks the samples against the specifications only. It approves them in writing, or gives the reasons in writing for not doing so.
-- The contractor then corrects the item and submits it again. An approved sample is kept to compare with the goods that are supplied.
+- No sample is asked for with the bid.
+- (Only if the answer to "Whether samples are needed" is yes) Samples are checked only after the award. Number of samples of each item: {Number of samples}. The contractor submits them within {Time to submit samples} of the date of the contract, and before the main supply.
+- (Only if the answer to "Whether samples are needed" is yes) The purchaser checks the samples against the specifications only. It approves them in writing, or gives the reasons in writing for not doing so.
+- (Only if the answer to "Whether samples are needed" is yes) The contractor then corrects the item and submits it again. An approved sample is kept to compare with the goods that are supplied.
+- (Only if the answer to "Whether samples are needed" is no) No sample is needed after the award either.
 
-To check: Is a sample needed for this purchase? Within what time are samples checked, and does that time count as delivery time? On GeM, see row ATC-10.
+To check: Within what time are samples checked, and does that time count as delivery time? On GeM, see row ATC-10.
 
 Owner (okay / not okay):
 
@@ -343,7 +345,7 @@ First used in: T4. Written from candidate CC-30.
 - The contractor gets notice in writing. It gives the agency access, and answers its questions.
 - The contractor corrects the faults that are found by the date that the purchaser fixes in writing. If a second check is needed because of them, the contractor pays for it.
 
-To check: How often is an audit held? Which agency may be used, for example one that the Government has listed?
+To check: Who pays the agency, and who pays for a second check? How often is an audit held? Which agency may be used, for example one that the Government has listed?
 
 Owner (okay / not okay):
 
@@ -366,15 +368,15 @@ Owner (okay / not okay):
 First used in: T3. Only with the modules recurring or om. Written from candidate CC-37.
 
 - These services are paid for at regular intervals: {Recurring services}. Billing cycle: {Billing cycle}.
-- The first cycle starts when the purchaser accepts the service. Part of a cycle is paid in proportion.
-- With each bill, the contractor gives a report on the service in that cycle. Deductions for missed service levels are made from the same bill.
+- The first cycle starts when the service starts, but not before the purchaser accepts it. Part of a cycle is paid in proportion.
+- With each bill, the contractor gives a report on the service in that cycle. If this document sets service levels, the deductions for a missed level are made from the same bill.
 - Nothing is paid for a service that was not provided. The terms in section {number of the part} apply to every bill.
 
 To check: Are the services ordered for the whole period, or year by year? If year by year, say that no order means no claim. On GeM, compare the time for payment with row PAY-02.
 
 Owner (okay / not okay):
 
-## CL-89 Service levels for operation and maintenance
+## CL-89 Service level table
 
 First used in: T3. Only with the module om.
 
@@ -429,9 +431,10 @@ First used in: T3.
 - To: {Purchaser}.
 - Bid: {Bid title}
 - Bid number: {Bid number} (Without it: Bid number and date: ____________)
-- The bidder fills in one line for each condition. If the bid does not have a condition, it writes that.
-- Table: Condition | Met (yes or no) | Document that proves it | Page. Rows: Legal entity and registrations; Turnover and net worth; Experience; Staff strength and local office; Conditions for the OEM; Authorisation by the OEM; No blacklisting or insolvency; Land border; Local content; Relaxation asked for.
+- The bidder fills in one line for each condition. If the bid document does not have a condition, it writes that.
+- Table: Condition | Met (yes or no) | Document that proves it | Page. Rows: Legal entity and registrations; Turnover and net worth; Experience; Conditions for the OEM; Authorisation by the OEM; No blacklisting or insolvency; Land border; Local content; Relaxation asked for.
 - (Only if an EMD is taken) The bidder adds a line for the EMD, with the page of its proof, or of the proof that it need not pay.
+- The bidder adds a line for every other condition of the bid document.
 - This list helps to find the proofs. It does not replace them.
 - Table: Signed for the bidder | Filled in by the signatory. Rows: Signature; Name and designation; Name of the bidder; Place and date; Seal.
 
@@ -455,7 +458,7 @@ First used in: T3.
 - The written demand must reach us on or before this date, which is not earlier than the end of the validity: ____________
 - Table: Signed for the bank | Filled in by the bank. Rows: Signature; Name, designation and code of the officer; Name and address of the branch; Email and phone to confirm the guarantee; Place and date; Seal.
 
-To check: Compare with rows EMD-05, PBG-07 and PBG-08, and with the text that your department's bank uses. Should the bank also pay if the bidder does not give the performance security?
+To check: Compare with rows EMD-05 (GeM) and EMD-06 (outside GeM), and with the text that your department's bank uses. Should the bank also pay if the bidder does not give the performance security?
 
 Owner (okay / not okay):
 
@@ -488,7 +491,7 @@ First used in: T3.
 - Bid number: {Bid number} (Without it: Bid number and date: ____________)
 - We have read the bid document and every corrigendum, and accept their terms.
 - The only differences in our bid are those that we state in {number of the form "Technical compliance sheet"}. If that form states none, there are none.
-- A condition that appears in another part of our bid has no effect.
+- We have put no condition of our own in any other part of our bid.
 - Table: Signed for the bidder | Filled in by the signatory. Rows: Signature; Name and designation; Name of the bidder; Place and date; Seal.
 
 To check: May a bidder state a difference at all, or is a bid with a difference rejected?
@@ -520,7 +523,7 @@ First used in: T4.
 - To: {Purchaser}.
 - Bid: {Bid title}
 - Bid number: {Bid number} (Without it: Bid number and date: ____________)
-- We, ____________, make the items below, which ____________ (the bidder) offers in this bid.
+- We, ____________, make the items below, or own their brand. ____________ (the bidder) offers them in this bid.
 - Table: Item | Make and model | Date until which we support it. 3 empty rows.
 - We give service and spare parts for these items for as long as the contract asks for them.
 - If the bidder no longer works with us, we name another service partner or give the service ourselves.
@@ -557,13 +560,13 @@ First used in: T3.
 - Bid: {Bid title}
 - Bid number: {Bid number} (Without it: Bid number and date: ____________)
 - We declare that on the last date for bids:
-- No court or tribunal has admitted a case to declare us insolvent or bankrupt.
-- No liquidator, receiver or resolution professional is in charge of our business or property.
+- We are not insolvent or bankrupt, and our business is not being closed by a court or tribunal.
+- If a case to declare us insolvent or bankrupt has been admitted, we attach the facts.
 - If this changes before the award or during the contract, we tell the purchaser in writing at once.
 - We know that the purchaser may reject our bid, or end the contract, if this declaration is false.
 - Table: Signed for the bidder | Filled in by the signatory. Rows: Signature; Name and designation; Name of the bidder; Place and date; Seal.
 
-To check: FM-03 already has a short line on insolvency. Do you want both forms?
+To check: FM-03 already has a short line on insolvency. Do you want both forms? What follows if a case has been admitted but not decided?
 
 Owner (okay / not okay):
 
