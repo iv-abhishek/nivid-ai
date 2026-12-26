@@ -35,7 +35,7 @@
    "instruction to bidder",
    "general instruction",
    "key requirement of the bid",
-   "failure to agree with the term"
+   "failure to agree"
   ],
   "bidding_process": [
    "description of the bidding process",
@@ -51,7 +51,6 @@
   ],
   "prebid": [
    "pre bid meeting",
-   "bidder queries",
    "bidder query",
    "response to pre bid queries",
    "corrigendum",
@@ -182,9 +181,7 @@
   ],
   "roles": [
    "roles responsibilities",
-   "role responsibility",
-   "role and responsibility",
-   "roles and responsibilities"
+   "role and responsibility"
   ],
   "timeline": [
    "timeline"
@@ -485,7 +482,6 @@
    ],
    "battery": [
     "battery type",
-    "battery type",
     "battery rating",
     "battery bank voltage"
    ],
@@ -703,7 +699,7 @@
     "report",
     "device summary",
     "event list",
-    "live running statu",
+    "live running status",
     "usage"
    ],
    "messages": [

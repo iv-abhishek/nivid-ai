@@ -279,6 +279,69 @@ fn a_title_with_no_text_in_the_draft_is_not_counted_as_both() {
 }
 
 #[test]
+fn only_the_text_of_the_draft_counts_as_a_condition_of_nivid() {
+    let folder = here().join("../data");
+    let data = Data::load(&folder).unwrap();
+    let t = Templates::load(&data, &folder).unwrap();
+    let mut words = words();
+    words["conditions"] = json!([{"label": "Odd", "any": ["zorbex"]}]);
+    let words: WordList = serde_json::from_value(words).unwrap();
+    let odd = |id: &str, written: bool| {
+        let mut p = project();
+        p["value_cr"] = json!(400);
+        let mut made = draft(&data, &t, &serde_json::from_value(p).unwrap(), None).unwrap();
+        let s = made.parts.iter_mut().flat_map(|p| &mut p.sections).find(|s| s.id == id).unwrap_or_else(|| panic!("{id}"));
+        s.body.push("Zorbex".into());
+        if !written {
+            made.not_written.push(id.into());
+        }
+        !compare(&data, &t, &words, &final_rfp(""), &made, &Request { label: "R1", studied: Vec::new(), open: false }).unwrap().conditions.only_nivid.is_empty()
+    };
+    assert!(odd("definitions", true));
+    assert!(!odd("definitions", false) && !odd("contents", true) && !odd("form_local_content", true));
+}
+
+#[test]
+fn a_table_under_a_small_title_and_a_line_without_a_name_are_not_lost() {
+    let mut p = project();
+    p["items"]["Camera"] = json!(4);
+    p["specifications"]["Camera"] = json!({"item": "web_camera"});
+    let more = [
+        title("Technical Specification for Web Camera"),
+        bold("Main unit"),
+        table(&[&["1", "Zorbex", "Any"], &["2", "", "Odd value"], &["", "", "and more"]]),
+        title("Technical Specifications"),
+        title("Chair"),
+        table(&[&["S.No", "Feature", "Description"], &["1", "Gorbex", "Any"]]),
+        bold("Steel cupboard"),
+        table(&[&["S.No", "Feature", "Description"], &["1", "Shelves", "5"]]),
+        title("Force Majeure"),
+        table(&[&["S.No", "Event", "Days"], &["1", "Flood", "5"]]),
+    ];
+    let got = compared(words(), p, &final_rfp(&more.concat()), &[], true).unwrap();
+    assert_eq!(names(&got.parameters["Web camera"].only_final), ["Table 2, line 1: Zorbex", "Table 2, line 2: Odd value"]);
+    assert_eq!(names(&got.items.only_final), ["Chair for a computer table"]);
+    assert_eq!(names(&got.items.by_hand), ["Table 4, line 2: Shelves"]);
+}
+
+#[test]
+fn a_certificate_line_stays_with_its_item_and_the_last_name_counts() {
+    let mut p = project();
+    p["items"]["Chair"] = json!(4);
+    p["specifications"]["Chair"] = json!({"item": "chair"});
+    let rooms = title("Technical Specification for Furniture") + &table(&[&["S.No", "Item", "Feature", "Description"], &["1", "Chair", "Type", "Any"], &["2", "", "Warranty", "5 years"], &["3", "Chair", "Material", "Any"]]);
+    let got = compared(words(), p, &final_rfp(&rooms), &[], true).unwrap();
+    assert!(got.items.by_hand.is_empty(), "{:?}", got.items.by_hand);
+    let chair = &got.parameters["Chair for a computer table"];
+    assert_eq!(names(&chair.by_hand), ["Table 2, line 3: Warranty"]);
+    // "RAM" is the group here, and "Zorbex" the name of the line.
+    let screen = title("Technical Specification for Desktop") + &table(&[&["S.No", "Group", "Feature", "Description"], &["1", "RAM", "Zorbex", "Any"]]);
+    let got = result(&screen);
+    let second = &got.parameters["Desktop computer (2)"];
+    assert!(second.both.is_empty() && second.by_hand.len() == 1, "{second:?}");
+}
+
+#[test]
 fn the_forms_end_where_another_section_begins() {
     let got = result(&[title("Annexure 1: Covering Letter"), p("one two"), title("Make in India and Local Content"), p("one two three"), title("Escrow")].concat());
     assert_eq!(names(&got.sections.only_final), ["Title 9"]);
@@ -289,6 +352,8 @@ fn the_forms_end_where_another_section_begins() {
 #[test]
 fn a_longer_phrase_wins_and_a_line_with_the_name_of_the_item_is_for_a_person() {
     // "Pre-bid query format" is a form, not the section on pre-bid queries too.
+    let got = result(&title("Annexure 4: Performance Bank Guarantee Format"));
+    assert!(!got.sections.both.iter().chain(&got.sections.without_title).any(|s| s.starts_with("Performance bank guarantee")));
     let got = result(&title("Annexure 3: Pre-Bid Query Format"));
     assert!(got.forms.both.iter().any(|f| f == "Pre-bid query format") && !got.sections.both.iter().any(|s| s.starts_with("Pre-bid")));
     let mut p = project();

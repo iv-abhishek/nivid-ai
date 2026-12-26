@@ -92,7 +92,13 @@ pub struct Comparison {
 fn plain(text: &str) -> String {
     let words = text.to_lowercase();
     let words = words.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
-    words.map(|w| if w.len() > 3 && !w.ends_with("ss") { w.strip_suffix('s').unwrap_or(w) } else { w }).collect::<Vec<_>>().join(" ")
+    let one = |w: &str| match w {
+        _ if w.len() <= 3 || w.ends_with("ss") => w.to_string(),
+        _ if w.len() > 4 && w.ends_with("ies") => format!("{}y", &w[..w.len() - 3]),
+        _ if w.ends_with("sses") => w[..w.len() - 2].to_string(),
+        _ => w.strip_suffix('s').unwrap_or(w).to_string(),
+    };
+    words.map(one).collect::<Vec<_>>().join(" ")
 }
 
 /// The place of a phrase in a text, both plain, as whole words.
@@ -146,22 +152,32 @@ fn show(open: bool, at: String, text: &str) -> String {
 
 struct Table<'a> {
     number: usize,
-    /// The title above it.
-    title: &'a str,
+    /// The title above it. A title inside a specification or a supply list is added to that one.
+    title: String,
     rows: Vec<&'a [String]>,
 }
 
-fn tables(lines: &[Line]) -> Vec<Table<'_>> {
-    let (mut out, mut title, mut inside): (Vec<Table>, _, _) = (Vec::new(), "", false);
+fn tables<'a>(lines: &'a [Line], sections: &[(String, String)], items: &[(String, String)]) -> Vec<Table<'a>> {
+    let is_list = |t: &str| place(&plain(t), "specification").is_some() || known(sections, t).contains(&"supply_list");
+    let (mut out, mut title, mut inside): (Vec<Table>, String, _) = (Vec::new(), String::new(), false);
+    let mut above = "";
     for l in lines {
         match l {
             Line::Row(cells) => {
                 if !inside {
-                    out.push(Table { number: out.len() + 1, title, rows: Vec::new() });
+                    out.push(Table { number: out.len() + 1, title: title.clone(), rows: Vec::new() });
                 }
                 out.iter_mut().last().into_iter().for_each(|t| t.rows.push(cells));
             }
-            Line::Title { text, .. } => title = text,
+            Line::Title { text, sure } => {
+                let within = is_list(above) && !is_list(text) && known(sections, text).is_empty() && (!sure || first(items, text).is_some());
+                if within {
+                    title = format!("{above} {text}");
+                } else {
+                    above = text;
+                    title = text.clone();
+                }
+            }
             Line::Text(_) => {}
         }
         inside = matches!(l, Line::Row(_));
@@ -179,7 +195,8 @@ fn name_of(row: &[String]) -> Vec<&str> {
         _ => cells,
     };
     match text.split_last() {
-        Some((_, names)) if !names.is_empty() => names.iter().copied().filter(|c| !c.is_empty()).collect(),
+        // A line without a name is known by its value.
+        Some((_, names)) if names.iter().any(|c| !c.is_empty()) => names.iter().copied().filter(|c| !c.is_empty()).collect(),
         _ => text.into_iter().filter(|c| !c.is_empty()).collect(),
     }
 }
@@ -361,18 +378,24 @@ fn items(out: &mut Comparison, t: &Templates, list_: &WordList, lines: &[Line], 
 
     // The specifications of the RFP: an item can have more than one.
     let mut theirs: BTreeMap<&str, Vec<Vec<Asked>>> = BTreeMap::new();
-    let all = tables(lines);
-    let is_schedule = |t: &&Table| place(&plain(t.title), "specification").is_some();
+    let sections = list(&list_.sections);
+    let all = tables(lines, &sections, phrases);
+    let numbered = |row: &[String]| row.first().is_some_and(|c| c.contains(|x: char| x.is_ascii_digit()));
+    let is_schedule = |t: &&Table| place(&plain(&t.title), "specification").is_some();
     let no_item = |at: String, text: &str| Named { name: show(open, at, text), reason: "It names no item of the library.".into() };
     for table in all.iter().filter(is_schedule) {
-        let of_table = first(phrases, table.title);
+        let of_table = first(phrases, &table.title);
         let mut item = of_table;
         let mut lines: BTreeMap<&str, Vec<Asked>> = of_table.into_iter().map(|id| (id, Vec::new())).collect();
-        // The first row holds the names of the columns.
-        for (n, row) in table.rows.iter().enumerate().skip(1) {
-            let cells = name_of(row);
+        // The first row holds the names of the columns, unless it has a number.
+        for (n, row) in table.rows.iter().enumerate().filter(|(n, row)| *n > 0 || numbered(row)) {
+            let mut cells = name_of(row);
+            if !numbered(row) && row.len() > 1 && row[..row.len() - 1].iter().all(|c| c.trim().is_empty()) {
+                // The value of the line before goes on.
+                cells.clear();
+            }
             let at = format!("Table {}, line {}", table.number, n + 1);
-            if row.first().is_some_and(|c| c.contains(|x: char| x.is_ascii_digit())) {
+            if numbered(row) {
                 // One table can hold several items, each with its name in a cell.
                 let own = phrases.iter().find(|(_, p)| cells.iter().any(|c| plain(c) == *p)).map(|(id, _)| id.as_str());
                 let next = own.or(of_table);
@@ -392,9 +415,9 @@ fn items(out: &mut Comparison, t: &Templates, list_: &WordList, lines: &[Line], 
         }
     }
     // An item can stand in the supply list only.
-    let supply = list(&list_.sections).into_iter().filter(|(id, _)| id == "supply_list").collect::<Vec<_>>();
-    for table in all.iter().filter(|t| !known(&supply, t.title).is_empty()) {
-        for (n, row) in table.rows.iter().enumerate().skip(1) {
+    let supply = sections.iter().filter(|(id, _)| id == "supply_list").cloned().collect::<Vec<_>>();
+    for table in all.iter().filter(|t| !known(&supply, &t.title).is_empty()) {
+        for (n, row) in table.rows.iter().enumerate().filter(|(n, row)| *n > 0 || numbered(row)) {
             let text = name_of(row).join(" ");
             match first(phrases, &text) {
                 Some(id) => drop(theirs.entry(id).or_default()),
@@ -497,5 +520,32 @@ impl Sides {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A phrase that is there twice hides that another one was lost. A pattern in the plural never matches.
+    #[test]
+    fn the_word_list_has_no_double_and_no_dead_entry() {
+        let list: WordList = serde_json::from_str(include_str!("../benchmark/words.json")).unwrap();
+        let all = [&list.sections, &list.items, &list.elsewhere].into_iter().chain(list.parameters.values());
+        for (id, phrases) in all.flatten() {
+            let once: BTreeSet<String> = phrases.iter().map(|p| plain(p)).collect();
+            assert!(once.len() == phrases.len() && !once.contains(""), "{id}: {phrases:?}");
+        }
+        for pattern in &list.groups {
+            for word in pattern.split(|c: char| !c.is_alphabetic()).filter(|w| w.len() > 3) {
+                assert_eq!(plain(word), word, "{pattern}");
+            }
+        }
+    }
+
+    #[test]
+    fn plural_words_are_the_same_as_the_single_word() {
+        assert_eq!(plain("Batteries, Classes & Types"), "battery class type");
+        assert_eq!(plain("Process LMS ties"), "process lms tie");
     }
 }
