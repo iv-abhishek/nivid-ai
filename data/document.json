@@ -51,15 +51,21 @@
   "gap": "(?i)^(?:[\\s|:()=@\\u2013\\u2014\\u2019\\u2018-]|\\d+(?:\\.\\d+)?\\s*% of (?:the )?(?:\\w+\\s+){0,3}\\w+,?\\s*i\\.?e\\.?,?|\\bi\\.?e\\.?,?|\\b(?:shall|should|must|will|is|are|be|remain|of|for|an?|the|amount|amounting|equal|equivalent|to|minimum|at least|period|rate|at|validity|value|OEM|payable by the (?:bidder|supplier|seller)|provided for|(?:not )?(?:be )?(?:not )?less than|from the date of \\w+|in years|full|force|and|effect|up|only|within|valid|BG|EMD|e?PBG|maintenance|support|after-sales|services?|comprehensive|on-?site)\\b)*$",
   "form_words": "(?i)\\b(?:forms?|formats?|proforma|letter|undertaking|declaration|affidavit|certificate|compliance|accept(?:ance|ed)|agreement|indemnity|guarantee|authori[sz]ation|maf|power of attorney|check ?list|price (?:bid|schedule|break-?up)|(?:financial|technical|commercial) (?:bid|offer|proposal)|schedule of rates|profile|turnover|past (?:projects?|works?|performance)|experience|capacity|capability|cv|curriculum vitae|quer(?:y|ies)|general information|(?:bidder|oem)(?:['\\u2019]?s)? (?:details|information|particulars|commitment)|(?:details|information|particulars) (?:of|about) (?:the )?bidder|inspection|test report|challan|job sheet|register|no deviation)s?\\b",
   "local_content": {
-   "clause": "(?i)\\bclass[\\s-]*(?:i{1,2}|[12])\\b[^.;|]{0,30}\\blocal suppliers?\\b|\\blocal content\\b|\\bmake in india\\b",
-   "except": "(?i)\\b(?:make in india|local content)\\b[^.;|]{0,80}?\\b(?:not appl(?:y|icable)|exempt)",
-   "proof": "(?i)\\bself[\\s-]*(?:certif|declar)|\\bcertificat(?:e|es|ion)\\b|\\bcertif(?:y|ies)\\b|\\bdeclar(?:e|es|ation)\\b|\\bundertaking\\b|\\baffidavit\\b"
+   "clause": "(?i)\\bclass[\\s-]*(?:i{1,2}|[12])\\b[^.;|]{0,30}\\blocal\\s+suppliers?\\b|\\blocal\\s+content\\b|\\bmake\\s+in\\s+india\\b|\\b(?-i:MII)\\b",
+   "except": "(?i)\\b(?:make\\s+in\\s+india|mii|local\\s+content)\\b[^.;|]{0,80}?\\b(?:not\\s+appl(?:y|icable)|exempt)|\\bexempt\\w*\\s+(?:\\w+\\s+){0,4}(?:make\\s+in\\s+india|mii|local\\s+content)\\b|\\b(?:make\\s+in\\s+india|mii|local\\s+content)\\b[^.;:|]{0,60}[:|]\\s*(?:no|nil|n\\.?a\\.?|n/a)\\s*(?:$|[|.])",
+   "proof": "(?i)\\bself[\\s-]*(?:certif|declar)|\\bcertificat(?:e|es|ion)\\b|\\bcertif(?:y|ies)\\b|\\bdeclar(?:e|es|ation)\\b|\\bundertaking\\b|\\baffidavit\\b",
+   "other_proof": "(?i)\\b(?:gst|pan|msme|msi|udyam|nsic|iso|bis|registration|experience|completion|turnover|solvency|startup)\\s+(?:registration\\s+)?certificates?\\b",
+   "self_proof": "(?i)\\bself[\\s-]*(?:certif|declar)"
   },
-  "land_border_declaration": "(?i:\\bland border\\b)(?:[^\\n]|\\n[^\\n]){0,600}?(?:\\b(?:We|WE|we)\\b|\\bI (?:hereby|certify|declare|undertake|confirm|have|am)\\b)|(?:\\b(?:We|WE|we)\\b|\\bI (?:hereby|certify|declare|undertake|confirm|have|am)\\b|(?i:\\bbidder (?:hereby )?(?:certifies|declares|undertakes|confirms)\\b))(?:[^\\n]|\\n[^\\n]){0,600}?(?i:\\bland border\\b)",
+  "land_border_declaration": {
+   "about": "(?i)\\bland[\\s-]+borders?\\b",
+   "declares": "(?i)\\b(?:we|i|undersigned)\\b(?:[\\W_]+\\w+){0,10}?[\\W_]+(?:certify|certifies|declare|declares|undertake|undertakes|confirm|confirms|affirm|affirms|have\\s+read|has\\s+read)\\b|\\b(?:bidder|tenderer|firm|company|agency)\\s+(?:hereby\\s+)?(?:certifies|declares|undertakes|confirms|affirms)\\b|\\bthis\\s+is\\s+to\\s+(?:certify|declare|confirm)\\b|\\bit\\s+is\\s+(?:hereby\\s+)?(?:certified|declared|confirmed)\\b",
+   "title": "(?i)\\b(?:declaration|certificate|undertaking|affidavit)\\b"
+  },
   "replaced_orders": [
    {
     "row": "MII-01",
-    "about": "(?i)make in india|\\bppp-?\\s?mii\\b|p-45021/2/2017",
+    "about": "(?i)make\\s+in\\s+india|\\bmii\\b|p-45021/2/2017",
     "in_force": "the Make in India order as revised on 19.07.2024",
     "date": "2024-07-19",
     "replaced": [
@@ -72,7 +78,7 @@
    },
    {
     "row": "LB-01",
-    "about": "(?i)land border|\\b144\\s*\\(\\s*xi\\s*\\)|\\b6/18/2019-ppd",
+    "about": "(?i)land[\\s-]+border|\\b144\\s*\\(\\s*xi\\s*\\)|\\b6/18/2019-ppd",
     "in_force": "Order (Public Procurement No. 4) of 23.02.2023",
     "date": "2023-02-23",
     "replaced": [
@@ -84,5 +90,6 @@
     ]
    }
   ],
+  "names_order": "(?i)\\b(?:orders?|policy|om|o\\.m|memorandum|notifications?|circular|letter|guidelines|restrictions?|p-45021|ppd)\\b",
   "kept_up_to_date": "(?i)\\bas (?:amended|revised|modified|updated)(?: from time to time|,? (?:till|up to) date)|\\b(?:and|with|including) (?:all |any |its )?(?:(?:subsequent|later|further) )?amendments?\\b"
 }

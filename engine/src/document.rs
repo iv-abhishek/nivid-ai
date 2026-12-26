@@ -148,9 +148,11 @@ pub(crate) struct DocumentTable {
     pbg: Pbg,
     local_content: LocalWords,
     /// Words by which the bidder itself declares that it meets the condition on land borders.
-    #[serde(deserialize_with = "pattern")]
-    land_border_declaration: Regex,
+    land_border_declaration: Declaration,
     replaced_orders: Vec<ReplacedOrder>,
+    /// Words that show that a date belongs to an order, and not to an event.
+    #[serde(deserialize_with = "pattern")]
+    names_order: Regex,
     /// Words that carry a citation forward to the later versions of an order.
     #[serde(deserialize_with = "pattern")]
     kept_up_to_date: Regex,
@@ -166,6 +168,52 @@ struct LocalWords {
     except: Regex,
     #[serde(deserialize_with = "pattern")]
     proof: Regex,
+    /// Certificates about something else. They do not count as the proof.
+    #[serde(deserialize_with = "pattern")]
+    other_proof: Regex,
+    /// Proof that counts also in the lines after the condition.
+    #[serde(deserialize_with = "pattern")]
+    self_proof: Regex,
+}
+
+/// How to find what the bidder itself declares.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Declaration {
+    #[serde(deserialize_with = "pattern")]
+    about: Regex,
+    #[serde(deserialize_with = "pattern")]
+    declares: Regex,
+    #[serde(deserialize_with = "pattern")]
+    title: Regex,
+}
+
+impl Declaration {
+    /// The bidder declares it in one sentence, or below a title that names it.
+    fn is_in(&self, doc: &Document) -> bool {
+        let passages = doc.passages();
+        let title = |p: &str| p.split_whitespace().count() <= 12 && self.title.is_match(p) && !self.declares.is_match(p);
+        let titled = |p: &str| title(p) && self.about.is_match(p);
+        passages.iter().enumerate().any(|(n, p)| {
+            sentences(p).iter().any(|s| self.about.is_match(s) && self.declares.is_match(s)) || (titled(p) && passages[n + 1..].iter().take(12).take_while(|x| !title(x)).any(|x| self.declares.is_match(x)))
+        })
+    }
+}
+
+/// The end of a sentence. The dot of a short form, such as "Pvt. Ltd.", is none.
+static ANY_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\w*)[.;?!]\s+[A-Z]").expect("valid pattern"));
+
+fn sentences(passage: &str) -> Vec<&str> {
+    let short = |w: &str| ["pvt", "ltd", "no", "rs", "mr", "mrs", "ms", "smt", "dr", "co"].contains(&w.to_lowercase().as_str());
+    let mut out = Vec::new();
+    let mut from = 0;
+    for c in ANY_END.captures_iter(passage).filter(|c| !short(&c[1])) {
+        let end = c.get(0).map_or(from, |m| m.end() - 1);
+        out.push(&passage[from..end]);
+        from = end;
+    }
+    out.push(&passage[from..]);
+    out
 }
 
 /// The dates of the orders that a later one has replaced.
@@ -183,10 +231,10 @@ struct ReplacedOrder {
 }
 
 const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-/// "16.09.2020", "16th September, 2020" and "September 16, 2020".
+/// "2020-09-16", "16.09.2020", "16th September, 2020" and "September 16, 2020".
 static DATE: LazyLock<Regex> = LazyLock::new(|| {
     let month = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?";
-    Regex::new(&format!(r"(?i)\b(?:(\d{{1,2}})\s*[./-]\s*(\d{{1,2}})\s*[./-]\s*(\d{{4}}|\d{{2}})|(\d{{1,2}})(?:st|nd|rd|th)?[\s.-]*(?:of\s+)?{month}[\s,.-]*(\d{{4}})|{month}\s*(\d{{1,2}})(?:st|nd|rd|th)?[\s,]+(\d{{4}}))\b")).expect("valid pattern")
+    Regex::new(&format!(r"(?i)\b(?:(\d{{4}})-(\d{{2}})-(\d{{2}})|(\d{{1,2}})\s*[./-]\s*(\d{{1,2}})\s*[./-]\s*(\d{{4}}|\d{{2}})|(\d{{1,2}})(?:st|nd|rd|th)?[\s.-]*(?:of\s+)?{month}[\s,.-]*(\d{{4}})|{month}\s*(\d{{1,2}})(?:st|nd|rd|th)?[\s,]+(\d{{4}}))\b")).expect("valid pattern")
 });
 
 /// Every date in a line as YYYY-MM-DD, with where it stands.
@@ -194,10 +242,11 @@ fn dates(line: &str) -> Vec<(String, Range<usize>)> {
     let month = |s: &str| MONTHS.iter().position(|m| s.to_lowercase() == *m).map_or(0, |i| i + 1);
     let one = |c: regex::Captures| {
         let get = |i: usize| c.get(i).map_or("", |m| m.as_str());
-        let (d, m, y) = match (c.get(1), c.get(4)) {
-            (Some(_), _) => (get(1), get(2).parse().unwrap_or(0), get(3)),
-            (_, Some(_)) => (get(4), month(get(5)), get(6)),
-            _ => (get(8), month(get(7)), get(9)),
+        let (d, m, y) = match (c.get(1), c.get(4), c.get(7)) {
+            (Some(_), ..) => (get(3), get(2).parse().unwrap_or(0), get(1)),
+            (_, Some(_), _) => (get(4), get(5).parse().unwrap_or(0), get(6)),
+            (.., Some(_)) => (get(7), month(get(8)), get(9)),
+            _ => (get(11), month(get(10)), get(12)),
         };
         let y = if y.len() == 2 { format!("20{y}") } else { y.to_string() };
         (format!("{y}-{m:02}-{d:0>2}"), c.get(0).map_or(0..0, |m| m.range()))
@@ -656,6 +705,30 @@ impl Document<'_> {
         found
     }
 
+    /// The lines without the contents list. A line that goes on in the next one is joined to it.
+    fn passages(&self) -> Vec<&str> {
+        let mut out: Vec<Range<usize>> = Vec::new();
+        let mut last: Option<&str> = None;
+        for (line, place) in self.lines.iter().zip(&self.places) {
+            if line.trim().is_empty() || place.contents {
+                last = None;
+                continue;
+            }
+            let at = crate::place_in(self.text, line, 0..line.len());
+            let goes_on = last.is_some_and(|l| {
+                let table = l.trim_start().starts_with('|') || line.trim_start().starts_with('|');
+                let open = l.chars().count() >= 50 && !l.trim_end().ends_with(['.', ':', ';', '!', '?', '|']);
+                !table && (open || line.trim_start().starts_with(char::is_lowercase))
+            });
+            match out.last_mut() {
+                Some(r) if goes_on => r.end = at.end,
+                _ => out.push(at),
+            }
+            last = Some(line);
+        }
+        out.into_iter().map(|r| &self.text[r]).collect()
+    }
+
     fn holds_items(&self, p: &Place) -> bool {
         p.part.as_ref().is_some_and(|(k, _)| self.table.parts[*k].items)
     }
@@ -720,7 +793,8 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
                 let bid_date = project.and_then(|p| p.terms.as_ref()).map(|c| c.bid_date.as_str());
                 for o in data.document.replaced_orders.iter().filter(|o| bid_date.is_none_or(|d| d >= o.date.as_str())) {
                     let mut seen = BTreeSet::new();
-                    for line in doc.lines.iter().filter(|l| o.about.is_match(l) && !data.document.kept_up_to_date.is_match(l)) {
+                    let table = &data.document;
+                    for line in doc.passages().into_iter().filter(|l| o.about.is_match(l) && table.names_order.is_match(l) && !table.kept_up_to_date.is_match(l)) {
                         let named = dates(line);
                         // With the order in force beside it, the older one is only its history.
                         if named.iter().any(|(d, _)| *d == o.date) {
@@ -737,14 +811,18 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
             }
             "local_content_proof" => {
                 let words = &data.document.local_content;
-                let used = || doc.lines.iter().zip(&doc.places).filter(|(_, p)| !p.contents).map(|(l, _)| *l);
-                let clause = |l: &&str| words.clause.is_match(l) && !words.except.is_match(l);
-                // The proof counts only where the text speaks of local content.
-                if !used().any(|l| words.clause.is_match(l) && words.proof.is_match(l))
-                    && let Some(line) = used().find(clause)
+                let passages = doc.passages();
+                let is_clause = |l: &str| words.clause.is_match(l) && !words.except.is_match(l);
+                // The proof counts only where the text speaks of local content. A self-certificate may also follow.
+                let proof = |s: &&str| words.clause.is_match(s) && words.proof.is_match(&words.other_proof.replace_all(s, ""));
+                let follows = |n: usize| is_clause(passages[n]) && passages[n..].iter().take(4).any(|l| words.self_proof.is_match(l));
+                let proven = passages.iter().enumerate().any(|(n, l)| sentences(l).iter().any(proof) || follows(n));
+                if !proven
+                    && let Some(line) = passages.iter().find(|l| is_clause(l))
                     && let Some(m) = words.clause.find(line)
                 {
-                    out.push(finding_at(r, snippet(line, m.start()), text, line, m.range()));
+                    let end = m.as_str().find('\n').map_or(m.end(), |i| m.start() + i);
+                    out.push(finding_at(r, snippet(line, m.start()), text, line, m.start()..end));
                 }
             }
             "in_specification" => {
@@ -784,7 +862,7 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
         }
     }
     if let Some(p) = project.filter(|p| p.terms.is_some())
-        && !data.document.land_border_declaration.is_match(text)
+        && !data.document.land_border_declaration.is_in(&doc)
     {
         out.extend(crate::local::no_declaration(data, p)?);
     }

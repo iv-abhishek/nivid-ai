@@ -166,7 +166,8 @@ impl LocalPolicy {
             SupplierClass::Class2 => format!("{}: {}% or more", class.label(), self.class_2.value),
             SupplierClass::NonLocal => format!("{}: no minimum", class.label()),
         };
-        self.may_bid.iter().map(one).collect::<Vec<_>>().join("; ")
+        let higher = self.items.values().any(|n| n.class_1_pct.is_some() || n.class_2_pct.is_some());
+        self.may_bid.iter().map(one).collect::<Vec<_>>().join("; ") + if higher { ". A higher figure for an item is given below" } else { "" }
     }
 }
 
@@ -179,10 +180,12 @@ fn from_row<'a>(rows: &[&'a Row], pick: impl Fn(&'a Check) -> Option<f64>) -> Op
     first(rows, pick).map(|(r, value)| FromRow { value, row: Some(r.id.clone()), verified: r.verified })
 }
 
+pub(crate) const CENTRAL_FOLLOWS: &str = "A central buyer cannot leave out the Make in India policy. Remove the answer 'not followed' from the project or the profile";
+
 /// Refuses what no document can carry, whatever rows apply.
 fn refuse(data: &Data, p: &Project, l: &LocalContent, government: Government) -> Result<(), String> {
     if government == Government::Central && l.follows == Some(false) {
-        return Err("A central buyer cannot choose to leave out the policy on local content. Remove 'follows'".into());
+        return Err(CENTRAL_FOLLOWS.into());
     }
     let case_of = |c: &Check| match c {
         Check::ExemptBelow { only_for, .. } => only_for.clone(),
@@ -228,7 +231,9 @@ fn policy_of(data: &Data, p: &Project, resolved: &Resolved) -> Result<Option<Loc
         _ => false,
     });
     let binding = resolved.binding.iter().any(|r| matches!(r.check, Check::LocalClass { .. }));
-    let may_bid = expected(p, l, &rows).map_or_else(Vec::new, |(_, classes)| if l.may_bid.is_empty() { classes } else { l.may_bid.clone() });
+    let mut may_bid = expected(p, l, &rows).map_or_else(Vec::new, |(_, classes)| if l.may_bid.is_empty() { classes } else { l.may_bid.clone() });
+    may_bid.sort();
+    may_bid.dedup();
     let chosen = l.margin_pct.map(|value| FromRow { value, row: None, verified: true });
     let margin = from_row(&rows, |k| if let Check::PreferenceMargin { pct } = k { Some(*pct) } else { None });
     Ok(Some(LocalPolicy {
@@ -274,7 +279,8 @@ pub(crate) fn check(data: &Data, p: &Project, resolved: &Resolved) -> Result<Vec
     let c = resolved.choices;
     let policy = policy_of(data, p, resolved)?;
     let mut out = Vec::new();
-    if follows(c).is_none() {
+    let exempt = policy.as_ref().is_some_and(|x| x.exempt_by.is_some());
+    if follows(c).is_none() && !exempt {
         for r in resolved.binding.iter().filter(|r| matches!(r.check, Check::FollowByChoice)) {
             out.push(suggest(r, "It is not decided yet.".into()));
         }

@@ -1776,6 +1776,13 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         if let Some(row) = &l.exempt_by {
             filler.notes.push(format!("The purchase is exempt from the policy on local content ({row}), so the draft has no section on it."));
         }
+        let wants = choices.local_content.as_ref().is_some_and(|c| c.class_2_certificate);
+        if l.applies && wants && !l.class_2_certificate {
+            filler.notes.push("Only Class-I local suppliers may bid, so the draft does not ask Class-II bidders for a certificate.".into());
+        }
+        if l.applies && l.binding && !all().any(|c| c.entry.when == Some(When::LocalPolicy)) {
+            filler.notes.push("The policy on local content applies to this purchase, but a document of this size has no section on it. State the conditions in the bid or the order.".into());
+        }
     } else {
         filler.notes.push("No rule on local content covers this bid date, so the draft has no section on it.".into());
     }

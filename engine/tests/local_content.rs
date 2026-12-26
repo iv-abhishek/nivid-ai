@@ -621,3 +621,105 @@ fn an_answer_of_a_state_buyer_can_be_kept_in_the_profile() {
     assert!(!x.missing.iter().any(|m| m.slot == "follows_local_policy"));
     assert_eq!(x.project.terms.unwrap().local_content.unwrap().follows, Some(true));
 }
+
+// ---------- from the independent review ----------
+
+const COUNTRY: &str = "We certify that we are not from a country which shares a land border with India.";
+
+#[test]
+fn a_declaration_is_found_in_its_usual_forms() {
+    let p = central(4.0);
+    for text in [
+        COUNTRY.to_string(),
+        COUNTRY.replace("land border", "land\nborder"),
+        COUNTRY.replace("land border", "land  border"),
+        COUNTRY.replace("land border", "land-border"),
+        "We, M/s ____ Pvt. Ltd., hereby certify that we do not belong to a country with which India shares land borders.".into(),
+        "The undersigned certifies that the bidder is not from a country which shares a land border with India.".into(),
+        "This is to certify that our firm does not belong to any country sharing land border with India.".into(),
+        "It is certified that M/s ____ is not from a country which shares a land border with India.".into(),
+        "I have read the clause on procurement from a bidder of a country which shares a land border with India; I certify that this bidder is not from such a country.".into(),
+        "Declaration on land border\n\nWe certify that we are not from such a country.".into(),
+    ] {
+        assert!(in_text("LB-07", Some(&p), &text).is_empty(), "{text}");
+    }
+    for text in [
+        "Bidders sharing a land border must be registered. For questions, we can be reached at the office.",
+        "We do not ask for a land border declaration.",
+        "The bidder undertakes to supply in 45 days.\nA bidder from a country that shares a land border with India needs a registration.",
+        "The bidder gives the land border certificate in Annexure 4.",
+    ] {
+        assert_eq!(in_text("LB-07", Some(&p), text).len(), 1, "{text}");
+    }
+}
+
+#[test]
+fn the_proof_of_local_content_is_read_in_context() {
+    for text in [
+        "Only Class-I local suppliers may bid.\n\nThe bidder submits a self-certificate in Form 5.",
+        "The purchase is exempt from the Make in India order.",
+        "Make in India preference: No",
+        "| Make in India preference | No |",
+        "The bidder certifies in the form at the end of this document its local\ncontent in percent.",
+    ] {
+        assert!(in_text("R031", None, text).is_empty(), "{text}");
+    }
+    for text in ["The Make in India policy applies and the bidder gives its GST certificate.", "MII purchase preference applies."] {
+        assert_eq!(in_text("R031", None, text).len(), 1, "{text}");
+    }
+}
+
+#[test]
+fn a_replaced_order_is_found_in_other_ways_of_writing() {
+    for text in ["MII order dated 16.09.2020", "Make in India order of 2020-09-16", "Preference is given under the Public Procurement (Preference to Make\nin India) Order dated 16.09.2020."] {
+        assert_eq!(in_text("R030", None, text).len(), 1, "{text}");
+    }
+    assert!(in_text("R030", None, "The Make in India event was held on 16.09.2020.").is_empty());
+}
+
+#[test]
+fn a_draft_without_the_policy_does_not_ask_for_its_proof() {
+    let mut old = central(4.0);
+    old["terms"]["bid_date"] = json!("2024-07-18");
+    for value in [4.0, 8.0, 40.0] {
+        let left_out = with(project("goods", "up", "gem", value), json!({"follows": false}));
+        let closed = with(project("goods", "central", "outside_gem", value), json!({"cases": ["closed_system"]}));
+        for p in [left_out, closed, old.clone()] {
+            let x = make(&p);
+            assert!(!has(&x, "mii") && !x.findings.iter().any(|f| f.rule == "R031"), "{value}");
+            assert!(!x.text().to_lowercase().contains("local content"), "{value}");
+        }
+    }
+    assert!(body(&make(&central(8.0)), "form_pq_checklist").contains("local content"));
+}
+
+#[test]
+fn a_small_purchase_that_is_not_exempt_gets_a_note() {
+    let of = |value: f64| {
+        let mut p = small("goods", "central", "outside_gem");
+        p["value_cr"] = json!(value);
+        make(&p).notes
+    };
+    let said = |notes: &[String]| notes.iter().any(|n| n.contains("applies to this purchase"));
+    assert!(said(&of(0.09)) && !said(&of(0.04)), "{:?}", of(0.09));
+}
+
+#[test]
+fn small_points_on_the_classes() {
+    let every = with(central(4.0), json!({"items": {"Item A": {"only_class_1": true, "class_1_pct": 60}, "Item B": {"only_class_1": true}}, "class_2_certificate": true}));
+    let x = make(&every);
+    assert!(body(&x, "mii").contains("higher figure"), "{}", body(&x, "mii"));
+    assert!(x.notes.iter().any(|n| n.contains("Only Class-I")), "{:?}", x.notes);
+    assert_eq!(policy(&with(central(4.0), json!({"may_bid": ["class_1", "class_1"]}))).may_bid, [SupplierClass::Class1]);
+    // An exempt purchase leaves nothing to decide.
+    let mut p = project("goods", "up", "gem", 0.04);
+    p["modules"] = json!([]);
+    assert!(!ids(&p).contains(&"MII-25".to_string()), "{:?}", ids(&p));
+}
+
+#[test]
+fn a_central_profile_cannot_leave_out_the_policy() {
+    let of = |set: &str| -> Profile { serde_json::from_value(json!({"name": "Department A", "rule_set": set, "usual_answers": {"follows_local_policy": "false"}})).unwrap() };
+    assert!(of("central").errors(&data(), &dir()).iter().any(|e| e.contains("central buyer")));
+    assert!(of("up").errors(&data(), &dir()).is_empty());
+}
