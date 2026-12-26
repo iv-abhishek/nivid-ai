@@ -50,6 +50,8 @@ pub(super) struct Walk {
     pub pieces: Vec<Piece>,
     pub runs: Vec<Run>,
     pub paragraphs: Vec<Paragraph>,
+    /// The rows of the tables, each with the text of its cells. A table in a cell is part of the cell.
+    pub rows: Vec<Vec<Range<usize>>>,
     /// Text of text boxes. No comment can stand there in every version of Word.
     pub outside: String,
     /// Comment id -> the words it is on.
@@ -504,8 +506,15 @@ impl Walker<'_> {
                             }
                             self.tables += 1;
                         }
-                        Some("tr") if self.tables == 1 => self.edge("|", false),
-                        Some("tc") if self.tables == 1 => self.edge(" ", false),
+                        Some("tr") if self.tables == 1 => {
+                            self.edge("|", false);
+                            self.out.rows.push(Vec::new());
+                        }
+                        Some("tc") if self.tables == 1 => {
+                            self.edge(" ", false);
+                            let start = self.out.text.len();
+                            self.out.rows.iter_mut().last().into_iter().for_each(|r| r.push(start..start));
+                        }
                         _ if e.name().as_ref() == "mc:Fallback" => {
                             skip()?;
                             continue;
@@ -557,7 +566,11 @@ impl Walker<'_> {
                                 self.out.runs[r].all.end = at;
                             }
                         }
-                        Some("tc") if self.tables == 1 => self.edge(" |", false),
+                        Some("tc") if self.tables == 1 => {
+                            let end = self.out.text.len();
+                            self.out.rows.iter_mut().last().and_then(|r| r.last_mut()).into_iter().for_each(|c| c.end = end);
+                            self.edge(" |", false);
+                        }
                         Some("tr") if self.tables == 1 => self.edge("\n", false),
                         Some("tbl") => {
                             self.tables = self.tables.saturating_sub(1);
@@ -680,6 +693,16 @@ pub struct Existing {
     pub(super) paragraph: Option<String>,
 }
 
+/// A line of the main text.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Line {
+    /// `sure`: it has a heading style. If not, it is a short line in bold.
+    Title { text: String, sure: bool },
+    Text(String),
+    /// The cells of a row of a table.
+    Row(Vec<String>),
+}
+
 /// A Word file that has been read.
 pub struct Document {
     pub(super) package: Package,
@@ -745,6 +768,54 @@ impl Document {
     /// The text as the checks read it: with list numbers, and a table row as "| a | b |".
     pub fn text(&self) -> &str {
         &self.walk.text
+    }
+
+    /// The text line by line, with the titles and the tables told apart. The contents list is left out.
+    pub fn lines(&self) -> Vec<Line> {
+        let w = &self.walk;
+        let mut out = Vec::new();
+        let mut at = 0;
+        let mut rows = w.rows.iter().filter(|r| !r.is_empty()).peekable();
+        let mut row_end = 0;
+        for line in w.text.split_inclusive('\n') {
+            let all = at..at + line.len();
+            at = all.end;
+            if let Some(cells) = rows.next_if(|r| r[0].start < all.end) {
+                let words = |c: &Range<usize>| w.text[c.clone()].split_whitespace().collect::<Vec<_>>().join(" ");
+                out.push(Line::Row(cells.iter().map(words).collect()));
+                row_end = cells[cells.len() - 1].end;
+            }
+            // A line break in a cell does not end the row.
+            if all.start < row_end {
+                continue;
+            }
+            // An empty paragraph can stand at the same place.
+            let own = w.paragraphs.iter().find(|p| !p.text.is_empty() && all.contains(&p.text.start));
+            if own.is_some_and(|p| p.contents || p.in_table) {
+                continue;
+            }
+            let Some(p) = own else { continue };
+            let pieces: Vec<&Piece> = w.pieces.iter().filter(|x| p.text.start <= x.text.start && x.text.end <= p.text.end && !w.text[x.text.clone()].trim().is_empty()).collect();
+            let bold = |x: &&Piece| self.is_bold(&self.xml[w.runs[x.run].properties.clone()]);
+            const LONGEST_TITLE: usize = 12;
+            let words = w.text[p.text.clone()].trim().to_string();
+            let is_short = words.split_whitespace().count() <= LONGEST_TITLE;
+            if p.heading || (is_short && !pieces.is_empty() && pieces.iter().all(bold)) {
+                out.push(Line::Title { text: words, sure: p.heading });
+            } else {
+                out.push(Line::Text(words));
+            }
+        }
+        out
+    }
+
+    fn is_bold(&self, properties: &str) -> bool {
+        let tag = format!("<{}b", self.prefix);
+        properties.match_indices(&tag).any(|(at, _)| {
+            let rest = &properties[at + tag.len()..];
+            let end = &rest[..rest.find('>').unwrap_or(rest.len())];
+            rest.starts_with([' ', '/', '>']) && !["\"0\"", "\"false\"", "\"off\""].iter().any(|no| end.contains(no))
+        })
     }
 
     pub fn comments(&self) -> &[Existing] {
