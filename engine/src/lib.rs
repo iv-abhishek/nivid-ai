@@ -439,12 +439,30 @@ pub struct Project {
     /// From the award to the end of delivery, with installation if there is any.
     #[serde(default)]
     pub delivery_days: Option<u32>,
+    /// Whether a help desk or staff is needed during the warranty. This is not O&M: it adds no
+    /// period of its own, so the PBG does not run longer for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warranty_support: Option<bool>,
     /// Modules of `modules.json` in this bid. None: not entered yet.
     #[serde(default)]
     pub modules: Option<Vec<String>>,
     /// Type, answers and own clauses for the draft document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub document: Option<DocumentChoices>,
+}
+
+impl Project {
+    /// The modules that decide which clauses fit. Staff during the warranty count like the module for staff.
+    pub fn clause_modules(&self) -> Option<Vec<String>> {
+        if self.warranty_support != Some(true) {
+            return self.modules.clone();
+        }
+        let mut all = self.modules.clone().unwrap_or_default();
+        if !all.iter().any(|m| m == "manpower") {
+            all.push("manpower".into());
+        }
+        Some(all)
+    }
 }
 
 // ---------- tier ----------

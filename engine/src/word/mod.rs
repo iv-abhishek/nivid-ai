@@ -55,7 +55,7 @@ fn findings(data: &Data, doc: &Document, options: &Options) -> Result<Vec<Findin
     out.extend(check_marks(data, text));
     out.extend(check_document(data, options.project, text)?);
     if let Some(kind) = options.kind {
-        out.extend(check_clause_types_with(data, kind, options.project.and_then(|p| p.modules.as_deref()), text)?);
+        out.extend(check_clause_types_with(data, kind, options.project.and_then(Project::clause_modules).as_deref(), text)?);
     }
     if let Some(p) = options.project {
         out.extend(check_figures(data, p, &figures_map(&compute(data, p))));

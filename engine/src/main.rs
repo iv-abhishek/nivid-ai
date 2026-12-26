@@ -612,12 +612,12 @@ fn main() {
         Cmd::CheckText { file, kind, project, profile } => {
             let text = std::fs::read_to_string(&file).expect("readable text file");
             let project = as_drafted(&data, &cli.data, project.as_deref(), profile.as_deref());
-            let modules = project.as_ref().and_then(|p| p.modules.as_deref());
+            let modules = project.as_ref().and_then(Project::clause_modules);
             let mut f = check_text(&data, &text);
             f.extend(check_marks(&data, &text));
             f.extend(check_document(&data, project.as_ref(), &text).unwrap_or_else(|e| fail(&e)));
             match &kind {
-                Some(k) => f.extend(check_clause_types_with(&data, k, modules, &text).unwrap_or_else(|e| fail(&e))),
+                Some(k) => f.extend(check_clause_types_with(&data, k, modules.as_deref(), &text).unwrap_or_else(|e| fail(&e))),
                 None => eprintln!("Note: no --type given, so wrong-type clauses were not checked."),
             }
             f.iter().for_each(print_finding);

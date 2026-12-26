@@ -21,7 +21,7 @@
     "no_gem_category": "GeM category for '{item}': not confirmed. Choose it on GeM."
   },
   "groups": {"lab": "Lab and classroom", "network": "Network", "security": "Security and control room", "field": "Field devices", "software": "Software and content"},
-  "units": ["Nos.", "Sets", "Rolls", "Licences", "m", "GB", "MB", "TB", "GHz", "Hz", "inch", "mm", "cm", "sq m", "nits", "degrees", "degrees C", "ms", "seconds", "minutes", "hours", "days", "months", "W", "V", "VA", "kVA", "mAh", "dB", "%", "kg", "pages per minute", "pages", "sheets", "frames per second", "Mbps", "Gbps", "megapixels", "litres", "kW", "sq mm"],
+  "units": ["Nos.", "Sets", "Rolls", "Licences", "m", "bits", "GB", "MB", "TB", "GHz", "Hz", "inch", "mm", "cm", "sq m", "nits", "degrees", "degrees C", "ms", "seconds", "minutes", "hours", "days", "months", "W", "V", "VA", "kVA", "mAh", "dB", "%", "kg", "pages per minute", "pages", "sheets", "frames per second", "Mbps", "Gbps", "megapixels", "litres", "kW", "sq mm"],
   "items": [
     {"id": "desktop_computer", "name": "Desktop computer", "group": "lab", "kind": "hardware", "sector": "Electronics and Microelectronics", "unit": "Nos.", "version": "2026-12-26", "gem_category": {"name": "Entry and Mid Level Desktop Computer", "read_on": "2026-12-26"}, "sources": {"files": 5, "independent": 1}, "standards": ["BIS registration, if it is mandatory for this product", "RoHS compliance or equivalent"], "note": "The sources name processor families only. They give no figure for cores or speed, so both are left open.", "parameters": [
       {"id": "processor_cores", "label": "Processor cores", "compare": "at_least"},
@@ -59,6 +59,7 @@
       {"id": "size", "label": "Screen size", "compare": "at_least", "unit": "inch", "value": 65},
       {"id": "panel_type", "label": "Panel type", "value": "LED backlit, with a wide viewing angle"},
       {"id": "resolution", "label": "Resolution", "value": "At least 3840 x 2160 pixels"},
+      {"id": "colours", "label": "Colour depth", "compare": "at_least", "unit": "bits", "value": 8, "seen": "8 to 10 bits"},
       {"id": "refresh", "label": "Refresh rate", "compare": "at_least", "unit": "Hz", "value": 60},
       {"id": "brightness", "label": "Brightness", "compare": "at_least", "unit": "nits", "value": 350, "seen": "350 to 400 nits"},
       {"id": "contrast", "label": "Contrast ratio", "value": "At least 1100:1", "seen": "1100:1 to 1200:1"},
@@ -67,10 +68,14 @@
       {"id": "life", "label": "Working life", "compare": "at_least", "unit": "hours", "value": 30000, "seen": "30000 to 60000 hours"},
       {"id": "surface", "label": "Front glass", "value": "Toughened glass with an anti-glare finish"},
       {"id": "surface_thickness", "label": "Thickness of the front glass", "compare": "at_least", "unit": "mm", "value": 3, "seen": "3 to 3.2 mm"},
+      {"id": "body", "label": "Body", "value": "Strong material. A body of metal has a coating that protects the user from electric shock"},
       {"id": "touch_points", "label": "Touch points", "compare": "at_least", "value": 20, "seen": "20 to 40"},
       {"id": "writing_points", "label": "Points for writing at the same time", "compare": "at_least", "value": 4},
+      {"id": "two_pens", "label": "Two pens at the same time", "value": "Possible"},
       {"id": "touch_accuracy", "label": "Touch accuracy", "compare": "at_most", "unit": "mm", "value": 2},
       {"id": "cores", "label": "Processor cores", "compare": "at_least", "value": 4, "seen": "4 to 8"},
+      {"id": "graphics", "label": "Graphics", "value": "Built in or separate"},
+      {"id": "board_coating", "label": "Circuit boards", "value": "Protected against humidity and dust"},
       {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 4, "seen": "4 to 8 GB"},
       {"id": "storage", "label": "Storage", "compare": "at_least", "unit": "GB", "value": 32, "seen": "32 to 128 GB"},
       {"id": "operating_system", "label": "Operating system", "value": "The maker still gives security updates for it"},
@@ -80,7 +85,8 @@
       {"id": "power", "label": "Average power use", "compare": "at_most", "unit": "W", "value": 350},
       {"id": "standby", "label": "Power use in standby", "compare": "at_most", "unit": "W", "value": 0.5},
       {"id": "temperature", "label": "Working temperature", "compare": "range", "unit": "degrees C", "value": [0, 40]},
-      {"id": "software", "label": "Software", "value": "Whiteboard with drawing and geometry tools; screen recording and screenshots; wireless screen sharing; two pens at the same time"},
+      {"id": "software", "label": "Software", "value": "Whiteboard with drawing and geometry tools; screen recording and screenshots; wireless screen sharing"},
+      {"id": "video", "label": "Video", "value": "Plays the common video formats without distortion"},
       {"id": "management", "label": "Device management", "value": "The panels can be managed from one place. Data about their use is stored in India"},
       {"id": "accessories", "label": "Accessories", "value": "2 pens, remote control or buttons on the panel, power cable, HDMI cable, wall mount and user manual"}
     ]},
@@ -91,6 +97,7 @@
       {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 8},
       {"id": "memory_expand", "label": "Memory can be expanded to", "compare": "at_least", "unit": "GB", "value": 16, "seen": "16 to 32 GB"},
       {"id": "storage", "label": "Solid state storage", "compare": "at_least", "unit": "GB", "value": 256, "seen": "256 to 512 GB"},
+      {"id": "graphics", "label": "Graphics", "value": "Built in or separate"},
       {"id": "ports", "label": "Ports", "value": "At least 2 USB 3.0 ports and 1 display output"},
       {"id": "network", "label": "Network", "value": "Wired network port of 1 Gbps, Wi-Fi and Bluetooth"},
       {"id": "operating_system", "label": "Operating system", "value": "64-bit, licensed, installed and activated; the maker still gives security updates for it"},
@@ -125,7 +132,10 @@
       {"id": "alarm", "label": "Alarm", "value": "Sound alarm on battery use, low battery and overload"},
       {"id": "cold_start", "label": "Start without mains power", "value": "Possible"},
       {"id": "generator", "label": "Use with a generator", "value": "Possible"},
-      {"id": "noise", "label": "Noise", "compare": "at_most", "unit": "dB", "value": 40}
+      {"id": "noise", "label": "Noise", "compare": "at_most", "unit": "dB", "value": 40},
+      {"id": "efficiency", "label": "Efficiency on mains power", "compare": "at_least", "unit": "%", "value": 90, "seen": "90 to 95%"},
+      {"id": "temperature", "label": "Working temperature", "compare": "range", "unit": "degrees C", "value": [0, 40]},
+      {"id": "humidity", "label": "Working humidity", "value": "Up to 95%, without condensation"}
     ]},
     {"id": "online_ups", "name": "UPS, online", "group": "security", "kind": "hardware", "sector": "Electronics and Microelectronics", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 3, "independent": 3}, "standards": ["BIS registration, if it is mandatory for this product", "IS 16242 or equivalent"], "parameters": [
       {"id": "capacity", "label": "Capacity", "compare": "at_least", "unit": "kVA", "seen": "1 to 80 kVA"},
@@ -150,6 +160,7 @@
       {"id": "input_tray", "label": "Input tray", "compare": "at_least", "unit": "sheets", "value": 100, "seen": "100 to 150 sheets"},
       {"id": "output_tray", "label": "Output tray", "compare": "at_least", "unit": "sheets", "value": 30, "seen": "30 to 60 sheets"},
       {"id": "connections", "label": "Connections", "value": "USB, and a wired or wireless network"},
+      {"id": "systems", "label": "Operating systems", "value": "Works with those of the computers in this project"},
       {"id": "duty", "label": "Pages in a month", "compare": "at_least", "unit": "pages", "value": 1000, "seen": "1000 to 15000 pages"},
       {"id": "yield", "label": "Pages from one black cartridge or bottle", "compare": "at_least", "unit": "pages", "value": 1500},
       {"id": "consumables", "label": "Ink or toner", "value": "A first full set is supplied with the printer"}
@@ -181,7 +192,7 @@
       {"id": "material", "label": "Material", "value": "Board of medium density fibre or pre-laminated particle board"}
     ]},
     {"id": "chair", "name": "Chair for a computer table", "group": "lab", "kind": "hardware", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 2, "independent": 1}, "parameters": [
-      {"id": "type", "label": "Type", "value": "Without arms"},
+      {"id": "armrests", "label": "Armrests", "value": "Not needed"},
       {"id": "material", "label": "Material", "seen": "Moulded plastic; metal frame with a cushion"},
       {"id": "load", "label": "Load it carries", "compare": "at_least", "unit": "kg"}
     ]},
@@ -427,8 +438,10 @@
     {"id": "device_management", "name": "Device management software, for each device", "group": "field", "kind": "software", "unit": "Licences", "version": "2026-12-26", "sources": {"files": 1, "independent": 1}, "parameters": [
       {"id": "enrolment", "label": "Adding devices", "value": "Many at once, also before they are handed over"},
       {"id": "access", "label": "Access", "value": "Web dashboard with rights by role"},
-      {"id": "apps", "label": "Apps", "value": "Installs and updates apps without the user; blocks apps that are not allowed"},
+      {"id": "systems", "label": "Operating systems", "value": "Works with those of all devices in this project"},
+      {"id": "apps", "label": "Apps", "value": "Installs, updates and removes apps without the user; blocks apps that are not allowed"},
       {"id": "security", "label": "Security", "value": "Screen lock, remote lock and wipe, no factory reset by the user"},
+      {"id": "remote_help", "label": "Help from a distance", "value": "Support staff can see the screen of a device and solve faults"},
       {"id": "location", "label": "Location", "value": "Last known place of a lost device"},
       {"id": "reports", "label": "Reports", "value": "List of devices with their condition and software version; export as a spreadsheet"},
       {"id": "messages", "label": "Messages", "value": "To all devices or to some"},
@@ -444,6 +457,8 @@
       {"id": "search", "label": "Search", "value": "In all content, with and without internet"},
       {"id": "content", "label": "Content it can hold", "value": "Text files, spreadsheets, presentations, pictures, sound, video and electronic books"},
       {"id": "player", "label": "Player", "value": "Pause, forward, back, and go on from the last place"},
+      {"id": "bookmarks", "label": "Bookmarks", "value": "The user can mark content and find it again"},
+      {"id": "updates", "label": "Changes of the syllabus", "value": "The content is updated until the end of the contract, at no extra cost"},
       {"id": "display", "label": "Display", "value": "Fits the screens of this project"},
       {"id": "connection", "label": "Connection to other systems", "value": "Open interfaces, with their description"},
       {"id": "data", "label": "Data", "value": "Kept until the end of the contract, and then handed over"}

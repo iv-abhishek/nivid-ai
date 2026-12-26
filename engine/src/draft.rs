@@ -93,6 +93,9 @@ struct SectionEntry {
     modules: Vec<String>,
     #[serde(default)]
     all_modules: bool,
+    /// Also used, without its modules, if a help desk or staff is needed during the warranty.
+    #[serde(default)]
+    warranty_support: bool,
     #[serde(default)]
     channel: Option<Channel>,
     /// Shown as "label: value".
@@ -165,6 +168,9 @@ pub struct Slot {
     /// The columns of the table of places.
     #[serde(default)]
     columns: Vec<String>,
+    /// Its answers stand below each other in a table, one for each row.
+    #[serde(skip)]
+    in_table: bool,
     #[serde(skip)]
     pub(crate) from: From,
 }
@@ -263,6 +269,7 @@ pub(crate) enum From {
     FollowsLocalPolicy,
     Divisible,
     TechnologyTransfer,
+    WarrantySupport,
 }
 
 /// What the policy on local content gives.
@@ -314,6 +321,7 @@ impl From {
             "follows_local_policy" => From::FollowsLocalPolicy,
             "divisible" => From::Divisible,
             "technology_transfer" => From::TechnologyTransfer,
+            "warranty_support" => From::WarrantySupport,
             _ => match s.split_once(':') {
                 Some(("formula", id)) if data.formula(id).is_some() => From::Formula(id.into()),
                 Some(("contract", id)) if contract::figure_label(data, id).is_some() => From::Contract(id.into()),
@@ -350,6 +358,10 @@ enum When {
     LocalCertificate,
     #[serde(rename = "class_2_certificate")]
     Class2Certificate,
+    /// Some services are billed at regular intervals.
+    BillingCycle,
+    /// A help desk or staff is needed during the warranty.
+    WarrantySupport,
 }
 
 /// A paragraph or table of a clause. With a condition, it is used only if that holds.
@@ -366,6 +378,8 @@ pub struct Paragraph {
     pub without: Option<String>,
     /// The columns of a table that has a row for each requirement of each item, if the project gives them.
     per_requirement: Vec<String>,
+    /// The blanks of a table that has a row for each of their answers. The first one names the rows.
+    per_answer: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -393,6 +407,9 @@ struct Conditional {
     /// columns are the item and the requirement.
     #[serde(default)]
     per_requirement: bool,
+    /// A blank for each column, in place of `rows`. The table has a row for each answer.
+    #[serde(default)]
+    answers: Vec<String>,
     /// Used in place of the text if an optional blank in it has no value.
     #[serde(default)]
     without: Option<String>,
@@ -409,7 +426,7 @@ impl TryFrom<ParagraphEntry> for Paragraph {
 
     fn try_from(p: ParagraphEntry) -> Result<Paragraph, String> {
         let c = match p {
-            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, types: Vec::new(), answer: None, without: None, per_requirement: Vec::new() }),
+            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, types: Vec::new(), answer: None, without: None, per_requirement: Vec::new(), per_answer: Vec::new() }),
             ParagraphEntry::Sometimes(c) => c,
         };
         if c.per_requirement && (c.columns.len() < 3 || c.blank_rows == 0) {
@@ -419,13 +436,32 @@ impl TryFrom<ParagraphEntry> for Paragraph {
         let text = match c.text {
             Some(text) if c.columns.is_empty() && c.rows.is_empty() && c.blank_rows == 0 => text,
             Some(_) => return Err("a paragraph is text or a table, not both".into()),
+            None if !c.answers.is_empty() => {
+                if !c.rows.is_empty() || c.blank_rows > 0 {
+                    return Err("a table has either answers or rows".into());
+                }
+                answer_table(c.columns, &c.answers)?
+            }
             None => table(c.columns, c.rows, c.blank_rows)?,
         };
         if c.without.as_ref().is_some_and(|w| w.trim().is_empty() || w.contains('{')) {
             return Err("the text in 'without' cannot be empty or hold a blank".into());
         }
-        Ok(Paragraph { text, when: c.when, types: c.types, answer: c.answer, without: c.without, per_requirement })
+        Ok(Paragraph { text, when: c.when, types: c.types, answer: c.answer, without: c.without, per_requirement, per_answer: c.answers })
     }
+}
+
+/// A table with a blank in each column but the number, as Markdown. The draft repeats its last line.
+fn answer_table(mut columns: Vec<String>, blanks: &[String]) -> Result<String, String> {
+    if blanks.len() < 2 || columns.len() != blanks.len() {
+        return Err("a table of answers needs at least two columns, and one blank for each".into());
+    }
+    if let Some(name) = columns.iter().find(|c| c.trim().is_empty() || c.contains(['|', '{', '\n'])) {
+        return Err(format!("a column name cannot be empty, or hold a bar, a blank or a line break: '{name}'"));
+    }
+    columns.insert(0, "No.".into());
+    let row = blanks.iter().map(|b| format!("{{{b}}}"));
+    Ok(items::table(&columns, [std::iter::once("1".to_string()).chain(row).collect()]))
 }
 
 /// A table for the bidder to fill in, as Markdown.
@@ -520,6 +556,9 @@ impl Templates {
             serde_json::from_value(c).map_err(|e| format!("clauses.json {id}: {e}"))
         });
         let clauses = clauses.collect::<Result<Vec<Clause>, String>>()?;
+        for s in &mut slots {
+            s.in_table = clauses.iter().flat_map(|c| &c.text).any(|p| p.per_answer.contains(&s.id));
+        }
         let library = Library::parse(&read("items.json")?).map_err(|e| format!("items.json {e}"))?;
         let out = Templates { sections, start, slots, clauses, library };
         out.check(data)?;
@@ -853,6 +892,8 @@ struct Facts {
     local_split: bool,
     local_certificate: bool,
     class_2_certificate: bool,
+    billing_cycle: bool,
+    warranty_support: bool,
 }
 
 impl Facts {
@@ -873,6 +914,8 @@ impl Facts {
             Some(When::LocalSplit) => self.local_split,
             Some(When::LocalCertificate) => self.local_certificate,
             Some(When::Class2Certificate) => self.class_2_certificate,
+            Some(When::BillingCycle) => self.billing_cycle,
+            Some(When::WarrantySupport) => self.warranty_support,
         }
     }
 }
@@ -966,7 +1009,13 @@ pub(crate) fn entered(slot: &Slot, values: &BTreeMap<String, serde_json::Value>)
             _ => wrong("a number that is not below zero"),
         },
         (Value::String(s), _) if s.trim().is_empty() => Ok(None),
-        (_, Some(_)) => wrong("a number"),
+        // One number for each row of a table.
+        (Value::Array(a), Some(_)) if slot.in_table => {
+            let one = |x: &Value| if x.is_array() { wrong("a list of numbers") } else { entered(slot, &BTreeMap::from([(slot.id.clone(), x.clone())])) };
+            let all: Vec<String> = a.iter().map(one).collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect();
+            Ok((!all.is_empty()).then(|| all.join("; ")))
+        }
+        (_, Some(_)) => wrong(if slot.in_table { "a number, or a list of numbers" } else { "a number" }),
         (Value::String(s), None) => Ok(Some(s.clone())),
         (Value::Array(a), None) if a.iter().all(Value::is_string) => {
             let items: Vec<String> = a.iter().filter_map(Value::as_str).map(one_line).filter(|x| !x.is_empty()).collect();
@@ -1034,6 +1083,7 @@ impl<'a> Filler<'a> {
             From::FollowsLocalPolicy => local::follows(c).map(|x| choice(&x.to_string())),
             From::Divisible => c.local_content.as_ref().and_then(|l| l.divisible).map(|x| choice(&x.to_string())),
             From::TechnologyTransfer => c.technology_transfer.map(|x| choice(&x.to_string())),
+            From::WarrantySupport => self.project.warranty_support.map(|x| choice(&x.to_string())),
         };
         Ok(match text.map(|t| one_line(&t)).filter(|t| !t.is_empty()) {
             Some(t) => Answer::Text(t),
@@ -1274,6 +1324,76 @@ impl<'a> Filler<'a> {
         items::table(columns, rows)
     }
 
+    /// The answers for one column of a table. An empty one keeps its place.
+    fn column(&self, slot: &Slot) -> Result<Vec<String>, String> {
+        use serde_json::Value;
+        let list: Vec<String> = match self.document.values.get(&slot.id).filter(|_| slot.from == From::User) {
+            Some(Value::Array(a)) => {
+                let one = |x: &Value| entered(slot, &BTreeMap::from([(slot.id.clone(), x.clone())])).map(|x| x.map_or_else(String::new, |t| one_line(&t)));
+                a.iter().map(one).collect::<Result<_, _>>()?
+            }
+            _ if slot.from == From::Milestones => self.choices.milestones.iter().map(|x| with_unit(*x, Some(SlotUnit::Percent))).collect(),
+            _ => match self.answer(slot)? {
+                Answer::Text(t) => vec![t],
+                _ => Vec::new(),
+            },
+        };
+        if list.iter().any(|x| x.contains('|')) {
+            return Err(format!("The answer for '{}' goes into a table, so it cannot hold the sign '|'", slot.id));
+        }
+        Ok(if list.iter().all(String::is_empty) { Vec::new() } else { list })
+    }
+
+    /// A table with a row for each answer. An answer that does not fit the rows is asked again:
+    /// nothing is moved to another row or used twice.
+    fn answers_table(&mut self, p: &Paragraph, at: &str) -> Result<String, String> {
+        let slots: Vec<&Slot> = p.per_answer.iter().map(|id| self.templates.slot(id)).collect();
+        let parts = |list: &[String]| -> Vec<String> { list.iter().flat_map(|x| x.split(';')).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect() };
+        // A text without a list has its parts between semicolons.
+        let typed = |s: &Slot| self.document.values.get(&s.id).is_some_and(serde_json::Value::is_string);
+        let mut columns: Vec<Vec<String>> = slots.iter().map(|s| self.column(s)).collect::<Result<_, _>>()?;
+        if typed(slots[0]) {
+            columns[0] = parts(&columns[0]);
+        }
+        let rows = match columns[0].len() {
+            0 => columns.iter().map(Vec::len).max().unwrap_or(0).max(1),
+            n => n,
+        };
+        let mut cells = Vec::new();
+        for (slot, mut list) in slots.iter().zip(columns) {
+            if list.len() == 1 && rows > 1 {
+                if matches!(slot.unit, Some(SlotUnit::Days | SlotUnit::Months | SlotUnit::Years)) {
+                    list = vec![list[0].clone(); rows];
+                } else if typed(slot) {
+                    list = parts(&list);
+                }
+            }
+            if list.len() == rows && list.iter().all(|x| !x.is_empty()) {
+                self.value(&slot.id, at)?;
+                cells.push(list);
+                continue;
+            }
+            self.used.insert(slot.id.clone());
+            self.list_missing(slot, at);
+            let mark = fill(&self.templates.sections.texts.missing, &slot.label);
+            if list.len() == rows {
+                cells.push(list.into_iter().map(|x| if x.is_empty() { mark.clone() } else { x }).collect());
+                continue;
+            }
+            if !list.is_empty() {
+                let answers = if list.len() == 1 { "answer" } else { "answers" };
+                let line = format!("{}: {} {answers} for {rows} rows of the table. Give one for each row.", slot.label, list.len());
+                if !self.notes.contains(&line) {
+                    self.notes.push(line);
+                }
+            }
+            cells.push(vec![mark; rows]);
+        }
+        let mut lines: Vec<String> = p.text.lines().take(2).map(String::from).collect();
+        lines.extend((0..rows).map(|n| format!("| {} | {} |", n + 1, cells.iter().map(|c| c[n].as_str()).collect::<Vec<_>>().join(" | "))));
+        Ok(lines.join("\n"))
+    }
+
     fn fields(&mut self, ids: &[String], at: &str) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for id in ids {
@@ -1362,6 +1482,10 @@ impl<'a> Filler<'a> {
             }
             if !p.per_requirement.is_empty() && !self.items.is_empty() {
                 out.push(self.requirement_table(&p.per_requirement, at));
+                continue;
+            }
+            if !p.per_answer.is_empty() {
+                out.push(self.answers_table(p, at)?);
                 continue;
             }
             let paragraph = &p.text;
@@ -1481,7 +1605,8 @@ fn choose<'a>(t: &'a Templates, tier: &str, kind: &str, modules: &[String], fact
     let fits_alone = |s: &SectionEntry| {
         let has = |m: &String| modules.contains(m);
         let modules_fit = s.modules.is_empty() || if s.all_modules { s.modules.iter().all(has) } else { s.modules.iter().any(has) };
-        s.tiers.iter().any(|x| x == tier) && s.types.iter().any(|x| x == kind) && s.channel.is_none_or(|c| c == facts.channel) && facts.hold(s.when) && modules_fit
+        let asked_for = modules_fit || (s.warranty_support && facts.warranty_support);
+        s.tiers.iter().any(|x| x == tier) && s.types.iter().any(|x| x == kind) && s.channel.is_none_or(|c| c == facts.channel) && facts.hold(s.when) && asked_for
     };
     let fits = |s: &SectionEntry| fits_alone(s) && (s.only_with.is_empty() || t.entries().any(|o| s.only_with.contains(&o.id) && fits_alone(o)));
     if let Some(order) = t.sections.fixed_order.get(tier) {
@@ -1711,6 +1836,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         local_split: applies.is_some_and(|l| l.may_bid.len() > 1 && l.divisible != Some(false)),
         local_certificate: applies.is_some_and(|l| l.certificate_in_contract),
         class_2_certificate: applies.is_some_and(|l| l.class_2_certificate),
+        billing_cycle: modules.iter().any(|m| m == "om" || m == "recurring"),
+        warranty_support: p.warranty_support == Some(true),
     };
     let rule_values = rule_values(&resolved);
     let pbg_row = crate::document::pbg_row(data, p)?;
@@ -1790,6 +1917,24 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         let sectors = t.library.sectors(p);
         for (item, sector, row) in local::sensitive_items(&resolved, &sectors) {
             filler.notes.push(format!("{item}: the order on land borders lists its sector, '{sector}' ({}). Find out whether a bidder could depend on a transfer of technology from such a country.", row.id));
+        }
+    }
+    if p.warranty_support.is_none() {
+        let with = choose(t, &tier.id, kind, modules, Facts { warranty_support: true, ..facts });
+        // It is a question only if the answer changes the document.
+        if with.iter().map(|x| x.sections.len()).sum::<usize>() > all().count()
+            && let Some(slot) = t.slots.iter().find(|s| s.from == From::WarrantySupport)
+        {
+            let at = filler.numbers.get("warranty").cloned().unwrap_or_default();
+            filler.list_missing(slot, &at);
+        }
+    }
+    if p.warranty_support == Some(true) {
+        let without = |id: &str| !filler.numbers.contains_key(id);
+        if without("helpdesk") {
+            filler.notes.push("A help desk or staff is asked for during the warranty, but a document of this type and size has no section on a help desk or staff. State it in the bid or the order.".into());
+        } else if without("manpower") {
+            filler.notes.push("A help desk or staff is asked for during the warranty. The draft has a help desk, but a document of this type has no section on staff.".into());
         }
     }
     if p.modules.is_none() {
@@ -1924,7 +2069,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     out.findings.extend(check_terms(data, p)?);
     out.findings.extend(check_text(data, &text));
     out.findings.extend(check_document(data, Some(p), &text)?);
-    out.findings.extend(check_clause_types_with(data, kind, p.modules.as_deref(), &text)?);
+    out.findings.extend(check_clause_types_with(data, kind, p.clause_modules().as_deref(), &text)?);
     filler.missing.sort_by_key(|m| m.ask);
     out.missing = filler.missing;
     out.filled = filler.filled;
