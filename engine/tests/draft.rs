@@ -376,8 +376,14 @@ fn the_same_figure_is_the_same_everywhere() {
 // 14
 #[test]
 fn a_missing_value_or_unwritten_text_blocks_the_publish_copy() {
-    let x = make(project("goods", 40.0, &[]));
-    assert!(!x.missing.is_empty() && !x.not_written.is_empty());
+    let (d, t) = load_with("unwritten", "templates/sections.json", |v| {
+        let sections = v["parts"].as_array_mut().unwrap().iter_mut().flat_map(|p| p["sections"].as_array_mut().unwrap());
+        let s = sections.into_iter().find(|s| s["id"] == "award_criteria").unwrap();
+        s["clauses"] = json!([]);
+    })
+    .unwrap();
+    let x = make_with(&d, &t, project("goods", 40.0, &[]));
+    assert!(!x.missing.is_empty() && x.not_written == ["award_criteria"], "{:?}", x.not_written);
     assert!(x.blocked.iter().any(|b| b.contains("missing")) && x.blocked.iter().any(|b| b.contains("no text")), "{:?}", x.blocked);
     for id in &x.not_written {
         assert!(body(&x, id).contains("[Text not written yet]"), "{id}");
@@ -416,6 +422,7 @@ fn a_draft_with_nothing_open_can_be_published() {
     let (d, t) = load_with("open", "clauses.json", verify_all_clauses).unwrap();
     let mut p = small("goods");
     p["terms"]["channel"] = json!("outside_gem");
+    p["terms"]["technology_transfer"] = json!(false);
     let profile: Profile = serde_json::from_value(json!({"name": "Department A", "rule_set": "central"})).unwrap();
     let make = |p: &Value| draft(&d, &t, &serde_json::from_value(p.clone()).unwrap(), Some(&profile)).unwrap();
     for _ in 0..2 {
@@ -906,7 +913,7 @@ fn the_small_purchase_outside_gem_has_its_own_terms() {
     let mut p = small("goods");
     p["terms"]["channel"] = json!("outside_gem");
     let x = make(p);
-    assert_eq!(ids(&x), ["requirement_note", "schedule_specs", "delivery", "warranty", "short_terms"]);
+    assert_eq!(ids(&x), ["requirement_note", "schedule_specs", "delivery", "warranty", "short_terms", "short_land_border", "form_land_border"]);
     assert!(body(&x, "short_terms").contains("9 days") && body(&x, "short_terms").contains("late"));
     assert!(x.notes.iter().any(|n| n.contains("New and latest goods") && n.contains("Taxes")), "{:?}", x.notes);
 }

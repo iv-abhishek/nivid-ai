@@ -3,6 +3,7 @@
 
 use crate::precedence::{self, Adoption, Conflict, EntityType, Layer, Level, Precedence, Resolved, RuleSet};
 use crate::contract::{self, ContractPoint, ContractTerm};
+use crate::local::{self, Binds, LocalContent, SupplierClass};
 use crate::{Data, Finding, Project, SourceStatus, Strength, strength};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -22,6 +23,8 @@ pub enum Topic {
     Preference,
     /// What the contract says on a point.
     Contract,
+    LocalContent,
+    LandBorder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -111,6 +114,35 @@ pub enum Check {
     NoSplitting,
     /// What the terms already say on a contract point.
     ContractTerm(ContractTerm),
+    /// Something to know. It raises no finding.
+    Background,
+    /// The least local content of a class of supplier.
+    LocalClass { class: SupplierClass, min_pct: f64 },
+    /// The classes that may bid. `notified`: for items on which a ministry has said so.
+    WhoMayBid {
+        classes: Vec<SupplierClass>,
+        #[serde(default)]
+        in_global_tender: Vec<SupplierClass>,
+        #[serde(default)]
+        notified: bool,
+    },
+    GlobalTenderApproval { below_cr: f64 },
+    PreferenceMargin { pct: f64 },
+    /// What the lowest bidder gets if the quantity is divided.
+    LowestShare { lowest_share_pct: f64 },
+    /// The policy on local content does not apply below this value, for every purchase or for one case.
+    ExemptBelow { below_cr: f64, only_for: Option<String> },
+    ExemptCase { case: String },
+    /// What the bidder gives with the bid as proof of its local content.
+    ProofWithBid,
+    AccountantCertificate { above_cr: f64 },
+    ClassFalls { max_pct: f64 },
+    /// A State buyer may choose to follow the policy.
+    FollowByChoice,
+    /// The sectors in which a transfer of technology can need a registration.
+    TechnologyTransfer { sectors: Vec<String> },
+    /// The document must hold a declaration for the bidder on land borders.
+    Undertaking,
 }
 
 /// Values in Rs. crore. `above_cr` is not included; `from_cr` and `up_to_cr` are.
@@ -176,6 +208,9 @@ pub struct Row {
     /// A binding row decides. An advisory row only suggests.
     pub strength: Strength,
     pub source_status: SourceStatus,
+    /// Whom it binds, where that does not follow from its level.
+    #[serde(default)]
+    pub binds: Option<Binds>,
     /// Set to true only by the owner.
     pub verified: bool,
     pub severity: String,
@@ -358,6 +393,11 @@ pub struct Choices {
     pub main_place: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registered_place: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_content: Option<LocalContent>,
+    /// Whether a bidder could depend on a transfer of technology that needs a registration. None: not decided yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub technology_transfer: Option<bool>,
 }
 
 /// What is wrong with the answer on the State department over a body.
@@ -408,6 +448,8 @@ impl Choices {
             contract: Default::default(),
             main_place: None,
             registered_place: None,
+            local_content: None,
+            technology_transfer: None,
         }
     }
 
@@ -818,6 +860,7 @@ pub fn check_terms(data: &Data, p: &Project) -> Result<Vec<Finding>, String> {
         }
     }
     out.extend(contract::uncovered(data, p, rows).into_iter().map(|label| no_rule(&format!("this figure ({label})"))));
+    out.extend(local::check(data, p, &resolved)?);
     out.extend(strength::suggestions(&resolved, value));
     precedence::name_levels(&data.terms, &mut out);
     Ok(out)

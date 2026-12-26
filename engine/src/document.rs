@@ -146,6 +146,63 @@ pub(crate) struct DocumentTable {
     place: Regex,
     item_warranty: Measure,
     pbg: Pbg,
+    local_content: LocalWords,
+    /// Words by which the bidder itself declares that it meets the condition on land borders.
+    #[serde(deserialize_with = "pattern")]
+    land_border_declaration: Regex,
+    replaced_orders: Vec<ReplacedOrder>,
+    /// Words that carry a citation forward to the later versions of an order.
+    #[serde(deserialize_with = "pattern")]
+    kept_up_to_date: Regex,
+}
+
+/// How to find a condition on local content, and the proof that it asks for.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocalWords {
+    #[serde(deserialize_with = "pattern")]
+    clause: Regex,
+    #[serde(deserialize_with = "pattern")]
+    except: Regex,
+    #[serde(deserialize_with = "pattern")]
+    proof: Regex,
+}
+
+/// The dates of the orders that a later one has replaced.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReplacedOrder {
+    /// The row that rests on the order in force.
+    row: String,
+    /// What the text must be about, so that a date alone is not taken for the order.
+    #[serde(deserialize_with = "pattern")]
+    about: Regex,
+    in_force: String,
+    date: String,
+    replaced: Vec<String>,
+}
+
+const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/// "16.09.2020", "16th September, 2020" and "September 16, 2020".
+static DATE: LazyLock<Regex> = LazyLock::new(|| {
+    let month = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?";
+    Regex::new(&format!(r"(?i)\b(?:(\d{{1,2}})\s*[./-]\s*(\d{{1,2}})\s*[./-]\s*(\d{{4}}|\d{{2}})|(\d{{1,2}})(?:st|nd|rd|th)?[\s.-]*(?:of\s+)?{month}[\s,.-]*(\d{{4}})|{month}\s*(\d{{1,2}})(?:st|nd|rd|th)?[\s,]+(\d{{4}}))\b")).expect("valid pattern")
+});
+
+/// Every date in a line as YYYY-MM-DD, with where it stands.
+fn dates(line: &str) -> Vec<(String, Range<usize>)> {
+    let month = |s: &str| MONTHS.iter().position(|m| s.to_lowercase() == *m).map_or(0, |i| i + 1);
+    let one = |c: regex::Captures| {
+        let get = |i: usize| c.get(i).map_or("", |m| m.as_str());
+        let (d, m, y) = match (c.get(1), c.get(4)) {
+            (Some(_), _) => (get(1), get(2).parse().unwrap_or(0), get(3)),
+            (_, Some(_)) => (get(4), month(get(5)), get(6)),
+            _ => (get(8), month(get(7)), get(9)),
+        };
+        let y = if y.len() == 2 { format!("20{y}") } else { y.to_string() };
+        (format!("{y}-{m:02}-{d:0>2}"), c.get(0).map_or(0..0, |m| m.range()))
+    };
+    DATE.captures_iter(line).map(one).collect()
 }
 
 // ---------- layout ----------
@@ -659,6 +716,37 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
                     out.push(Finding { blocks_publish: false, at: Some(at), ..minor(r, detail) });
                 }
             }
+            "replaced_order" => {
+                let bid_date = project.and_then(|p| p.terms.as_ref()).map(|c| c.bid_date.as_str());
+                for o in data.document.replaced_orders.iter().filter(|o| bid_date.is_none_or(|d| d >= o.date.as_str())) {
+                    let mut seen = BTreeSet::new();
+                    for line in doc.lines.iter().filter(|l| o.about.is_match(l) && !data.document.kept_up_to_date.is_match(l)) {
+                        let named = dates(line);
+                        // With the order in force beside it, the older one is only its history.
+                        if named.iter().any(|(d, _)| *d == o.date) {
+                            continue;
+                        }
+                        let Some((old, at)) = named.into_iter().find(|(d, _)| o.replaced.contains(d)) else { continue };
+                        if seen.insert(old) {
+                            let row = data.terms.rows.iter().find(|r| r.id == o.row);
+                            let detail = format!("\"{}\". In force: {}.", snippet(line, at.start), o.in_force);
+                            out.push(Finding { row: Some(o.row.clone()), verified: row.map(|r| r.verified), ..finding_at(r, detail, text, line, at) });
+                        }
+                    }
+                }
+            }
+            "local_content_proof" => {
+                let words = &data.document.local_content;
+                let used = || doc.lines.iter().zip(&doc.places).filter(|(_, p)| !p.contents).map(|(l, _)| *l);
+                let clause = |l: &&str| words.clause.is_match(l) && !words.except.is_match(l);
+                // The proof counts only where the text speaks of local content.
+                if !used().any(|l| words.clause.is_match(l) && words.proof.is_match(l))
+                    && let Some(line) = used().find(clause)
+                    && let Some(m) = words.clause.find(line)
+                {
+                    out.push(finding_at(r, snippet(line, m.start()), text, line, m.range()));
+                }
+            }
             "in_specification" => {
                 // The bidder's form repeats the requirements, so it is left out.
                 let mut seen: Vec<(String, &str, Range<usize>, usize)> = Vec::new();
@@ -694,6 +782,11 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
             }
             _ => {}
         }
+    }
+    if let Some(p) = project.filter(|p| p.terms.is_some())
+        && !data.document.land_border_declaration.is_match(text)
+    {
+        out.extend(crate::local::no_declaration(data, p)?);
     }
     Ok(out)
 }

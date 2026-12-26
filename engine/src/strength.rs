@@ -80,6 +80,21 @@ fn detail(r: &Row, c: &Choices, value_cr: f64) -> Option<String> {
         // The intake shows the rules on purchase routes.
         Check::RouteLimit(_) | Check::RouteConditions { .. } | Check::CustomBid { .. } | Check::NoSplitting | Check::ContractTerm(_) => None,
         Check::Protected { .. } | Check::ApprovalRequired => None,
+        // The module on local content says what there is to say.
+        Check::Background
+        | Check::LocalClass { .. }
+        | Check::WhoMayBid { .. }
+        | Check::GlobalTenderApproval { .. }
+        | Check::PreferenceMargin { .. }
+        | Check::LowestShare { .. }
+        | Check::ExemptBelow { .. }
+        | Check::ExemptCase { .. }
+        | Check::ProofWithBid
+        | Check::AccountantCertificate { .. }
+        | Check::ClassFalls { .. }
+        | Check::FollowByChoice
+        | Check::TechnologyTransfer { .. }
+        | Check::Undertaking => None,
         Check::RaSelect { rule, .. } => (c.ra_rule == Some(*rule)).then(String::new),
     }
 }

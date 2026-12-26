@@ -269,6 +269,7 @@ fn given(p: &Project, slot: &Slot) -> Option<Value> {
         From::BidValidity => c?.bid_validity_days.map(|x| json!(x)),
         From::Milestones => Some(json!(c?.milestones)),
         From::MainPlace => c?.main_place.as_ref().map(|x| json!(x)),
+        From::FollowsLocalPolicy => local::follows(c?).map(|x| json!(x.to_string())),
         _ => p.document.as_ref()?.values.get(&slot.id).cloned(),
     };
     found.filter(|v| !is_empty(v))
@@ -349,6 +350,10 @@ fn put(p: &mut Project, slot: &Slot, value: &Value) -> Result<(), String> {
         From::BidValidity => c.bid_validity_days = Some(days()?),
         From::Milestones => c.milestones = value.as_array().and_then(|a| a.iter().map(share).collect()).ok_or_else(|| wrong("a list of percentages"))?,
         From::MainPlace => c.main_place = Some(value.as_str().filter(|s| !s.trim().is_empty()).ok_or_else(|| wrong("text"))?.into()),
+        From::FollowsLocalPolicy => {
+            let yes = value.as_bool().or_else(|| value.as_str()?.parse().ok()).ok_or_else(|| wrong("true or false"))?;
+            c.local_content.get_or_insert_default().follows = Some(yes);
+        }
         _ => return Err(format!("'{}' has a field of its own, so it cannot be a usual answer", slot.id)),
     }
     Ok(())
@@ -356,7 +361,7 @@ fn put(p: &mut Project, slot: &Slot, value: &Value) -> Result<(), String> {
 
 /// Whether a usual answer can be kept for a blank from this source.
 pub(crate) fn can_be_usual(from: &From) -> bool {
-    from.asked() || matches!(from, From::Contract(_) | From::PaymentDays | From::BidValidity | From::Milestones | From::MainPlace)
+    from.asked() || matches!(from, From::Contract(_) | From::PaymentDays | From::BidValidity | From::Milestones | From::MainPlace | From::FollowsLocalPolicy)
 }
 
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d\b").expect("valid pattern"));

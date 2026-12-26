@@ -9,8 +9,6 @@ use std::sync::LazyLock;
 const TYPES: [&str; 2] = ["goods", "turnkey"];
 const CHANNELS: [&str; 2] = ["gem", "outside_gem"];
 const TIERS: [(&str, f64); 5] = [("T1", 0.7), ("T2", 2.0), ("T3", 4.0), ("T4", 8.0), ("T5", 40.0)];
-/// No text until the rules on the split of an order are in the table (TASK-014).
-const WAITS: [&str; 1] = ["split_award"];
 /// The sections and forms that this task gives a text.
 const NEW: [&str; 44] = [
     "abbreviations", "definitions", "compliant_bids", "proposal_costs_language", "technical_proposal_structure", "pq_manpower_office", "technical_scoring_poc", "matching_rounds",
@@ -116,8 +114,7 @@ fn each(mut check: impl FnMut(&str, &str, &[String], &Draft)) {
 #[test]
 fn every_section_has_text_that_raises_no_finding() {
     each(|name, _, _, x| {
-        let open: Vec<&String> = x.not_written.iter().filter(|s| !WAITS.contains(&s.as_str())).collect();
-        assert!(open.is_empty(), "{name}: {open:?}");
+        assert!(x.not_written.is_empty(), "{name}: {:?}", x.not_written);
         let bad: Vec<_> = x.findings.iter().filter(|f| f.rule.starts_with('R')).collect();
         assert!(bad.is_empty(), "{name}: {bad:#?}");
         let left_out: Vec<&String> = x.notes.iter().filter(|n| n.contains("a paragraph is left out")).collect();
@@ -413,7 +410,7 @@ fn the_deviation_form_agrees_with_the_compliance_sheet() {
     }
 }
 
-/// An abbreviation in the list is used, and one that is used is in the list. "CV" is a word of its own.
+/// An abbreviation in the list is used, and one that is used is in the list. "CV" is a word of its own, and "II" is a number.
 #[test]
 fn the_list_of_abbreviations_fits_the_document() {
     for kind in TYPES {
@@ -428,7 +425,7 @@ fn the_list_of_abbreviations_fits_the_document() {
                 let mut used: BTreeSet<String> = BTreeSet::new();
                 for s in x.sections().filter(|s| s.id != "abbreviations") {
                     for l in s.body.iter().filter(|l| !l.starts_with('[')).chain([&s.title]) {
-                        used.extend(l.split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 1 && *w != "CV" && w.chars().filter(|c| c.is_uppercase()).count() > 1 && !w.contains(|c: char| c.is_numeric())).map(String::from));
+                        used.extend(l.split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 1 && !["CV", "II"].contains(w) && w.chars().filter(|c| c.is_uppercase()).count() > 1 && !w.contains(|c: char| c.is_numeric())).map(String::from));
                     }
                 }
                 let used: BTreeSet<&str> = used.iter().map(String::as_str).collect();

@@ -94,7 +94,9 @@ fn a_row_counts_only_within_its_dates() {
 const TODAY: &str = "2026-12-23";
 
 fn choices(rule_set: &str, channel: Channel) -> Choices {
-    Choices::new(rule_set, channel, Method::Bid, TODAY)
+    // A State buyer on GeM is asked about the policy on local content; these tests are about other rules.
+    let follows = (rule_set != "central").then_some(false);
+    Choices { local_content: Some(LocalContent { follows, ..Default::default() }), ..Choices::new(rule_set, channel, Method::Bid, TODAY) }
 }
 
 fn project(value_cr: f64, c: Choices) -> Project {

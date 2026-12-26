@@ -364,8 +364,9 @@ fn a_draft_whose_form_is_gone_is_blocked() {
     let d = data();
     let p = read(&central(4.0));
     let x = make(&central(4.0));
-    let form = body(&x, "form_land_border");
-    let without = x.text().replace(&form.replace('\n', "\n\n"), "");
+    // As the text shows it: the lines of a table stay together.
+    let form = x.sections().find(|s| s.id == "form_land_border").unwrap().body.join("\n\n");
+    let without = x.text().replace(&form, "");
     assert_ne!(without, x.text());
     let f = check_document(&d, Some(&p), &without).unwrap();
     assert!(f.iter().any(|f| f.rule == "LB-07" && f.blocks_publish));
@@ -573,7 +574,7 @@ fn a_make_in_india_clause_must_name_the_proof() {
 fn the_certificate_from_class_two_bidders_is_a_choice() {
     let words = "certificate from a chartered accountant";
     let plain = make(&central(4.0));
-    assert!(!plain.text().to_lowercase().contains(words));
+    assert!(!body(&plain, "mii").to_lowercase().contains(words));
     assert!(!plain.findings.iter().any(|f| f.rule == "MII-17"));
 
     let chosen = with(central(4.0), json!({"class_2_certificate": true}));

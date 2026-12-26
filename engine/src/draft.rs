@@ -259,6 +259,20 @@ pub(crate) enum From {
     MainPlace,
     Contract(String),
     Formula(String),
+    Local(Local),
+    FollowsLocalPolicy,
+    Divisible,
+    TechnologyTransfer,
+}
+
+/// What the policy on local content gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Local {
+    Minimum,
+    Notified,
+    Margin,
+    Share,
+    Penalty,
 }
 
 impl From {
@@ -292,6 +306,14 @@ impl From {
             "ra" => From::Ra,
             "ra_rule" => From::RaRule,
             "main_place" => From::MainPlace,
+            "local_minimum" => From::Local(Local::Minimum),
+            "local_notified" => From::Local(Local::Notified),
+            "local_margin" => From::Local(Local::Margin),
+            "local_share" => From::Local(Local::Share),
+            "local_penalty" => From::Local(Local::Penalty),
+            "follows_local_policy" => From::FollowsLocalPolicy,
+            "divisible" => From::Divisible,
+            "technology_transfer" => From::TechnologyTransfer,
             _ => match s.split_once(':') {
                 Some(("formula", id)) if data.formula(id).is_some() => From::Formula(id.into()),
                 Some(("contract", id)) if contract::figure_label(data, id).is_some() => From::Contract(id.into()),
@@ -317,6 +339,17 @@ enum When {
     RaNo,
     OnGem,
     OutsideGem,
+    StateBuyer,
+    /// The policy on local content applies, or a State buyer has not decided yet.
+    LocalPolicy,
+    /// More than one class of supplier may bid, so one of them can be preferred.
+    LocalPreference,
+    /// The quantity is divided, or that is not decided yet.
+    LocalSplit,
+    /// An accountant certifies the local content during the contract.
+    LocalCertificate,
+    #[serde(rename = "class_2_certificate")]
+    Class2Certificate,
 }
 
 /// A paragraph or table of a clause. With a condition, it is used only if that holds.
@@ -325,6 +358,8 @@ enum When {
 pub struct Paragraph {
     pub text: String,
     when: Option<When>,
+    /// Only for these types of purchase. Empty: for every type of its clause.
+    types: Vec<String>,
     /// Blank and answer.
     answer: Option<(String, String)>,
     /// Used in place of the text if an optional blank in it has no value.
@@ -364,6 +399,8 @@ struct Conditional {
     #[serde(default)]
     when: Option<When>,
     #[serde(default)]
+    types: Vec<String>,
+    #[serde(default)]
     answer: Option<(String, String)>,
 }
 
@@ -372,7 +409,7 @@ impl TryFrom<ParagraphEntry> for Paragraph {
 
     fn try_from(p: ParagraphEntry) -> Result<Paragraph, String> {
         let c = match p {
-            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, answer: None, without: None, per_requirement: Vec::new() }),
+            ParagraphEntry::Always(text) => return Ok(Paragraph { text, when: None, types: Vec::new(), answer: None, without: None, per_requirement: Vec::new() }),
             ParagraphEntry::Sometimes(c) => c,
         };
         if c.per_requirement && (c.columns.len() < 3 || c.blank_rows == 0) {
@@ -387,7 +424,7 @@ impl TryFrom<ParagraphEntry> for Paragraph {
         if c.without.as_ref().is_some_and(|w| w.trim().is_empty() || w.contains('{')) {
             return Err("the text in 'without' cannot be empty or hold a blank".into());
         }
-        Ok(Paragraph { text, when: c.when, answer: c.answer, without: c.without, per_requirement })
+        Ok(Paragraph { text, when: c.when, types: c.types, answer: c.answer, without: c.without, per_requirement })
     }
 }
 
@@ -567,6 +604,9 @@ impl Templates {
             known(&at, "slot", &c.gem_fields, &slots)?;
             if c.text.is_empty() {
                 return Err(format!("{at}: no text"));
+            }
+            for p in &c.text {
+                known(&at, "type", &p.types, &types)?;
             }
             for (slot, answer) in c.text.iter().filter_map(|t| t.answer.as_ref()) {
                 known(&at, "slot", std::slice::from_ref(slot), &slots)?;
@@ -807,6 +847,12 @@ struct Facts {
     pbg_due: bool,
     ra: Option<bool>,
     channel: Channel,
+    state_buyer: bool,
+    local_policy: bool,
+    local_preference: bool,
+    local_split: bool,
+    local_certificate: bool,
+    class_2_certificate: bool,
 }
 
 impl Facts {
@@ -821,6 +867,12 @@ impl Facts {
             Some(When::RaNo) => self.ra == Some(false),
             Some(When::OnGem) => self.channel == Channel::Gem,
             Some(When::OutsideGem) => self.channel != Channel::Gem,
+            Some(When::StateBuyer) => self.state_buyer,
+            Some(When::LocalPolicy) => self.local_policy,
+            Some(When::LocalPreference) => self.local_preference,
+            Some(When::LocalSplit) => self.local_split,
+            Some(When::LocalCertificate) => self.local_certificate,
+            Some(When::Class2Certificate) => self.class_2_certificate,
         }
     }
 }
@@ -830,7 +882,9 @@ struct Filler<'a> {
     data: &'a Data,
     templates: &'a Templates,
     project: &'a Project,
+    kind: &'a str,
     choices: &'a Choices,
+    local: Option<LocalPolicy>,
     document: &'a DocumentChoices,
     profile: Option<&'a Profile>,
     figures: Vec<Figure>,
@@ -970,6 +1024,16 @@ impl<'a> Filler<'a> {
             From::MainPlace => c.main_place.clone(),
             From::Contract(id) => number(c.contract.get(id).copied()),
             From::Formula(id) => self.figure(id),
+            From::Local(what) => self.local.as_ref().and_then(|l| match what {
+                Local::Minimum => Some(l.limits()),
+                Local::Notified => l.notified(),
+                Local::Margin => number(l.margin.as_ref().map(|x| x.value)),
+                Local::Share => number(l.lowest_share.as_ref().map(|x| x.value)),
+                Local::Penalty => number(l.penalty.as_ref().map(|x| x.value)),
+            }),
+            From::FollowsLocalPolicy => local::follows(c).map(|x| choice(&x.to_string())),
+            From::Divisible => c.local_content.as_ref().and_then(|l| l.divisible).map(|x| choice(&x.to_string())),
+            From::TechnologyTransfer => c.technology_transfer.map(|x| choice(&x.to_string())),
         };
         Ok(match text.map(|t| one_line(&t)).filter(|t| !t.is_empty()) {
             Some(t) => Answer::Text(t),
@@ -1034,6 +1098,7 @@ impl<'a> Filler<'a> {
                 Some(row) => (Origin::Formula, Some("with the usual time after the last obligation, not a rule for this buyer".into()), row.verified),
                 None => (Origin::Formula, None, true),
             },
+            From::Local(what) => self.local_origin(*what),
             From::PaymentDays if self.choices.payment_days.is_some() => (Origin::Field, None, true),
             From::Known(_) if !typed => (Origin::WorkedOut, None, true),
             _ => match self.rule_value(slot).filter(|_| !typed) {
@@ -1041,6 +1106,20 @@ impl<'a> Filler<'a> {
                 None => (Origin::Field, None, true),
             },
         }
+    }
+
+    /// The rows behind a value of the policy on local content.
+    fn local_origin(&self, what: Local) -> (Origin, Option<String>, bool) {
+        let Some(l) = &self.local else { return (Origin::Field, None, true) };
+        let from: Vec<&local::FromRow> = match what {
+            Local::Minimum => vec![&l.class_1, &l.class_2],
+            Local::Margin => l.margin.iter().collect(),
+            Local::Share => l.lowest_share.iter().collect(),
+            Local::Penalty => l.penalty.iter().collect(),
+            Local::Notified => Vec::new(),
+        };
+        let rows: Vec<&str> = from.iter().filter_map(|x| x.row.as_deref()).collect();
+        if rows.is_empty() { (Origin::Field, None, true) } else { (Origin::Rule, Some(rows.join(", ")), from.iter().all(|x| x.verified)) }
     }
 
     fn list_filled(&mut self, slot: &Slot, value: &str, origin: (Origin, Option<String>, bool)) {
@@ -1073,11 +1152,11 @@ impl<'a> Filler<'a> {
                 self.list_filled(slot, &t, origin.clone());
                 // The mark stands once, below the paragraph that first uses the value.
                 let row = if slot.from == From::PbgValidity { self.pbg_row.as_ref().map(|r| r.id.clone()) } else { origin.1 };
-                if let Some(row) = row.filter(|_| !origin.2) {
-                    if new && !self.marks.contains(&row) {
-                        self.marks.push(row.clone());
+                for row in row.iter().filter(|_| !origin.2).flat_map(|r| r.split(", ")) {
+                    if new && !self.marks.iter().any(|m| m == row) {
+                        self.marks.push(row.into());
                     }
-                    self.unverified_rows.insert(row);
+                    self.unverified_rows.insert(row.into());
                 }
                 t
             }
@@ -1125,7 +1204,7 @@ impl<'a> Filler<'a> {
             Slot { usual: true, .. } => Ask::Usual,
             Slot { first: true, .. } => Ask::First,
             // A ratio is set for each bid.
-            Slot { from: From::Formula(_), .. } => Ask::ThisBid,
+            Slot { from: From::Formula(_) | From::Divisible | From::TechnologyTransfer, .. } => Ask::ThisBid,
             _ if from_project => Ask::First,
             _ => Ask::ThisBid,
         };
@@ -1265,7 +1344,7 @@ impl<'a> Filler<'a> {
     fn clause_text(&mut self, c: &Clause, at: &str, refers: &mut Vec<String>, links: &mut Vec<Reference>) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         for p in &c.text {
-            if !self.facts.hold(p.when) {
+            if !self.facts.hold(p.when) || !(p.types.is_empty() || p.types.iter().any(|t| t == self.kind)) {
                 continue;
             }
             if let Some((slot, want)) = &p.answer {
@@ -1406,9 +1485,19 @@ fn choose<'a>(t: &'a Templates, tier: &str, kind: &str, modules: &[String], fact
     };
     let fits = |s: &SectionEntry| fits_alone(s) && (s.only_with.is_empty() || t.entries().any(|o| s.only_with.contains(&o.id) && fits_alone(o)));
     if let Some(order) = t.sections.fixed_order.get(tier) {
-        let entries = order.iter().filter_map(|id| t.entries().find(|s| s.id == *id)).filter(|s| fits(s));
-        let sections = entries.enumerate().map(|(n, entry)| Chosen { entry, number: (n + 1).to_string() }).collect();
-        return vec![ChosenPart { is_forms: false, number: String::new(), title: "", sections }];
+        let entries: Vec<&SectionEntry> = order.iter().filter_map(|id| t.entries().find(|s| s.id == *id)).filter(|s| fits(s)).collect();
+        let is_form = |s: &SectionEntry| t.parts_numbered(Numbering::Annexure).any(|f| f.id == s.id);
+        let wanted = |s: &SectionEntry| entries.iter().any(|o| o.refers.contains(&s.id));
+        let (forms, body): (Vec<&SectionEntry>, Vec<&SectionEntry>) = entries.iter().copied().filter(|s| !is_form(s) || wanted(s)).partition(|s| is_form(s));
+        let mut n = 0;
+        let mut part = |is_forms: bool, entries: Vec<&'a SectionEntry>| {
+            let sections = entries.into_iter().map(|entry| {
+                n += 1;
+                Chosen { entry, number: n.to_string() }
+            });
+            ChosenPart { is_forms, number: String::new(), title: "", sections: sections.collect() }
+        };
+        return [part(false, body), part(true, forms)].into_iter().filter(|p| !p.sections.is_empty()).collect();
     }
     // A form is brought in by a section that refers to it.
     let wanted: BTreeSet<&str> = t.entries().filter(|s| fits(s)).flat_map(|s| &s.refers).map(String::as_str).collect();
@@ -1609,7 +1698,20 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     // A rate of zero says the same; the checks report it if a rule asks for one.
     let left_out = |s: &Security| s.pct == Some(0.0) || (s.status == Status::NoRule && s.pct.is_none() && choices.method != Method::Bid);
     let due = |topic: Topic| !securities.iter().any(|s| s.topic == topic && (s.status == Status::NotDue || left_out(s)));
-    let facts = Facts { emd_due: due(Topic::Emd), pbg_due: due(Topic::Pbg), ra: choices.ra, channel: choices.channel };
+    let local = local::local_policy(data, p)?;
+    let applies = local.as_ref().filter(|l| l.applies);
+    let facts = Facts {
+        emd_due: due(Topic::Emd),
+        pbg_due: due(Topic::Pbg),
+        ra: choices.ra,
+        channel: choices.channel,
+        state_buyer: data.terms.rule_set(&choices.rule_set).is_some_and(|s| s.government == precedence::Government::State),
+        local_policy: applies.is_some(),
+        local_preference: applies.is_some_and(|l| l.may_bid.len() > 1),
+        local_split: applies.is_some_and(|l| l.may_bid.len() > 1 && l.divisible != Some(false)),
+        local_certificate: applies.is_some_and(|l| l.certificate_in_contract),
+        class_2_certificate: applies.is_some_and(|l| l.class_2_certificate),
+    };
     let rule_values = rule_values(&resolved);
     let pbg_row = crate::document::pbg_row(data, p)?;
     // "At least zero" is no condition. A figure that rounds to zero is used as it is.
@@ -1625,7 +1727,9 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         data,
         templates: t,
         project: p,
+        kind,
         choices,
+        local,
         document,
         profile,
         figures,
@@ -1668,6 +1772,19 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     }
     let about_items: Vec<String> = filler.items.iter().flat_map(|i| i.notes.clone()).chain(gem.then(|| t.library.categories(p)).into_iter().flatten()).collect();
     filler.notes.extend(about_items);
+    if let Some(l) = &filler.local {
+        if let Some(row) = &l.exempt_by {
+            filler.notes.push(format!("The purchase is exempt from the policy on local content ({row}), so the draft has no section on it."));
+        }
+    } else {
+        filler.notes.push("No rule on local content covers this bid date, so the draft has no section on it.".into());
+    }
+    if choices.technology_transfer.is_none() {
+        let sectors = t.library.sectors(p);
+        for (item, sector, row) in local::sensitive_items(&resolved, &sectors) {
+            filler.notes.push(format!("{item}: the order on land borders lists its sector, '{sector}' ({}). Find out whether a bidder could depend on a transfer of technology from such a country.", row.id));
+        }
+    }
     if p.modules.is_none() {
         filler.notes.push("No modules are entered, so no module section is in the draft.".into());
     }
