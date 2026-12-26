@@ -45,7 +45,7 @@ fn fields(modules: &[&str]) -> Value {
         "document": {"type": "turnkey", "values": {
             "bid_title": "Computer rooms", "need_statement": "The rooms are old.", "end_user_department": "Office X",
             "query_deadline": "02.01.2027", "prebid_date": "05.01.2027, Town A", "bid_end_date": "20.01.2027, 3 pm",
-            "training_batches": "2 batches of 20 people", "training_days": 3
+            "training_batches": "2 batches of 20 people", "training_days": 3, "recurring_components": "Internet, every month"
         }}
     })
 }
@@ -187,7 +187,7 @@ fn a_rule_value_comes_only_from_a_row_in_force_on_the_bid_date() {
     let x = make(&everything(), Some(&empty_profile()));
     for (slot, value) in [("emd_validity_days", "45 days"), ("payment_days", "10 days")] {
         let f = filled(&x, slot);
-        assert_eq!((f.value.as_str(), f.origin), (value, Origin::Rule));
+        assert_eq!((f.value.as_str(), f.origin, f.verified), (value, Origin::Rule, false));
         let row = f.detail.as_deref().unwrap();
         let section = x.sections().find(|s| s.body.iter().any(|l| l.contains(value) && !l.starts_with("[Not"))).unwrap();
         assert!(section.body.iter().any(|l| l.starts_with("[Not verified: ") && l.contains(row)), "{slot} {row}: {:?}", section.body);
@@ -268,7 +268,7 @@ fn a_field_that_is_left_out_comes_back_as_a_question() {
     for (pointer, slot) in [
         ("/document/values/bid_title", "bid_title"), ("/document/values/need_statement", "need_statement"), ("/places", "location_list"), ("/delivery_days", "delivery_days"),
         ("/warranty_months", "warranty_period"), ("/om_months", "om_period"), ("/om_after_warranty", "om_start"), ("/terms/emd_pct", "emd_percent"), ("/terms/pbg_pct", "pbg_percent"),
-        ("/document/values/training_days", "training_days"), ("/document/values/end_user_department", "end_user_department"),
+        ("/document/values/training_days", "training_days"), ("/document/values/recurring_components", "recurring_components"), ("/document/values/end_user_department", "end_user_department"),
         ("/specifications", "item_specification"),
     ] {
         let r = read_project(&d, &t, &without(everything(), pointer), Some(&who)).unwrap();
@@ -424,7 +424,7 @@ fn the_program_asks_reads_places_and_saves_an_answer() {
     let (out, dir) = run(&[("p.json", p.to_string()), ("w.json", profile.clone()), ("places.csv", csv)], &["draft", "p.json", "--profile", "w.json", "--places", "places.csv"]);
     let shown = text(&out);
     assert!(out.status.success() && shown.contains("| Town C | Desktop | 20 |"), "{shown}");
-    assert!(shown.contains("[from rule EMD-05]") && shown.contains("[from profile]"), "{shown}");
+    assert!(shown.contains("[from rule EMD-05, not verified yet]") && shown.contains("[from profile]"), "{shown}");
     std::fs::remove_dir_all(dir).unwrap();
 
     let (out, dir) = run(&[("p.json", without(p.clone(), "/value_cr").to_string()), ("w.json", profile.clone())], &["draft", "p.json", "--profile", "w.json", "--word", "x.docx"]);

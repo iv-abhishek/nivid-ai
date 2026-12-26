@@ -46,6 +46,8 @@ pub struct FilledValue {
     pub origin: Origin,
     /// The rule row or the formula.
     pub detail: Option<String>,
+    /// False: nobody has checked the row against its source yet.
+    pub verified: bool,
 }
 
 /// Something that must be known before a draft can begin.

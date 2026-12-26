@@ -451,7 +451,7 @@ fn print_origins(d: &Draft) {
             Origin::Library => "library",
             Origin::Profile | Origin::Field => "profile",
         };
-        let detail = f.detail.as_ref().map(|d| format!(" {d}")).unwrap_or_default();
+        let detail = f.detail.as_ref().map(|d| format!(" {d}")).unwrap_or_default() + if f.verified { "" } else { ", not verified yet" };
         if f.origin == Origin::Library {
             println!("[from {from}] {}", f.label);
         } else {

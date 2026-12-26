@@ -170,7 +170,7 @@
     {"id": "milestone_percent", "label": "Share paid at each milestone", "source": "milestones", "question": "What percentage is paid at each milestone?", "usual": true},
     {"id": "retention_percent", "label": "Amount held back", "unit": "percent", "source": "user", "question": "What percentage is held back, if any?", "optional": true, "usual": true},
     {"id": "retention_release", "label": "Payment of the amount held back", "source": "user", "question": "When is the amount held back paid?", "usual": true},
-    {"id": "recurring_components", "label": "Recurring services", "source": "user", "question": "Which services are paid for at intervals?"},
+    {"id": "recurring_components", "label": "Recurring services", "source": "user", "question": "Which services are paid for at intervals?", "first": true},
     {"id": "billing_cycle", "label": "Billing cycle", "source": "user", "question": "How often are recurring services billed?", "usual": true},
     {"id": "payment_days", "label": "Time for payment", "unit": "days", "source": "payment_days", "question": "Within how many days is payment made?", "rule": "pay_within", "usual": true},
     {"id": "ld_rate", "label": "Damages for each week of delay", "unit": "percent", "source": "contract:ld_pct_per_week", "question": "What percentage is deducted for each week of delay?", "usual": true},

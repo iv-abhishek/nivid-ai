@@ -1033,7 +1033,7 @@ impl<'a> Filler<'a> {
 
     fn list_filled(&mut self, slot: &Slot, value: &str, origin: (Origin, Option<String>)) {
         if !self.filled.iter().any(|f| f.slot == slot.id) {
-            self.filled.push(FilledValue { slot: slot.id.clone(), label: slot.label.clone(), value: value.into(), origin: origin.0, detail: origin.1 });
+            self.filled.push(FilledValue { slot: slot.id.clone(), label: slot.label.clone(), value: value.into(), origin: origin.0, detail: origin.1, verified: true });
         }
     }
 
@@ -1058,12 +1058,15 @@ impl<'a> Filler<'a> {
         Ok(match self.answer(slot)? {
             Answer::Text(t) => {
                 let origin = self.origin(slot);
-                self.list_filled(slot, &t, origin.clone());
                 let verified = match origin.0 {
                     Origin::Rule => self.rule_value(slot).is_none_or(|(.., v)| v),
                     Origin::Formula if slot.from == From::PbgValidity => self.pbg_row.as_ref().is_none_or(|(_, v)| *v),
                     _ => true,
                 };
+                self.list_filled(slot, &t, origin.clone());
+                if let Some(f) = self.filled.iter_mut().find(|f| f.slot == slot.id) {
+                    f.verified = verified;
+                }
                 // The mark stands once, below the paragraph that first uses the value.
                 if let Some(row) = origin.1.filter(|_| !verified) {
                     if new && !self.marks.contains(&row) {
