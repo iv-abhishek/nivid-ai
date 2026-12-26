@@ -758,14 +758,32 @@ pub(crate) fn pbg_months(data: &Data, p: &Project) -> Result<Option<u32>, String
     let warranty = longest_warranty(p);
     let om_open = needs_om(p) && (p.om_months.is_none() || p.om_after_warranty.is_none());
     let Some(delivery) = p.delivery_days.map(|d| Value::Days(d.into(), false)).filter(|_| !om_open && warranty.is_some()) else { return Ok(None) };
-    let om = p.om_months.map(|m| Value::Months(m.into()));
+    let om = p.om_months.filter(|m| *m > 0).map(|m| Value::Months(m.into()));
     let all = Obligations::new(Some(delivery), warranty, om, p.om_after_warranty == Some(true), None);
     let row = terms::pbg_beyond_obligations(data, p)?.or_else(|| usual_pbg_row(data));
     Ok(all.map(|a| a.needed(row.map_or(0.0, |r| r.days)).0))
 }
 
-/// Whether the contract has O&M. An answer about its period or its start says so too.
+/// The row that gives the time of the PBG after the last obligation.
+pub(crate) struct PbgRow {
+    pub id: String,
+    pub verified: bool,
+    /// False: no row in force sets the time for this buyer, so the usual time counts.
+    pub binding: bool,
+}
+
+pub(crate) fn pbg_row(data: &Data, p: &Project) -> Result<Option<PbgRow>, String> {
+    let own = terms::pbg_beyond_obligations(data, p)?;
+    let binding = own.is_some();
+    Ok(own.or_else(|| usual_pbg_row(data)).map(|r| PbgRow { id: r.id, verified: r.verified, binding }))
+}
+
+/// Whether the contract has O&M. An answer about its period or its start says so too, but zero months means none.
 pub(crate) fn needs_om(p: &Project) -> bool {
+    p.om_months != Some(0) && has_om(p)
+}
+
+fn has_om(p: &Project) -> bool {
     p.om_months.is_some() || p.om_after_warranty.is_some() || p.modules.iter().flatten().any(|m| m == "om")
 }
 
@@ -859,7 +877,7 @@ fn pbg_and_warranty(r: &Rule, data: &Data, project: Option<&Project>, doc: &Docu
     let warranty = entered.or_else(|| in_text.max_by(|a, b| a.days().total_cmp(&b.days())));
 
     let longest_of = |m: &Measure| doc.readings(m).into_iter().map(|x| x.value).max_by(|a, b| a.days().total_cmp(&b.days()));
-    let om = project.and_then(|p| p.om_months).map(|m| Value::Months(m.into())).or_else(|| longest_of(&t.pbg.om));
+    let om = project.and_then(|p| p.om_months).filter(|m| *m > 0).map(|m| Value::Months(m.into())).or_else(|| longest_of(&t.pbg.om));
     let contract = longest_of(&t.pbg.contract).or_else(|| project.and_then(|p| p.delivery_days).map(|d| Value::Days(d.into(), false)));
     let delivery = project.and_then(|p| p.delivery_days).map(|d| Value::Days(d.into(), false));
     let follows = project.is_some_and(|p| p.om_after_warranty == Some(true));

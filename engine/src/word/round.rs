@@ -74,6 +74,10 @@ pub struct Record {
     file: String,
     kind: Option<String>,
     project: Option<serde_json::Value>,
+    /// What the draft took from the department profile. A project file that is given later does not
+    /// have it, so it is filled in again.
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub usual: serde_json::Value,
     pub points: Vec<Point>,
     /// The words that Nivid wrote on its own pages, to find what others typed there.
     #[serde(default)]
@@ -153,6 +157,7 @@ pub(super) struct Round {
     found: Vec<Found>,
     kind: Option<String>,
     project: Option<serde_json::Value>,
+    usual: serde_json::Value,
     notes: Vec<String>,
     /// What people wrote on Nivid's own pages, where it would be lost.
     on_pages: OnPages,
@@ -321,7 +326,9 @@ impl Round {
             Some(v) => Some(serde_json::from_value(v).map_err(|e| format!("The project in the record cannot be read: {e}"))?),
             None => None,
         };
-        let project = options.project.or(kept.as_ref());
+        let usual = record.map_or(serde_json::Value::Null, |r| r.usual.clone());
+        let completed = options.project.map(|p| crate::answers::complete(p, &usual)).transpose()?;
+        let project = completed.as_ref().or(kept.as_ref());
         let check = |kind: Option<&str>, project: Option<&Project>| -> Result<Vec<Found>, String> {
             let findings = super::findings(data, doc, &Options { kind, project, record })?;
             Ok(findings.into_iter().map(|f| {
@@ -375,11 +382,11 @@ impl Round {
                 notes.push(format!("{}: the reason is not in English. Please write it in English in your reply. Nivid does not translate it.", p.rule));
             }
         }
-        Ok(Round { items, found, kind, project: as_kept, notes, on_pages: doc.on_pages(t, record) })
+        Ok(Round { items, found, kind, project: as_kept, usual, notes, on_pages: doc.on_pages(t, record) })
     }
 
     fn record(&self, doc: &Document, file: String, points: Vec<Point>, pages: Vec<String>) -> Record {
-        Record { version: VERSION, file, kind: self.kind.clone(), project: self.project.clone(), points, pages, text: Some(doc.print()) }
+        Record { version: VERSION, file, kind: self.kind.clone(), project: self.project.clone(), usual: self.usual.clone(), points, pages, text: Some(doc.print()) }
     }
 
     /// The record for a file that has no comments of Nivid any more.

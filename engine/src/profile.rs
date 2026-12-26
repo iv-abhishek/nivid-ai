@@ -20,6 +20,7 @@ use std::sync::LazyLock;
 pub struct Profile {
     pub name: String,
     /// Whose rules apply, by id in `terms.json`.
+    #[serde(deserialize_with = "crate::terms::rule_set_id")]
     pub rule_set: String,
     /// By id in `terms.json`. None: the buyer follows its rule set.
     pub entity_type: Option<String>,
@@ -42,6 +43,9 @@ pub struct Profile {
     pub title_format: Option<String>,
     /// The department's own starting ratios, by formula id.
     pub ratios: BTreeMap<String, f64>,
+    /// What the department answers in most bids, by blank. Empty until the officer saves an answer.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub usual_answers: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Default, PartialEq, Deserialize, Serialize)]
@@ -328,6 +332,10 @@ impl Profile {
             ("adopting order para", order.and_then(|a| a.para.as_ref())),
         ];
         let mut out: Vec<(String, &str)> = fields.into_iter().filter_map(|(f, t)| Some((f.to_string(), t?.as_str()))).collect();
+        for (n, v) in self.usual_answers.values().enumerate() {
+            let all = v.as_array().map_or(std::slice::from_ref(v), Vec::as_slice);
+            out.extend(all.iter().filter_map(|x| Some((format!("usual answer {}", n + 1), x.as_str()?))));
+        }
         for (n, o) in self.officers.iter().enumerate() {
             let fields = [("name", o.name.as_ref()), ("designation", Some(&o.designation)), ("office", o.office.as_ref())];
             out.extend(fields.into_iter().filter_map(|(f, t)| Some((format!("officer {} {f}", n + 1), t?.as_str()))));

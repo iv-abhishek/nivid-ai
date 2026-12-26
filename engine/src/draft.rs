@@ -14,6 +14,8 @@ use std::ops::Range;
 #[derive(Debug, Clone)]
 pub struct Templates {
     sections: SectionFile,
+    /// What must be known before a draft can begin.
+    pub(crate) start: Vec<StartQuestion>,
     pub slots: Vec<Slot>,
     pub clauses: Vec<Clause>,
     pub library: Library,
@@ -138,12 +140,74 @@ pub struct Slot {
     pub choices: BTreeMap<String, String>,
     /// A percentage that can be more than the whole.
     #[serde(default)]
-    above_whole: bool,
+    pub(crate) above_whole: bool,
     /// With specifications in the project, the list of items gives the answer.
     #[serde(default)]
     from_items: Option<ItemTable>,
+    /// A department may keep its answer in the profile.
+    #[serde(default)]
+    pub usual: bool,
+    /// Asked before the others.
+    #[serde(default)]
+    first: bool,
+    /// Without an answer, a row that binds this buyer on the bid date gives the value.
+    #[serde(default)]
+    rule: Option<RuleValue>,
+    /// Points to a section in place of the value, if the document has that section.
+    #[serde(default)]
+    see: Option<See>,
+    /// Without an answer, it is put together from these blanks.
+    #[serde(default)]
+    made_of: Vec<PartOf>,
+    /// The question of another blank also answers this one, so only that one is asked.
+    #[serde(default)]
+    asked_as: Option<String>,
+    /// The columns of the table of places.
+    #[serde(default)]
+    columns: Vec<String>,
     #[serde(skip)]
-    from: From,
+    pub(crate) from: From,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RuleValue {
+    EmdValidity,
+    PayWithin,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct See {
+    section: String,
+    /// With `{section}` for its number.
+    text: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartOf {
+    slot: String,
+    /// Only if the document has this section.
+    #[serde(default)]
+    with: Option<String>,
+    /// GeM shows it. On GeM it is printed only if it was entered.
+    #[serde(default)]
+    gem_shows: bool,
+}
+
+/// What the engine reads from other fields if the blank has no answer of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Known {
+    BidDate,
+    PlaceCount,
+    PlaceNames,
+    PlaceQuantities,
+    ItemNames,
+    /// The items have a specification.
+    Requirements,
+    DeliveryPeriod,
+    OmService,
 }
 
 /// What a blank shows of the items.
@@ -169,9 +233,10 @@ pub enum SlotUnit {
 
 /// Where the value of a blank comes from.
 #[derive(Debug, Clone, PartialEq, Default)]
-enum From {
+pub(crate) enum From {
     #[default]
     User,
+    Known(Known),
     Department,
     Title,
     Value,
@@ -200,6 +265,14 @@ impl From {
     fn parse(data: &Data, s: &str) -> Result<From, String> {
         Ok(match s {
             "user" => From::User,
+            "bid_date" => From::Known(Known::BidDate),
+            "place_count" => From::Known(Known::PlaceCount),
+            "place_names" => From::Known(Known::PlaceNames),
+            "place_quantities" => From::Known(Known::PlaceQuantities),
+            "item_names" => From::Known(Known::ItemNames),
+            "requirements" => From::Known(Known::Requirements),
+            "delivery_period" => From::Known(Known::DeliveryPeriod),
+            "om_service" => From::Known(Known::OmService),
             "department" => From::Department,
             "title" => From::Title,
             "value" => From::Value,
@@ -228,8 +301,8 @@ impl From {
     }
 
     /// Whether the answer is given in the project's document values.
-    fn asked(&self) -> bool {
-        matches!(self, From::User | From::Title | From::PbgValidity)
+    pub(crate) fn asked(&self) -> bool {
+        matches!(self, From::User | From::Known(_) | From::Title | From::PbgValidity)
     }
 }
 
@@ -368,6 +441,7 @@ pub struct Clause {
 
 #[derive(Deserialize)]
 struct SlotFile {
+    start: Vec<StartQuestion>,
     slots: Vec<Slot>,
 }
 
@@ -394,7 +468,7 @@ impl Templates {
         let read = |name: &str| fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"));
         let bad = |name: &str, e: serde_json::Error| format!("{name}: {e}");
         let sections: SectionFile = serde_json::from_str(&read("templates/sections.json")?).map_err(|e| bad("sections.json", e))?;
-        let mut slots = serde_json::from_str::<SlotFile>(&read("templates/slots.json")?).map_err(|e| bad("slots.json", e))?.slots;
+        let SlotFile { start, mut slots } = serde_json::from_str(&read("templates/slots.json")?).map_err(|e| bad("slots.json", e))?;
         for s in &mut slots {
             s.from = From::parse(data, &s.source).map_err(|e| format!("slots.json {}: {e}", s.id))?;
         }
@@ -405,7 +479,7 @@ impl Templates {
         });
         let clauses = clauses.collect::<Result<Vec<Clause>, String>>()?;
         let library = Library::parse(&read("items.json")?).map_err(|e| format!("items.json {e}"))?;
-        let out = Templates { sections, slots, clauses, library };
+        let out = Templates { sections, start, slots, clauses, library };
         out.check(data)?;
         Ok(out)
     }
@@ -459,6 +533,23 @@ impl Templates {
             known(&at, "form or schedule", &s.refers, &annexed)?;
             known(&at, "rule", &s.rules, &rules)?;
         }
+        for s in &self.slots {
+            let at = format!("slots.json {}", s.id);
+            if s.usual && !answers::can_be_usual(&s.from) {
+                return Err(format!("{at}: this source cannot have a usual answer"));
+            }
+            known(&at, "slot", s.asked_as.as_slice(), &slots)?;
+            for x in &s.made_of {
+                known(&at, "slot", std::slice::from_ref(&x.slot), &slots)?;
+                known(&at, "section", x.with.as_slice(), &sections)?;
+            }
+            if let Some(see) = &s.see {
+                known(&at, "section", std::slice::from_ref(&see.section), &sections)?;
+            }
+            if s.from == From::Known(Known::PlaceQuantities) && s.columns.len() != 3 {
+                return Err(format!("{at}: the table of places needs three columns"));
+            }
+        }
         for form in self.parts_numbered(Numbering::Annexure) {
             if !self.entries().any(|s| s.refers.contains(&form.id)) {
                 return Err(format!("sections.json {}: no section refers to this form", form.id));
@@ -505,7 +596,20 @@ impl Templates {
         self.sections.parts.iter().filter(move |p| p.number == n).flat_map(|p| &p.sections)
     }
 
-    fn slot(&self, id: &str) -> &Slot {
+    /// Whether a draft can show this blank. On GeM, a contract figure is not shown where the
+    /// draft points to GeM's own terms.
+    pub(crate) fn shows(&self, slot: &Slot, p: &Project) -> bool {
+        let From::Contract(_) = slot.from else { return true };
+        if p.terms.as_ref().is_none_or(|c| c.channel != Channel::Gem) {
+            return true;
+        }
+        let own = |s: &SectionEntry| p.document.as_ref().is_some_and(|d| d.own_clauses.contains(&s.id));
+        let names = |t: &Paragraph| t.when != Some(When::OutsideGem) && BLANK.captures_iter(&t.text).any(|m| m.get(1).is_none() && m[2] == slot.id);
+        let used = |s: &SectionEntry, c: &Clause| if c.gem_points.is_empty() || own(s) { c.text.iter().any(names) } else { c.gem_fields.contains(&slot.id) };
+        self.entries().filter(|s| s.channel.is_none_or(|c| c == Channel::Gem)).any(|s| s.slots.contains(&slot.id) || s.clauses.iter().any(|c| self.clause(c).when != Some(When::OutsideGem) && used(s, self.clause(c))))
+    }
+
+    pub(crate) fn slot(&self, id: &str) -> &Slot {
         self.slots.iter().find(|s| s.id == id).expect("checked when the data was loaded")
     }
 
@@ -541,7 +645,13 @@ pub struct Draft {
     /// Set if there is no template for this type. The draft is then empty.
     pub not_covered: Option<String>,
     pub parts: Vec<DraftPart>,
+    /// Sorted: the fields first, then what belongs to this bid, then the usual answers.
     pub missing: Vec<MissingSlot>,
+    /// Every value that the draft shows, with its origin.
+    pub filled: Vec<FilledValue>,
+    /// The project with the usual answers of the profile. The checks of the document need it.
+    #[serde(skip)]
+    pub project: Project,
     /// Sections without text, by id.
     pub not_written: Vec<String>,
     /// Points of the GeM terms that no rule row confirms.
@@ -618,6 +728,7 @@ pub struct MissingSlot {
     pub question: String,
     /// True: it is entered in its own field of the project or profile, not with the document's answers.
     pub from_project: bool,
+    pub ask: Ask,
     /// Numbers of the sections that need it.
     pub sections: Vec<String>,
 }
@@ -724,8 +835,18 @@ struct Filler<'a> {
     /// Blanks that the draft uses.
     used: BTreeSet<String>,
     missing: Vec<MissingSlot>,
+    filled: Vec<FilledValue>,
+    from_profile: BTreeSet<String>,
+    /// Topics for which the rules ask for nothing, with their rows, and whether all are verified.
+    not_due: Vec<(Topic, String, bool)>,
+    /// What a rule row gives: value, row, and whether it is verified.
+    rule_values: Vec<(RuleValue, f64, String, bool)>,
+    /// The row from which the engine works out the PBG period.
+    pbg_row: Option<crate::document::PbgRow>,
     not_confirmed: Vec<String>,
     unverified_rows: BTreeSet<String>,
+    /// Rows of values that were printed and not marked yet.
+    marks: Vec<String>,
     notes: Vec<String>,
     /// Section id -> number, for every section that is used.
     numbers: BTreeMap<&'a str, String>,
@@ -762,6 +883,40 @@ fn with_unit(x: f64, unit: Option<SlotUnit>) -> String {
     format!("{n} {name}{}", if n == "1" { "" } else { "s" })
 }
 
+/// An answer from a list of answers by blank.
+pub(crate) fn entered(slot: &Slot, values: &BTreeMap<String, serde_json::Value>) -> Result<Option<String>, String> {
+    use serde_json::Value;
+    let Some(v) = values.get(&slot.id) else { return Ok(None) };
+    let wrong = |need: &str| Err(format!("The answer for '{}' must be {need}", slot.id));
+    if !slot.choices.is_empty() {
+        let keys = || slot.choices.keys().cloned().collect::<Vec<_>>().join(" or ");
+        return match v.as_str().and_then(|k| slot.choices.get(k)) {
+            Some(t) => Ok(Some(t.clone())),
+            None if v.is_null() || v == "" => Ok(None),
+            None => wrong(&keys()),
+        };
+    }
+    match (v, slot.unit) {
+        (Value::Null, _) => Ok(None),
+        (Value::Number(n), unit) => match (n.as_f64(), unit) {
+            (Some(x), Some(SlotUnit::Percent)) if !(0.0..=100.0).contains(&x) => wrong("a percentage from 0 to 100"),
+            (Some(x), Some(SlotUnit::Days | SlotUnit::Months | SlotUnit::Years)) if x <= 0.0 => wrong("more than zero"),
+            // Nothing of something that is optional is the same as leaving it out.
+            (Some(x), Some(_)) if x == 0.0 && slot.optional => Ok(None),
+            (Some(x), _) if x >= 0.0 => Ok(Some(with_unit(x, unit))),
+            _ => wrong("a number that is not below zero"),
+        },
+        (Value::String(s), _) if s.trim().is_empty() => Ok(None),
+        (_, Some(_)) => wrong("a number"),
+        (Value::String(s), None) => Ok(Some(s.clone())),
+        (Value::Array(a), None) if a.iter().all(Value::is_string) => {
+            let items: Vec<String> = a.iter().filter_map(Value::as_str).map(one_line).filter(|x| !x.is_empty()).collect();
+            Ok(Some(items.join("; ")))
+        }
+        _ => wrong("text or a list of texts"),
+    }
+}
+
 impl<'a> Filler<'a> {
     fn answer(&self, slot: &Slot) -> Result<Answer, String> {
         let number = |x: Option<f64>| x.map(|x| with_unit(x, slot.unit));
@@ -770,6 +925,10 @@ impl<'a> Filler<'a> {
         let c = self.choices;
         let text = match &slot.from {
             From::User => self.entered(slot)?,
+            From::Known(k) => match self.entered(slot)? {
+                None => self.known(*k, slot),
+                entered => entered,
+            },
             From::Title => self.entered(slot)?.map(|t| self.profile.and_then(|p| p.title(&t, self.project)).unwrap_or(t)),
             From::Department => self.profile.map(|p| p.name.clone()),
             From::Value => Some(money(self.project.value_cr)),
@@ -809,8 +968,80 @@ impl<'a> Filler<'a> {
         };
         Ok(match text.map(|t| one_line(&t)).filter(|t| !t.is_empty()) {
             Some(t) => Answer::Text(t),
-            None => Answer::Missing,
+            None => match self.rule_value(slot) {
+                Some((x, ..)) => Answer::Text(with_unit(*x, slot.unit)),
+                None => Answer::Missing,
+            },
         })
+    }
+
+    fn rule_value(&self, slot: &Slot) -> Option<(&f64, &str, bool)> {
+        self.rule_values.iter().find(|(r, ..)| Some(*r) == slot.rule).map(|(_, x, row, verified)| (x, row.as_str(), *verified))
+    }
+
+    /// What the other fields of the project say on this blank.
+    fn known(&self, k: Known, slot: &Slot) -> Option<String> {
+        let p = self.project;
+        let names = |all: Vec<&String>| (!all.is_empty()).then(|| all.into_iter().map(|n| one_line(n)).collect::<Vec<_>>().join("; "));
+        let found = match k {
+            Known::BidDate => {
+                let mut day: Vec<&str> = self.choices.bid_date.split('-').collect();
+                day.reverse();
+                Some(day.join("."))
+            }
+            Known::PlaceCount => (!p.places.is_empty()).then(|| p.places.len().to_string()),
+            Known::PlaceNames => names(p.places.iter().map(|x| &x.name).collect()),
+            // It is a table.
+            Known::PlaceQuantities => None,
+            Known::ItemNames => names(p.items.keys().collect()),
+            Known::Requirements => (!self.items.is_empty()).then(String::new),
+            Known::DeliveryPeriod => p.delivery_days.map(|d| with_unit(d.into(), Some(SlotUnit::Days))),
+            Known::OmService => p.om_months.filter(|m| *m > 0).map(|m| with_unit(m.into(), Some(SlotUnit::Months))),
+        }?;
+        match slot.see.as_ref().and_then(|s| Some(s.text.replace("{section}", self.numbers.get(s.section.as_str())?))) {
+            Some(there) => Some(there),
+            None => Some(found),
+        }
+    }
+
+    /// Where a printed value comes from, what it rests on, and whether that is verified.
+    fn origin(&self, slot: &Slot) -> (Origin, Option<String>, bool) {
+        let topic = match slot.from {
+            From::EmdPct | From::EmdAmount if !self.facts.emd_due => Some(Topic::Emd),
+            From::PbgPct | From::PbgValidity if !self.facts.pbg_due => Some(Topic::Pbg),
+            _ => None,
+        };
+        if let Some(t) = topic {
+            return match self.not_due.iter().find(|(x, ..)| *x == t) {
+                Some((_, rows, verified)) => (Origin::Rule, Some(rows.clone()), *verified),
+                None => (Origin::Field, None, true),
+            };
+        }
+        if self.from_profile.contains(&slot.id) || slot.from == From::Department {
+            return (Origin::Profile, None, true);
+        }
+        let typed = self.document.values.get(&slot.id).is_some_and(|v| !v.is_null() && v != "");
+        match &slot.from {
+            From::Formula(id) => (Origin::Formula, Some(id.clone()), true),
+            From::EmdAmount => (Origin::Formula, None, true),
+            From::PbgValidity if !typed => match &self.pbg_row {
+                Some(row) if row.binding => (Origin::Formula, Some(format!("with rule {}", row.id)), row.verified),
+                Some(row) => (Origin::Formula, Some("with the usual time after the last obligation, not a rule for this buyer".into()), row.verified),
+                None => (Origin::Formula, None, true),
+            },
+            From::PaymentDays if self.choices.payment_days.is_some() => (Origin::Field, None, true),
+            From::Known(_) if !typed => (Origin::WorkedOut, None, true),
+            _ => match self.rule_value(slot).filter(|_| !typed) {
+                Some((_, row, verified)) => (Origin::Rule, Some(row.into()), verified),
+                None => (Origin::Field, None, true),
+            },
+        }
+    }
+
+    fn list_filled(&mut self, slot: &Slot, value: &str, origin: (Origin, Option<String>, bool)) {
+        if !self.filled.iter().any(|f| f.slot == slot.id) {
+            self.filled.push(FilledValue { slot: slot.id.clone(), label: slot.label.clone(), value: value.into(), origin: origin.0, detail: origin.1, verified: origin.2 });
+        }
     }
 
     fn figure(&self, id: &str) -> Option<String> {
@@ -824,46 +1055,39 @@ impl<'a> Filler<'a> {
 
     /// An answer from the project's document values.
     fn entered(&self, slot: &Slot) -> Result<Option<String>, String> {
-        use serde_json::Value;
-        let Some(v) = self.document.values.get(&slot.id) else { return Ok(None) };
-        let wrong = |need: &str| Err(format!("The answer for '{}' must be {need}", slot.id));
-        if !slot.choices.is_empty() {
-            let keys = || slot.choices.keys().cloned().collect::<Vec<_>>().join(" or ");
-            return match v.as_str().and_then(|k| slot.choices.get(k)) {
-                Some(t) => Ok(Some(t.clone())),
-                None if v.is_null() || v == "" => Ok(None),
-                None => wrong(&keys()),
-            };
-        }
-        match (v, slot.unit) {
-            (Value::Null, _) => Ok(None),
-            (Value::Number(n), unit) => match (n.as_f64(), unit) {
-                (Some(x), Some(SlotUnit::Percent)) if !(0.0..=100.0).contains(&x) => wrong("a percentage from 0 to 100"),
-                (Some(x), Some(SlotUnit::Days | SlotUnit::Months | SlotUnit::Years)) if x <= 0.0 => wrong("more than zero"),
-                // Nothing of something that is optional is the same as leaving it out.
-                (Some(x), Some(_)) if x == 0.0 && slot.optional => Ok(None),
-                (Some(x), _) if x >= 0.0 => Ok(Some(with_unit(x, unit))),
-                _ => wrong("a number that is not below zero"),
-            },
-            (Value::String(s), _) if s.trim().is_empty() => Ok(None),
-            (_, Some(_)) => wrong("a number"),
-            (Value::String(s), None) => Ok(Some(s.clone())),
-            (Value::Array(a), None) if a.iter().all(Value::is_string) => {
-                let items: Vec<String> = a.iter().filter_map(Value::as_str).map(one_line).filter(|x| !x.is_empty()).collect();
-                Ok(Some(items.join("; ")))
-            }
-            _ => wrong("text or a list of texts"),
-        }
+        entered(slot, &self.document.values)
     }
 
     /// The value to print, or its mark. A missing one is listed.
     fn value(&mut self, id: &str, at: &str) -> Result<String, String> {
         let slot = self.templates.slot(id);
-        self.used.insert(id.to_string());
+        let new = self.used.insert(id.to_string());
         Ok(match self.answer(slot)? {
-            Answer::Text(t) => t,
-            Answer::NotDue | Answer::NotAsked => self.templates.sections.texts.not_due.clone(),
+            Answer::Text(t) => {
+                let origin = self.origin(slot);
+                self.list_filled(slot, &t, origin.clone());
+                // The mark stands once, below the paragraph that first uses the value.
+                let row = if slot.from == From::PbgValidity { self.pbg_row.as_ref().map(|r| r.id.clone()) } else { origin.1 };
+                if let Some(row) = row.filter(|_| !origin.2) {
+                    if new && !self.marks.contains(&row) {
+                        self.marks.push(row.clone());
+                    }
+                    self.unverified_rows.insert(row);
+                }
+                t
+            }
+            Answer::NotDue | Answer::NotAsked => {
+                let words = self.templates.sections.texts.not_due.clone();
+                let origin = self.origin(slot);
+                self.list_filled(slot, &words, origin);
+                words
+            }
             Answer::Missing => {
+                // Only while the other one is open too.
+                let slot = match slot.asked_as.as_ref().map(|id| self.templates.slot(id)) {
+                    Some(other) if matches!(self.answer(other)?, Answer::Missing) => other,
+                    _ => slot,
+                };
                 self.list_missing(slot, at);
                 if slot.from == From::PbgValidity {
                     self.list_missing_periods(at);
@@ -891,15 +1115,24 @@ impl<'a> Filler<'a> {
     }
 
     fn list_missing(&mut self, slot: &Slot, at: &str) {
-        self.list_open(&slot.id, &slot.label, &slot.question, !slot.from.asked(), at);
+        let from_project = !slot.from.asked();
+        let ask = match slot {
+            Slot { usual: true, .. } => Ask::Usual,
+            Slot { first: true, .. } => Ask::First,
+            // A ratio is set for each bid.
+            Slot { from: From::Formula(_), .. } => Ask::ThisBid,
+            _ if from_project => Ask::First,
+            _ => Ask::ThisBid,
+        };
+        self.list_open(&slot.id, &slot.label, &slot.question, from_project, ask, at);
     }
 
-    fn list_open(&mut self, slot: &str, label: &str, question: &str, from_project: bool, at: &str) {
+    fn list_open(&mut self, slot: &str, label: &str, question: &str, from_project: bool, ask: Ask, at: &str) {
         let place = if at.is_empty() { "Title" } else { at }.to_string();
         match self.missing.iter_mut().find(|m| m.label == label) {
             Some(m) if m.sections.contains(&place) => {}
             Some(m) => m.sections.push(place),
-            None => self.missing.push(MissingSlot { slot: slot.into(), label: label.into(), question: question.into(), from_project, sections: vec![place] }),
+            None => self.missing.push(MissingSlot { slot: slot.into(), label: label.into(), question: question.into(), from_project, ask, sections: vec![place] }),
         }
     }
 
@@ -908,7 +1141,7 @@ impl<'a> Filler<'a> {
         match words {
             Ok(t) => t.clone(),
             Err(open) => {
-                self.list_open(slot, &open.label, &open.question, true, at);
+                self.list_open(slot, &open.label, &open.question, true, Ask::First, at);
                 fill(&self.templates.sections.texts.missing, &open.label)
             }
         }
@@ -961,8 +1194,39 @@ impl<'a> Filler<'a> {
         let mut out = Vec::new();
         for id in ids {
             let slot = self.templates.slot(id);
+            let own = !matches!(self.entered(slot), Ok(None));
+            if !own && matches!(slot.from, From::Known(Known::PlaceNames | Known::PlaceQuantities)) && slot.see.is_none() {
+                let rows = answers::place_rows(self.project);
+                if !rows.is_empty() {
+                    self.used.insert(id.clone());
+                    self.list_filled(slot, &count(self.project.places.len(), "place", "places").unwrap_or_default(), (Origin::Field, None, true));
+                    if !slot.columns.is_empty() {
+                        out.push(items::table(&slot.columns, rows));
+                    }
+                    continue;
+                }
+            }
+            if !own && !slot.made_of.is_empty() {
+                self.used.insert(id.clone());
+                let mut parts = Vec::new();
+                for x in &slot.made_of {
+                    let settled = x.gem_shows && self.choices.channel == Channel::Gem && matches!(self.answer(self.templates.slot(&x.slot))?, Answer::Missing);
+                    if !settled && x.with.as_ref().is_none_or(|s| self.numbers.contains_key(s.as_str())) {
+                        parts.push(format!("{}: {}", self.templates.slot(&x.slot).label, self.value(&x.slot, at)?));
+                    }
+                }
+                let line = parts.join("; ");
+                // With an open part, it is still a question.
+                if !slot.made_of.iter().any(|x| self.missing.iter().any(|m| m.slot == x.slot)) {
+                    self.list_filled(slot, &line, (Origin::WorkedOut, None, true));
+                }
+                out.push(format!("{}: {line}", slot.label));
+                continue;
+            }
             if let Some(kind) = slot.from_items.filter(|_| !self.items.is_empty()) {
                 out.extend(self.item_tables(id, kind, at));
+                let library = kind != ItemTable::Boq && self.project.specifications.values().any(|s| s.item.is_some());
+                self.list_filled(slot, &count(self.items.len(), "item", "items").unwrap_or_default(), (if library { Origin::Library } else { Origin::Field }, None, true));
                 // An answer of the officer's own is an addition to the list.
                 if !slot.from.asked() || matches!(self.answer(slot)?, Answer::Missing) {
                     self.used.insert(id.clone());
@@ -976,7 +1240,14 @@ impl<'a> Filler<'a> {
             }
             out.push(format!("{}: {}", slot.label, self.value(id, at)?));
         }
+        out.extend(self.mark(Vec::new()));
         Ok(out)
+    }
+
+    /// One mark for what is not verified: these ids, and the rows of the values printed since the last mark.
+    fn mark(&mut self, mut ids: Vec<String>) -> Option<String> {
+        ids.append(&mut self.marks);
+        (!ids.is_empty()).then(|| fill(&self.templates.sections.texts.not_verified, &ids.join(", ")))
     }
 
     fn applies(&self, c: &Clause, kind: &str) -> bool {
@@ -1101,6 +1372,7 @@ impl<'a> Filler<'a> {
             let slot = self.templates.slot(&id);
             if let From::Contract(figure) = &slot.from
                 && self.choices.contract.contains_key(figure)
+                && !self.from_profile.contains(&slot.id)
             {
                 self.notes.push(format!("{}: the project gives its own figure, but the draft points to the GeM terms. To use the figure, choose your own clause for '{section}'.", slot.label));
             }
@@ -1184,6 +1456,50 @@ fn rule_refs(data: &Data, resolved: &precedence::Resolved, ids: &[String]) -> Ve
     out
 }
 
+static DAY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:(\d{1,2})[./-](\d{1,2})[./-](\d{4})|(\d{4})[./-](\d{1,2})[./-](\d{1,2}))\s*$").expect("valid pattern"));
+
+/// Notes where an answer typed for a blank does not agree with the field that also gives it.
+fn contradictions(t: &Templates, filler: &mut Filler) {
+    let mut notes = Vec::new();
+    for slot in t.slots.iter().filter(|s| filler.used.contains(&s.id)) {
+        let From::Known(k @ (Known::BidDate | Known::PlaceCount)) = slot.from else { continue };
+        let (Ok(Some(typed)), Some(known)) = (filler.entered(slot), filler.known(k, slot)) else { continue };
+        let same = match (k, DAY.captures(&typed)) {
+            (Known::BidDate, Some(d)) => {
+                let part = |a: usize, b: usize| d.get(a).or(d.get(b)).map_or("", |m| m.as_str());
+                format!("{:0>2}.{:0>2}.{}", part(1, 6), part(2, 5), part(3, 4)) == known
+            }
+            // A date in words is not compared.
+            (Known::BidDate, None) => true,
+            _ => typed == known,
+        };
+        if !same {
+            notes.push(format!("{}: the answer is {typed}, but the project also says {known}. Correct one of them.", slot.label));
+        }
+    }
+    filler.notes.extend(notes);
+}
+
+/// The values that rows binding on this buyer give. Of several, the one that asks for the longest EMD,
+/// and the earliest payment.
+fn rule_values(resolved: &precedence::Resolved) -> Vec<(RuleValue, f64, String, bool)> {
+    let of = |what: RuleValue, better: fn(f64, f64) -> bool| {
+        let mut best: Option<(f64, &Row)> = None;
+        for r in &resolved.binding {
+            let days = match (what, &r.check) {
+                (RuleValue::EmdValidity, Check::Validity { days: Some(d), beyond: Beyond::BidValidity, .. }) if r.topic == Topic::Emd => *d,
+                (RuleValue::PayWithin, Check::PayWithin { days }) => *days,
+                _ => continue,
+            };
+            if best.is_none_or(|(b, _)| better(days.into(), b)) {
+                best = Some((days.into(), r));
+            }
+        }
+        best.map(|(x, r)| (what, x, r.id.clone(), r.verified))
+    };
+    [of(RuleValue::EmdValidity, |a, b| a > b), of(RuleValue::PayWithin, |a, b| a < b)].into_iter().flatten().collect()
+}
+
 fn count(n: usize, one: &str, many: &str) -> Option<String> {
     (n > 0).then(|| format!("{n} {}", if n == 1 { one } else { many }))
 }
@@ -1204,7 +1520,7 @@ fn refuse_impossible(t: &Templates, p: &Project) -> Result<(), String> {
         return Err(format!("{x} is not a valid ratio for '{id}'"));
     }
     let above_zero = [("value_cr", Some(p.value_cr)), ("quantity", Some(p.quantity))];
-    let periods = [("warranty_months", p.warranty_months), ("om_months", p.om_months), ("delivery_days", p.delivery_days), ("payment_days", c.and_then(|c| c.payment_days)), ("bid_validity_days", c.and_then(|c| c.bid_validity_days))];
+    let periods = [("warranty_months", p.warranty_months), ("om_months", p.om_months.filter(|m| *m > 0)), ("delivery_days", p.delivery_days), ("payment_days", c.and_then(|c| c.payment_days)), ("bid_validity_days", c.and_then(|c| c.bid_validity_days))];
     let shares = [("emd_pct", c.and_then(|c| c.emd_pct)), ("pbg_pct", c.and_then(|c| c.pbg_pct))];
     let milestones = c.map(|c| c.milestones.as_slice()).unwrap_or_default();
     let low = above_zero.into_iter().chain(periods.map(|(k, v)| (k, v.map(f64::from)))).find(|(_, v)| v.is_some_and(|v| v.is_nan() || v <= 0.0)).map(|(k, _)| k.to_string());
@@ -1221,6 +1537,8 @@ fn refuse_impossible(t: &Templates, p: &Project) -> Result<(), String> {
 
 /// Puts the draft together. The project must already hold what the profile fills in.
 pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>) -> Result<Draft, String> {
+    let filled = answers::fill(t, p, profile)?;
+    let p = &filled.project;
     let none = DocumentChoices::default();
     let document = p.document.as_ref().unwrap_or(&none);
     let known = || data.types.iter().map(|x| x.id.as_str()).collect::<Vec<_>>().join(", ");
@@ -1243,6 +1561,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         not_covered: None,
         parts: Vec::new(),
         missing: Vec::new(),
+        filled: Vec::new(),
+        project: p.clone(),
         not_written: Vec::new(),
         not_confirmed: Vec::new(),
         findings: Vec::new(),
@@ -1270,6 +1590,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         return Err(format!("'{id}' is not a section where the GeM terms can be replaced by an own clause"));
     }
 
+    answers::check_places(p)?;
     let items = t.library.list(p)?;
     let resolved = applicable(data, p)?;
     let choices = resolved.choices;
@@ -1284,6 +1605,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     let left_out = |s: &Security| s.pct == Some(0.0) || (s.status == Status::NoRule && s.pct.is_none() && choices.method != Method::Bid);
     let due = |topic: Topic| !securities.iter().any(|s| s.topic == topic && (s.status == Status::NotDue || left_out(s)));
     let facts = Facts { emd_due: due(Topic::Emd), pbg_due: due(Topic::Pbg), ra: choices.ra, channel: choices.channel };
+    let rule_values = rule_values(&resolved);
+    let pbg_row = crate::document::pbg_row(data, p)?;
     // "At least zero" is no condition. A figure that rounds to zero is used as it is.
     let mut figures = compute(data, p);
     let mut unrounded = Vec::new();
@@ -1305,9 +1628,15 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         facts,
         used: BTreeSet::from(["bid_title".to_string()]),
         missing: Vec::new(),
+        filled: Vec::new(),
+        from_profile: filled.from_profile.clone(),
+        not_due: securities.iter().filter(|s| s.status == Status::NotDue).map(|s| (s.topic, s.rows.join(", "), s.verified)).collect(),
+        rule_values,
+        pbg_row,
         not_confirmed: Vec::new(),
         unverified_rows: BTreeSet::new(),
-        notes: Vec::new(),
+        marks: Vec::new(),
+        notes: filled.notes.clone(),
         numbers: all().map(|c| (c.entry.id.as_str(), c.number.clone())).collect(),
     };
     // A wrong answer is refused even if this draft does not use it.
@@ -1388,8 +1717,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
                 let before = section.body.len();
                 section.body.extend(filler.clause_text(c, number, &mut section.refers_to, &mut links)?);
                 section.links.extend(links.into_iter().map(|l| Reference { paragraph: before + l.paragraph, ..l }));
+                section.body.extend(filler.mark(if c.verified { Vec::new() } else { vec![c.id.clone()] }));
                 if !c.verified {
-                    section.body.push(fill(&t.sections.texts.not_verified, &c.id));
                     unverified_clauses.insert(c.id.as_str());
                 }
                 section.clauses.push(UsedClause { id: c.id.clone(), verified: c.verified, reference: c.reference.clone().filter(|_| c.verified) });
@@ -1438,7 +1767,19 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     if !unrounded.is_empty() {
         filler.notes.push(format!("These figures round to zero, so the draft shows them without rounding: {}.", unrounded.join("; ")));
     }
-    for id in document.values.keys().filter(|id| !filler.used.contains(*id)) {
+    if filler.pbg_row.as_ref().is_some_and(|r| !r.binding) && filler.filled.iter().any(|f| f.origin == Origin::Formula && t.slot(&f.slot).from == From::PbgValidity) {
+        filler.notes.push("PBG period: no rule in force on the bid date sets the time after the last obligation for this buyer. The usual time is used. Check it.".into());
+    }
+    contradictions(t, &mut filler);
+    if !p.places.is_empty() {
+        for (item, there, wanted) in answers::differences(p).iter().filter(|_| p.places.iter().any(|x| !x.quantities.is_empty())) {
+            filler.notes.push(format!("The places have {} of '{item}', but the list of items has {}. Correct one of them.", plain(*there, 4), plain(*wanted, 4)));
+        }
+        if p.places.len() > 1 && !t.slots.iter().any(|s| s.from == From::Known(Known::PlaceQuantities) && filler.used.contains(&s.id)) {
+            filler.notes.push(format!("The project has {} places, but no section of this draft lists what goes where. Choose the module for many places.", p.places.len()));
+        }
+    }
+    for id in document.values.keys().filter(|id| !filler.used.contains(*id) && !filler.from_profile.contains(*id)) {
         if filler.entered(t.slot(id))?.is_none() {
             continue;
         }
@@ -1455,7 +1796,9 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     out.findings.extend(check_text(data, &text));
     out.findings.extend(check_document(data, Some(p), &text)?);
     out.findings.extend(check_clause_types_with(data, kind, p.modules.as_deref(), &text)?);
+    filler.missing.sort_by_key(|m| m.ask);
     out.missing = filler.missing;
+    out.filled = filler.filled;
     out.not_confirmed = filler.not_confirmed;
     out.notes = filler.notes;
     let mut blocking: Vec<&str> = out.findings.iter().filter(|f| f.blocks_publish).map(|f| f.rule.as_str()).collect();
