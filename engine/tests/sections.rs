@@ -132,6 +132,14 @@ fn a_body_that_is_too_long_is_named_with_the_number_of_words_over() {
 
 #[test]
 fn a_t3_or_t4_bid_fits_its_pages() {
+    for (kind, channel) in TYPES.into_iter().flat_map(|k| CHANNELS.map(|c| (k, c))) {
+        for (tier, value) in TIERS.into_iter().filter(|(t, _)| ["T3", "T4"].contains(t)) {
+            let mut p = project(kind, channel, value, &all_modules());
+            p["warranty_support"] = json!(true);
+            let x = make(p);
+            assert!(x.words <= x.page_words, "{kind} {channel} {tier} with help during the warranty: {} words, {} fit", x.words, x.page_words);
+        }
+    }
     each(|name, tier, _, x| {
         assert!(!["T3", "T4"].contains(&tier) || x.words <= x.page_words, "{name}: {} words, {} fit", x.words, x.page_words);
     });

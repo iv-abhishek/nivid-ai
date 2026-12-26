@@ -693,6 +693,11 @@ impl Templates {
         self.entries().filter(|s| s.channel.is_none_or(|c| c == Channel::Gem)).any(|s| s.slots.contains(&slot.id) || s.clauses.iter().any(|c| self.clause(c).when != Some(When::OutsideGem) && used(s, self.clause(c))))
     }
 
+    /// The other blanks whose answers stand in the same rows as those of this one.
+    pub(crate) fn beside(&self, id: &str) -> impl Iterator<Item = &Slot> {
+        self.clauses.iter().flat_map(|c| &c.text).filter(move |p| p.per_answer.iter().any(|x| x == id)).flat_map(|p| &p.per_answer).filter(move |x| *x != id).map(|x| self.slot(x))
+    }
+
     pub(crate) fn slot(&self, id: &str) -> &Slot {
         self.slots.iter().find(|s| s.id == id).expect("checked when the data was loaded")
     }
@@ -1005,6 +1010,7 @@ pub(crate) fn entered(slot: &Slot, values: &BTreeMap<String, serde_json::Value>)
             (Some(x), Some(SlotUnit::Days | SlotUnit::Months | SlotUnit::Years)) if x <= 0.0 => wrong("more than zero"),
             // Nothing of something that is optional is the same as leaving it out.
             (Some(x), Some(_)) if x == 0.0 && slot.optional => Ok(None),
+            (Some(x), Some(SlotUnit::Number)) if slot.in_table && x.fract() != 0.0 => wrong("a whole number"),
             (Some(x), _) if x >= 0.0 => Ok(Some(with_unit(x, unit))),
             _ => wrong("a number that is not below zero"),
         },
@@ -1348,12 +1354,15 @@ impl<'a> Filler<'a> {
     /// nothing is moved to another row or used twice.
     fn answers_table(&mut self, p: &Paragraph, at: &str) -> Result<String, String> {
         let slots: Vec<&Slot> = p.per_answer.iter().map(|id| self.templates.slot(id)).collect();
-        let parts = |list: &[String]| -> Vec<String> { list.iter().flat_map(|x| x.split(';')).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect() };
-        // A text without a list has its parts between semicolons.
-        let typed = |s: &Slot| self.document.values.get(&s.id).is_some_and(serde_json::Value::is_string);
         let mut columns: Vec<Vec<String>> = slots.iter().map(|s| self.column(s)).collect::<Result<_, _>>()?;
-        if typed(slots[0]) {
-            columns[0] = parts(&columns[0]);
+        // The names of the rows can be typed as one text. An empty part keeps its row. The other
+        // columns need a list, because a semicolon can also stand inside one answer.
+        if self.document.values.get(&slots[0].id).is_some_and(serde_json::Value::is_string) {
+            let typed = columns[0].join("; ");
+            columns[0] = typed.trim_end_matches([';', ' ']).split(';').map(|x| x.trim().to_string()).collect();
+            if columns[0].iter().all(String::is_empty) {
+                columns[0].clear();
+            }
         }
         let rows = match columns[0].len() {
             0 => columns.iter().map(Vec::len).max().unwrap_or(0).max(1),
@@ -1361,12 +1370,8 @@ impl<'a> Filler<'a> {
         };
         let mut cells = Vec::new();
         for (slot, mut list) in slots.iter().zip(columns) {
-            if list.len() == 1 && rows > 1 {
-                if matches!(slot.unit, Some(SlotUnit::Days | SlotUnit::Months | SlotUnit::Years)) {
-                    list = vec![list[0].clone(); rows];
-                } else if typed(slot) {
-                    list = parts(&list);
-                }
+            if list.len() == 1 && rows > 1 && matches!(slot.unit, Some(SlotUnit::Days | SlotUnit::Months | SlotUnit::Years)) {
+                list = vec![list[0].clone(); rows];
             }
             if list.len() == rows && list.iter().all(|x| !x.is_empty()) {
                 self.value(&slot.id, at)?;
@@ -1382,7 +1387,8 @@ impl<'a> Filler<'a> {
             }
             if !list.is_empty() {
                 let answers = if list.len() == 1 { "answer" } else { "answers" };
-                let line = format!("{}: {} {answers} for {rows} rows of the table. Give one for each row.", slot.label, list.len());
+                let of = if rows == 1 { "row" } else { "rows" };
+                let line = format!("{}: {} {answers} for {rows} {of} of the table. Give a list with one for each row.", slot.label, list.len());
                 if !self.notes.contains(&line) {
                     self.notes.push(line);
                 }
@@ -1932,7 +1938,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     if p.warranty_support == Some(true) {
         let without = |id: &str| !filler.numbers.contains_key(id);
         if without("helpdesk") {
-            filler.notes.push("A help desk or staff is asked for during the warranty, but a document of this type and size has no section on a help desk or staff. State it in the bid or the order.".into());
+            filler.notes.push("A help desk or staff is asked for during the warranty, but a document of this type and size has no section on a help desk or staff. State in the bid or the order what is needed.".into());
         } else if without("manpower") {
             filler.notes.push("A help desk or staff is asked for during the warranty. The draft has a help desk, but a document of this type has no section on staff.".into());
         }

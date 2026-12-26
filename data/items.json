@@ -68,13 +68,11 @@
       {"id": "life", "label": "Working life", "compare": "at_least", "unit": "hours", "value": 30000, "seen": "30000 to 60000 hours"},
       {"id": "surface", "label": "Front glass", "value": "Toughened glass with an anti-glare finish"},
       {"id": "surface_thickness", "label": "Thickness of the front glass", "compare": "at_least", "unit": "mm", "value": 3, "seen": "3 to 3.2 mm"},
-      {"id": "body", "label": "Body", "value": "Strong material. A body of metal has a coating that protects the user from electric shock"},
+      {"id": "body", "label": "Body", "value": "If it is of metal, it has a coating that protects the user from electric shock"},
       {"id": "touch_points", "label": "Touch points", "compare": "at_least", "value": 20, "seen": "20 to 40"},
       {"id": "writing_points", "label": "Points for writing at the same time", "compare": "at_least", "value": 4},
-      {"id": "two_pens", "label": "Two pens at the same time", "value": "Possible"},
       {"id": "touch_accuracy", "label": "Touch accuracy", "compare": "at_most", "unit": "mm", "value": 2},
       {"id": "cores", "label": "Processor cores", "compare": "at_least", "value": 4, "seen": "4 to 8"},
-      {"id": "graphics", "label": "Graphics", "value": "Built in or separate"},
       {"id": "board_coating", "label": "Circuit boards", "value": "Protected against humidity and dust"},
       {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 4, "seen": "4 to 8 GB"},
       {"id": "storage", "label": "Storage", "compare": "at_least", "unit": "GB", "value": 32, "seen": "32 to 128 GB"},
@@ -85,7 +83,7 @@
       {"id": "power", "label": "Average power use", "compare": "at_most", "unit": "W", "value": 350},
       {"id": "standby", "label": "Power use in standby", "compare": "at_most", "unit": "W", "value": 0.5},
       {"id": "temperature", "label": "Working temperature", "compare": "range", "unit": "degrees C", "value": [0, 40]},
-      {"id": "software", "label": "Software", "value": "Whiteboard with drawing and geometry tools; screen recording and screenshots; wireless screen sharing"},
+      {"id": "software", "label": "Software", "value": "Whiteboard with drawing and geometry tools; screen recording and screenshots; wireless screen sharing; two pens at the same time"},
       {"id": "video", "label": "Video", "value": "Plays the common video formats without distortion"},
       {"id": "management", "label": "Device management", "value": "The panels can be managed from one place. Data about their use is stored in India"},
       {"id": "accessories", "label": "Accessories", "value": "2 pens, remote control or buttons on the panel, power cable, HDMI cable, wall mount and user manual"}
@@ -97,7 +95,6 @@
       {"id": "memory", "label": "Memory", "compare": "at_least", "unit": "GB", "value": 8},
       {"id": "memory_expand", "label": "Memory can be expanded to", "compare": "at_least", "unit": "GB", "value": 16, "seen": "16 to 32 GB"},
       {"id": "storage", "label": "Solid state storage", "compare": "at_least", "unit": "GB", "value": 256, "seen": "256 to 512 GB"},
-      {"id": "graphics", "label": "Graphics", "value": "Built in or separate"},
       {"id": "ports", "label": "Ports", "value": "At least 2 USB 3.0 ports and 1 display output"},
       {"id": "network", "label": "Network", "value": "Wired network port of 1 Gbps, Wi-Fi and Bluetooth"},
       {"id": "operating_system", "label": "Operating system", "value": "64-bit, licensed, installed and activated; the maker still gives security updates for it"},
@@ -135,7 +132,7 @@
       {"id": "noise", "label": "Noise", "compare": "at_most", "unit": "dB", "value": 40},
       {"id": "efficiency", "label": "Efficiency on mains power", "compare": "at_least", "unit": "%", "value": 90, "seen": "90 to 95%"},
       {"id": "temperature", "label": "Working temperature", "compare": "range", "unit": "degrees C", "value": [0, 40]},
-      {"id": "humidity", "label": "Working humidity", "value": "Up to 95%, without condensation"}
+      {"id": "humidity", "label": "Working humidity", "value": "That of the places in this project, without condensation"}
     ]},
     {"id": "online_ups", "name": "UPS, online", "group": "security", "kind": "hardware", "sector": "Electronics and Microelectronics", "unit": "Nos.", "version": "2026-12-26", "sources": {"files": 3, "independent": 3}, "standards": ["BIS registration, if it is mandatory for this product", "IS 16242 or equivalent"], "parameters": [
       {"id": "capacity", "label": "Capacity", "compare": "at_least", "unit": "kVA", "seen": "1 to 80 kVA"},
@@ -458,7 +455,6 @@
       {"id": "content", "label": "Content it can hold", "value": "Text files, spreadsheets, presentations, pictures, sound, video and electronic books"},
       {"id": "player", "label": "Player", "value": "Pause, forward, back, and go on from the last place"},
       {"id": "bookmarks", "label": "Bookmarks", "value": "The user can mark content and find it again"},
-      {"id": "updates", "label": "Changes of the syllabus", "value": "The content is updated until the end of the contract, at no extra cost"},
       {"id": "display", "label": "Display", "value": "Fits the screens of this project"},
       {"id": "connection", "label": "Connection to other systems", "value": "Open interfaces, with their description"},
       {"id": "data", "label": "Data", "value": "Kept until the end of the contract, and then handed over"}

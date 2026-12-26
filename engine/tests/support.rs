@@ -102,9 +102,10 @@ fn the_answer_fits_the_type_and_the_size_of_the_bid() {
 fn deductions_during_the_warranty_do_not_rest_on_a_bill_that_does_not_exist() {
     let p = |modules: &[&str], support| make(&with(project("turnkey", 40.0, modules), support, json!({})));
     let warranty = p(&[], Some(true));
-    assert!(!body(&warranty, "penalty_rules").contains("cycle") && !asked(&warranty, "breach_cycles"));
+    assert!(!body(&warranty, "penalty_rules").contains("billing cycle") && !asked(&warranty, "breach_cycles"));
     assert!(asked(&warranty, "support_cap_percent") && asked(&warranty, "support_deduction_from"));
     assert!(!body(&warranty, "helpdesk").contains("bill"));
+    assert!(body(&warranty, "labour_compliance").contains("when the purchaser asks"));
     let om = p(&["om"], Some(false));
     assert!(body(&om, "penalty_rules").contains("billing cycle") && !asked(&om, "support_cap_percent"));
     let both = p(&["om"], Some(true));
@@ -177,6 +178,41 @@ fn an_answer_that_does_not_fit_the_rows_is_asked_again_and_never_guessed() {
 }
 
 #[test]
+fn a_typed_text_never_moves_an_answer_to_another_row() {
+    let p = |v: Value| make(&with(project("turnkey", 40.0, &["manpower"]), Some(false), v));
+    let x = p(json!({"position_list": "Leader;;Clerk;", "position_count": [1, 2, 3], "qualification": "Degree X; 5 years; more"}));
+    let t = rows(&body(&x, "manpower"));
+    assert!(t.len() == 5 && t[2][1] == "Leader" && t[3][1].starts_with('[') && t[4][1] == "Clerk" && t[4][2] == "3", "{t:?}");
+    assert!(asked(&x, "position_list"));
+    // A semicolon can stand inside one answer, so the text is not cut into rows.
+    assert!(asked(&x, "qualification") && t[2..].iter().all(|r| r[3].starts_with('[')), "{t:?}");
+    let x = p(json!({"position_list": "Leader", "qualification": ["A", "B"]}));
+    assert!(x.notes.iter().any(|n| n.contains("2 answers for 1 row of")), "{:?}", x.notes);
+}
+
+#[test]
+fn usual_answers_are_never_set_beside_rows_of_the_project() {
+    let d = Data::load(&data_dir()).unwrap();
+    let t = Templates::load(&d, &data_dir()).unwrap();
+    let who: Profile = serde_json::from_value(json!({"name": "Department A", "rule_set": "central", "usual_answers": {
+        "sla_parameter": ["Repair", "Answer"], "sla_target": ["2 days", "1 hour"], "sla_penalty": ["P", "Q"],
+        "milestone_name": ["Delivery", "Acceptance"], "milestone_percent": [60, 40], "qualification": "Degree X"
+    }})).unwrap();
+    let run = |p: Value| draft(&d, &t, &serde_json::from_value(p).unwrap(), Some(&who)).unwrap();
+    let all = run(with(project("turnkey", 40.0, &["om"]), Some(false), json!({})));
+    assert_eq!(rows(&body(&all, "sla_table"))[2], ["1", "Repair", "2 days", "P"]);
+    assert_eq!(rows(&body(&all, "payment_milestones"))[3], ["2", "Acceptance", "40%"]);
+    let mut p = with(project("turnkey", 40.0, &["om"]), Some(true), json!({"sla_parameter": ["Answer", "Repair"], "position_list": ["Leader"]}));
+    p["terms"]["milestones"] = json!([30, 70]);
+    let x = run(p);
+    for slot in ["sla_target", "sla_penalty", "milestone_name", "qualification"] {
+        assert!(asked(&x, slot), "{slot}");
+    }
+    assert!(!asked(&x, "sla_parameter") && !asked(&x, "milestone_percent"));
+    assert_eq!(x.notes.iter().filter(|n| n.contains("the usual answer is not used")).count(), 4, "{:?}", x.notes);
+}
+
+#[test]
 fn nothing_answered_gives_one_open_row_and_each_question_once() {
     let x = make(&project("turnkey", 40.0, &["manpower"]));
     let t = rows(&body(&x, "manpower"));
@@ -191,6 +227,7 @@ fn a_wrong_answer_for_a_table_is_refused() {
     let p = |v: Value| attempt(&with(project("turnkey", 40.0, &["manpower"]), None, v));
     assert!(p(json!({"position_list": ["A | B"]})).unwrap_err().contains("'|'"));
     assert!(p(json!({"position_count": [1, "two"]})).unwrap_err().contains("position_count"));
+    assert!(p(json!({"position_count": [1, 1.5]})).unwrap_err().contains("whole number"));
     assert!(p(json!({"position_count": [1, -2]})).unwrap_err().contains("position_count"));
     // Only a blank of a table takes a list of numbers.
     assert!(p(json!({"minimum_staff": [1, 2]})).unwrap_err().contains("minimum_staff"));
@@ -202,13 +239,12 @@ fn the_new_specification_lines_do_not_narrow_the_competition() {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(data_dir().join("items.json")).unwrap()).unwrap();
     let lines = |id: &str| v["items"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["parameters"].as_array().unwrap().clone();
     let new = [
-        ("interactive_panel", &["colours", "body", "graphics", "board_coating", "two_pens", "video"][..]),
-        ("panel_computer", &["graphics"]),
+        ("interactive_panel", &["colours", "body", "board_coating", "video"][..]),
         ("line_interactive_ups", &["efficiency", "temperature", "humidity"]),
         ("multifunction_printer", &["systems"]),
         ("chair", &["armrests"]),
         ("device_management", &["systems", "remote_help"]),
-        ("learning_software", &["bookmarks", "updates"]),
+        ("learning_software", &["bookmarks"]),
     ];
     let narrow = ["intel", "amd", "windows", "android", "hevc", "pcie", "sff", "iso", "ce", "fcc", "exactly", "only"];
     for (item, ids) in new {

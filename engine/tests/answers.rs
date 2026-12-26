@@ -42,7 +42,7 @@ fn fields(modules: &[&str]) -> Value {
         "document": {"type": "turnkey", "values": {
             "bid_title": "Computer rooms", "need_statement": "The rooms are old.", "end_user_department": "Office X",
             "query_deadline": "02.01.2027", "prebid_date": "05.01.2027, Town A", "bid_end_date": "20.01.2027, 3 pm",
-            "training_batches": "2 batches of 20 people", "training_days": 3, "recurring_components": "Internet, every month"
+            "training_topic": "Use of the rooms", "training_batches": "2 batches of 20 people", "training_days": 3, "recurring_components": "Internet, every month"
         }}
     })
 }

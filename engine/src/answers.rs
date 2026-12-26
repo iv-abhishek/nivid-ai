@@ -389,6 +389,11 @@ pub(crate) fn fill(t: &Templates, p: &Project, profile: Option<&Profile>) -> Res
         if given(p, slot).is_some() || !t.shows(slot, p) {
             continue;
         }
+        // The rows of the profile may stand in another order than those of the project.
+        if let Some(other) = t.beside(id).find(|s| given(p, s).is_some()) {
+            out.notes.push(format!("{}: the usual answer is not used, because the project gives '{}' for the same table. Give both in the project, in the same order.", slot.label, other.label));
+            continue;
+        }
         put(&mut out.project, slot, value)?;
         out.from_profile.insert(id.clone());
         let words = value.to_string();
