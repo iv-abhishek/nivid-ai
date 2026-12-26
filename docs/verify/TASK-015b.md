@@ -190,13 +190,15 @@ Owner (okay / not okay):
 
 ## CL-75 Manpower and project team
 
-First used in: T3. Only with the module manpower. Turnkey only.
+First used in: T3. Only with the module manpower. Turnkey only. Or if help is needed during the warranty.
 
-- The contractor provides staff for these positions: {Positions}. Number of staff: {Number of staff}.
-- Qualifications: {Qualifications}.
+- The contractor provides this staff:
+- Table, a row for each answer: Position {Positions}; Number {Number of staff}; Qualifications {Qualifications}.
 - Before a person starts, the contractor gives proof of the qualifications and experience. The purchaser may refuse a person who does not meet the conditions, and gives the reasons in writing.
-- If a person leaves or is absent, the contractor sends another with equal qualifications. The work goes on without a gap.
+- If a person leaves or is absent, the contractor sends another with equal qualifications, without a gap.
 - The contractor keeps a daily attendance record. The purchaser can check it at any time.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: State the number of staff, not only months of work. Is there a limit on replacing staff in the first months?
 
@@ -217,12 +219,14 @@ Owner (okay / not okay):
 
 ## CL-77 Help desk and escalation
 
-First used in: T3. Only with the module om.
+First used in: T3. Only with the module om. Or if help is needed during the warranty.
 
 - The contractor runs a help desk during these hours: {Hours of the help desk}. Levels of escalation: {Escalation levels}.
 - Each complaint gets a number and a time, and the user is told the number. It is closed only when the user confirms that the fault is gone.
-- A complaint that is not solved in the time that the service levels give goes to the next level without a request from the user.
-- The contractor keeps a record of all complaints, and gives it to the purchaser with each bill.
+- A complaint that is not solved in the time that the service levels give goes to the next level.
+- The contractor keeps a record of all complaints, and gives it to the purchaser when asked.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: Does the help desk work on holidays? Is a phone number free of charge needed?
 
@@ -233,10 +237,11 @@ Owner (okay / not okay):
 First used in: T3. Only with the module om.
 
 - Period of operation and maintenance: {Period of operation and maintenance}. It starts {Start of operation and maintenance}.
-- The contractor keeps everything that it supplied in working order. It carries out planned maintenance, repairs faults and replaces worn parts.
-- It agrees the time of planned maintenance with the purchaser in advance.
+- The contractor keeps everything that it supplied in working order. It carries out planned maintenance at agreed times, repairs faults and replaces worn parts.
 - The purchaser does not pay under this section for a repair that the warranty covers.
 - The contractor keeps a log of all maintenance, and hands it over at the end of the contract.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: Who pays for items that are used up, such as ink, batteries and lamps?
 
@@ -370,8 +375,10 @@ First used in: T3. Only with the modules recurring or om. Written from candidate
 
 - These services are paid for at regular intervals: {Recurring services}. Billing cycle: {Billing cycle}.
 - The first cycle starts when the service starts, but not before the purchaser accepts it. Part of a cycle is paid in proportion.
-- With each bill, the contractor gives a report on the service in that cycle. If this document sets service levels, the deductions for a missed level are made from the same bill.
+- With each bill, the contractor gives a report on the service in that cycle. If this document sets service levels for them, the deductions for a missed level are made from the same bill.
 - Nothing is paid for a service that was not provided. The terms in section {number of the part} apply to every bill.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: Are the services ordered for the whole period, or year by year? If year by year, say that no order means no claim. On GeM, compare the time for payment with row PAY-02.
 
@@ -379,14 +386,15 @@ Owner (okay / not okay):
 
 ## CL-89 Service level table
 
-First used in: T3. Only with the module om.
+First used in: T3. Only with the module om. Or if help is needed during the warranty.
 
-- These services are measured: {Service measures}.
-- Target for each, in the same order: {Service targets}.
-- Deduction for each missed target, in the same order: {Deduction for a missed target}.
+- These services are measured:
+- Table, a row for each answer: Service {Service measures}; Target {Service targets}; Deduction if missed {Deduction for a missed target}.
 - The contractor measures the service with a tool or a log that the purchaser can check.
-- Planned maintenance that was agreed in advance does not count as a failure. Nor does a failure that the purchaser or force majeure caused.
+- Planned maintenance agreed in advance is not a failure. Nor is one that the purchaser or force majeure caused.
 - Section {number of the part} limits the deductions.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: Is each target one that can be measured? Can a contractor reach it?
 
@@ -396,12 +404,12 @@ Owner (okay / not okay):
 
 First used in: T4. Only with the module recurring.
 
-- These recurring services are measured: {Measures for recurring services}.
-- Target for each, in the same order: {Targets for recurring services}.
-- Deduction for each missed target, in the same order: {Deduction for a missed target of a recurring service}.
-- The contractor adds the measurements to its report for each billing cycle. The purchaser can check how they were made.
+- These recurring services are measured:
+- Table, a row for each answer: Service {Measures for recurring services}; Target {Targets for recurring services}; Deduction if missed {Deduction for a missed target of a recurring service}.
+- The contractor reports the measurements for each billing cycle. The purchaser can check them.
 - A failure that the purchaser or force majeure caused is not counted.
-- The limit on deductions in section {number of the part} applies here too.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: The product now asks for these levels apart from those for operation and maintenance. Is that right for your department?
 

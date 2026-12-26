@@ -175,9 +175,12 @@ Owner (okay / not okay):
 
 First used in: T2.
 
-- Batches: {Training batches}. Length of each training: {Length of each training}.
-- The contractor provides the trainer and the training material. The dates are agreed with the purchaser in advance.
+- The contractor gives this training:
+- Table, a row for each answer: Subject {Subject of the training}; Batches and people {Training batches}; Length {Length of each training}.
+- The contractor provides the trainer and the training material, on dates agreed with the purchaser.
 - The contractor keeps an attendance list. Training is complete when the purchaser confirms it in writing.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: Is training included in the price of the bid? Who provides the room?
 
@@ -187,9 +190,12 @@ Owner (okay / not okay):
 
 First used in: T1.
 
-- Payment is made at these milestones: {Payment milestones}. Share of the contract value at each milestone, in the same order: {Share paid at each milestone}.
+- Payment is made at these milestones:
+- Table, a row for each answer: Milestone {Payment milestones}; Share of the contract value {Share paid at each milestone}.
 - An amount is due only after the purchaser has accepted the work of that milestone. The only exception is a milestone that is an advance. It is paid after the contractor gives a bank guarantee for the amount.
 - The purchaser holds back {Amount held back} of each payment. It pays this amount at this time: {Payment of the amount held back}.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: CL-40 counts the time for payment from acceptance. From which event does it run for an advance? Compare with rows PAY-03 and PAY-06. Is another safeguard than a bank guarantee accepted for an advance? May an amount be held back in addition to a PBG, or if no PBG is taken? On GeM, compare with the limit in row PBG-02.
 
