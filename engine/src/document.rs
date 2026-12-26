@@ -174,6 +174,9 @@ struct LocalWords {
     /// Proof that counts also in the lines after the condition.
     #[serde(deserialize_with = "pattern")]
     self_proof: Regex,
+    /// What such a proof can also be about.
+    #[serde(deserialize_with = "pattern")]
+    other_subject: Regex,
 }
 
 /// How to find what the bidder itself declares.
@@ -186,16 +189,41 @@ struct Declaration {
     declares: Regex,
     #[serde(deserialize_with = "pattern")]
     title: Regex,
+    /// Words by which a sentence takes up the condition named before it.
+    #[serde(deserialize_with = "pattern")]
+    points_back: Regex,
+    /// Words of the buyer, who asks for a declaration but does not give one.
+    #[serde(deserialize_with = "pattern")]
+    not_the_bidder: Regex,
+    /// Numbers that look like the word "I".
+    #[serde(deserialize_with = "pattern")]
+    numbering: Regex,
+    #[serde(deserialize_with = "pattern")]
+    next_form: Regex,
+    #[serde(deserialize_with = "pattern")]
+    list_item: Regex,
 }
 
 impl Declaration {
-    /// The bidder declares it in one sentence, or below a title that names it.
+    fn declared(&self, s: &str) -> bool {
+        self.declares.find_iter(&self.numbering.replace_all(s, " ")).any(|m| !self.not_the_bidder.is_match(m.as_str()))
+    }
+
+    /// The bidder declares it in one sentence, in a list below it, or below a title that names it.
     fn is_in(&self, doc: &Document) -> bool {
+        const LONGEST_TITLE: usize = 30;
+        const LONGEST_FORM: usize = 12;
         let passages = doc.passages();
-        let title = |p: &str| p.split_whitespace().count() <= 12 && self.title.is_match(p) && !self.declares.is_match(p);
-        let titled = |p: &str| title(p) && self.about.is_match(p);
+        let heading = |p: &str| p.split_whitespace().count() <= LONGEST_TITLE && !p.trim_end().ends_with('.') && !self.declared(p);
+        let titled = |p: &str| heading(p) && self.about.is_match(p) && self.title.is_match(p);
+        let ends = |p: &str| heading(p) && (self.title.is_match(p) || (self.next_form.is_match(p) && !p.trim_end().ends_with([';', ':', ','])));
         passages.iter().enumerate().any(|(n, p)| {
-            sentences(p).iter().any(|s| self.about.is_match(s) && self.declares.is_match(s)) || (titled(p) && passages[n + 1..].iter().take(12).take_while(|x| !title(x)).any(|x| self.declares.is_match(x)))
+            let mut below = passages[n + 1..].iter().take(LONGEST_FORM);
+            let last = sentences(p).last().copied().unwrap_or_default();
+            let named = |s: &str| self.about.is_match(s) || (self.about.is_match(p) && self.points_back.is_match(s));
+            sentences(p).iter().any(|s| named(s) && self.declared(s))
+                || (last.trim_end().ends_with(':') && self.declared(last) && below.clone().take_while(|x| self.list_item.is_match(x)).any(|x| self.about.is_match(x)))
+                || (titled(p) && below.by_ref().take_while(|x| !ends(x)).any(|x| self.declared(x)))
         })
     }
 }
@@ -204,7 +232,7 @@ impl Declaration {
 static ANY_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\w*)[.;?!]\s+[A-Z]").expect("valid pattern"));
 
 fn sentences(passage: &str) -> Vec<&str> {
-    let short = |w: &str| ["pvt", "ltd", "no", "rs", "mr", "mrs", "ms", "smt", "dr", "co"].contains(&w.to_lowercase().as_str());
+    let short = |w: &str| ["pvt", "ltd", "no", "rs", "mr", "mrs", "ms", "smt", "dr", "co"].contains(&w.to_lowercase().as_str()) || w.chars().count() == 1;
     let mut out = Vec::new();
     let mut from = 0;
     for c in ANY_END.captures_iter(passage).filter(|c| !short(&c[1])) {
@@ -718,7 +746,8 @@ impl Document<'_> {
             let goes_on = last.is_some_and(|l| {
                 let table = l.trim_start().starts_with('|') || line.trim_start().starts_with('|');
                 let open = l.chars().count() >= 50 && !l.trim_end().ends_with(['.', ':', ';', '!', '?', '|']);
-                !table && (open || line.trim_start().starts_with(char::is_lowercase))
+                let own = line.trim_start().starts_with("We ") || line.trim_start().starts_with("I ");
+                !table && !own && (open || line.trim_start().starts_with(char::is_lowercase))
             });
             match out.last_mut() {
                 Some(r) if goes_on => r.end = at.end,
@@ -794,7 +823,7 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
                 for o in data.document.replaced_orders.iter().filter(|o| bid_date.is_none_or(|d| d >= o.date.as_str())) {
                     let mut seen = BTreeSet::new();
                     let table = &data.document;
-                    for line in doc.passages().into_iter().filter(|l| o.about.is_match(l) && table.names_order.is_match(l) && !table.kept_up_to_date.is_match(l)) {
+                    for line in doc.passages().into_iter().flat_map(sentences).filter(|l| o.about.is_match(l) && table.names_order.is_match(l) && !table.kept_up_to_date.is_match(l)) {
                         let named = dates(line);
                         // With the order in force beside it, the older one is only its history.
                         if named.iter().any(|(d, _)| *d == o.date) {
@@ -815,7 +844,7 @@ fn check<'a>(data: &'a Data, project: Option<&Project>, text: &'a str, lines: Ve
                 let is_clause = |l: &str| words.clause.is_match(l) && !words.except.is_match(l);
                 // The proof counts only where the text speaks of local content. A self-certificate may also follow.
                 let proof = |s: &&str| words.clause.is_match(s) && words.proof.is_match(&words.other_proof.replace_all(s, ""));
-                let follows = |n: usize| is_clause(passages[n]) && passages[n..].iter().take(4).any(|l| words.self_proof.is_match(l));
+                let follows = |n: usize| is_clause(passages[n]) && passages[n..].iter().take(4).any(|l| words.self_proof.is_match(l) && !words.other_subject.is_match(l));
                 let proven = passages.iter().enumerate().any(|(n, l)| sentences(l).iter().any(proof) || follows(n));
                 if !proven
                     && let Some(line) = passages.iter().find(|l| is_clause(l))

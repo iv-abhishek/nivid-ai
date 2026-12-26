@@ -640,6 +640,13 @@ fn a_declaration_is_found_in_its_usual_forms() {
         "It is certified that M/s ____ is not from a country which shares a land border with India.".into(),
         "I have read the clause on procurement from a bidder of a country which shares a land border with India; I certify that this bidder is not from such a country.".into(),
         "Declaration on land border\n\nWe certify that we are not from such a country.".into(),
+        "ANNEXURE 7 - CERTIFICATE REGARDING BIDDERS FROM COUNTRIES WHICH SHARE A LAND BORDER WITH INDIA\n\nWe certify that we are not from such a country.".into(),
+        "I/We hereby certify that:\n(a) the prices are firm;\n(b) we are not from a country which shares a land border with India;".into(),
+        "Certificate under Rule 144(xi) of GFR\n\nTo: the purchaser\n\nWe certify that this bidder is not from such a country.".into(),
+        "We are not from a country which shares a land border with India.".into(),
+        "We, the partners of the firm named above, having our registered office at the address given below, hereby certify that we are not from a country sharing a land border with India.".into(),
+        "We have read the condition on procurement. It covers any country which shares a land border with India. We certify that we are not from such a country.".into(),
+        "We, the bidder, certify that we are not from a country which shares a land border with India.".into(),
     ] {
         assert!(in_text("LB-07", Some(&p), &text).is_empty(), "{text}");
     }
@@ -648,6 +655,12 @@ fn a_declaration_is_found_in_its_usual_forms() {
         "We do not ask for a land border declaration.",
         "The bidder undertakes to supply in 45 days.\nA bidder from a country that shares a land border with India needs a registration.",
         "The bidder gives the land border certificate in Annexure 4.",
+        "(i) The bidder shall declare that it is not from a country which shares a land border with India.",
+        "A Class I local supplier shall certify that it is not from a country which shares a land border with India.",
+        "We require every bidder to certify that it is not from a country which shares a land border with India.",
+        "We do not ask bidders to declare the land border position.",
+        "3. Land border certificate\n\nForm 1: Bid letter\n\nWe have read the bid document and confirm our offer.",
+        "Bidders from a country which shares a land border with India need a registration\nWe confirm that our offer is valid for 60 days.",
     ] {
         assert_eq!(in_text("LB-07", Some(&p), text).len(), 1, "{text}");
     }
@@ -660,11 +673,13 @@ fn the_proof_of_local_content_is_read_in_context() {
         "The purchase is exempt from the Make in India order.",
         "Make in India preference: No",
         "| Make in India preference | No |",
+        "Only Class-I local suppliers may bid.\n\nA certificate of the statutory auditor is given with the bid.",
+        "Goods are delivered to the MII Hostel.",
         "The bidder certifies in the form at the end of this document its local\ncontent in percent.",
     ] {
         assert!(in_text("R031", None, text).is_empty(), "{text}");
     }
-    for text in ["The Make in India policy applies and the bidder gives its GST certificate.", "MII purchase preference applies."] {
+    for text in ["The Make in India policy applies and the bidder gives its GST certificate.", "MII purchase preference applies.", "The Make in India policy applies.\n\nThe bidder gives a self-declaration that it is not blacklisted.", "No certificate of local content is needed."] {
         assert_eq!(in_text("R031", None, text).len(), 1, "{text}");
     }
 }
@@ -674,7 +689,9 @@ fn a_replaced_order_is_found_in_other_ways_of_writing() {
     for text in ["MII order dated 16.09.2020", "Make in India order of 2020-09-16", "Preference is given under the Public Procurement (Preference to Make\nin India) Order dated 16.09.2020."] {
         assert_eq!(in_text("R030", None, text).len(), 1, "{text}");
     }
-    assert!(in_text("R030", None, "The Make in India event was held on 16.09.2020.").is_empty());
+    for text in ["The Make in India event was held on 16.09.2020.", "MII policy applies to orders. The pre-bid meeting on 16.09.2020 is over."] {
+        assert!(in_text("R030", None, text).is_empty(), "{text}");
+    }
 }
 
 #[test]
