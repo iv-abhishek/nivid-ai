@@ -294,11 +294,17 @@ pub(crate) fn is_date(s: &str) -> bool {
 
 // ---------- what the department chooses ----------
 
+/// An id of a rule set, written in any letter case.
+pub(crate) fn rule_set_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    String::deserialize(d).map(|s| s.trim().to_lowercase())
+}
+
 /// Choices for one RFP. Percentages as entered: 2 means 2%.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Choices {
     /// Whose rules apply, by id in `terms.json`.
+    #[serde(deserialize_with = "rule_set_id")]
     pub rule_set: String,
     /// The kind of buyer, by id in `terms.json`. None: it follows its rule set.
     #[serde(default, skip_serializing_if = "Option::is_none")]

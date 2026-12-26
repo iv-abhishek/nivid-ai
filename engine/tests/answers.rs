@@ -58,7 +58,7 @@ fn everything() -> Value {
 const IT: [&str; 4] = ["installation", "training", "multi_location", "om"];
 
 fn empty_profile() -> Profile {
-    serde_json::from_value(json!({"name": "Department A", "rule_set": "central", "ratios": {"oem_turnover": 1}})).unwrap()
+    serde_json::from_value(json!({"name": "Department A", "rule_set": "central"})).unwrap()
 }
 
 /// A profile with an answer for every blank that a department usually answers in the same way.
@@ -116,7 +116,7 @@ fn twenty_fields_and_an_empty_profile_give_a_draft_and_questions_without_repeats
 fn what_the_fields_already_say_is_not_asked() {
     let x = make(&everything(), Some(&empty_profile()));
     let open = asked(&x);
-    for slot in ["issue_date", "key_dates", "location_count", "site_count", "location_list", "location_quantity", "component_list", "oem_items", "compliance_items", "item_specification", "standards", "price_lines", "om_period", "om_start", "implementation_months", "service_years", "emd_validity_days", "payment_days", "pbg_validity_months", "department_name", "purchaser_name", "oem_turnover"] {
+    for slot in ["issue_date", "key_dates", "location_count", "site_count", "location_list", "location_quantity", "component_list", "oem_items", "compliance_items", "item_specification", "standards", "price_lines", "om_period", "om_start", "implementation_months", "service_years", "emd_validity_days", "payment_days", "pbg_validity_months", "department_name", "purchaser_name"] {
         assert!(!open.contains(slot), "{slot} is asked");
     }
     let text = x.text();
@@ -189,7 +189,8 @@ fn a_rule_value_comes_only_from_a_row_in_force_on_the_bid_date() {
         let f = filled(&x, slot);
         assert_eq!((f.value.as_str(), f.origin), (value, Origin::Rule));
         let row = f.detail.as_deref().unwrap();
-        assert!(x.text().contains(&format!("{value} [Not verified: {row}]")), "{slot} {row}");
+        let section = x.sections().find(|s| s.body.iter().any(|l| l.contains(value) && !l.starts_with("[Not"))).unwrap();
+        assert!(section.body.iter().any(|l| l.starts_with("[Not verified: ") && l.contains(row)), "{slot} {row}: {:?}", section.body);
     }
     let mut early = everything();
     early["terms"]["bid_date"] = json!("2025-06-01");
@@ -216,7 +217,8 @@ fn a_value_that_no_source_gives_is_asked() {
     let (_, t) = load();
     for who in [empty_profile(), full_profile(&t)] {
         let x = make(&everything(), Some(&who));
-        for slot in ["objectives", "excluded_items", "function_list", "position_list"].into_iter().chain(WAITS) {
+        // The OEM ratio is set for each RFP, never by a profile.
+        for slot in ["oem_turnover", "objectives", "excluded_items", "function_list", "position_list"].into_iter().chain(WAITS) {
             assert!(asked(&x).contains(slot), "{slot}");
         }
         for m in &x.missing {
@@ -232,7 +234,7 @@ fn every_filled_value_shows_its_origin() {
     let x = make(&everything(), Some(&full_profile(&t)));
     for (slot, origin) in [
         ("bid_title", Origin::Field), ("issue_date", Origin::Field), ("location_list", Origin::Field), ("department_name", Origin::Profile), ("escalation_levels", Origin::Profile),
-        ("emd_validity_days", Origin::Rule), ("bidder_turnover", Origin::Formula), ("oem_turnover", Origin::Formula), ("pbg_validity_months", Origin::Formula),
+        ("emd_validity_days", Origin::Rule), ("bidder_turnover", Origin::Formula), ("pbg_validity_months", Origin::Formula),
     ] {
         assert_eq!(filled(&x, slot).origin, origin, "{slot}");
     }
@@ -266,7 +268,7 @@ fn a_field_that_is_left_out_comes_back_as_a_question() {
     for (pointer, slot) in [
         ("/document/values/bid_title", "bid_title"), ("/document/values/need_statement", "need_statement"), ("/places", "location_list"), ("/delivery_days", "delivery_days"),
         ("/warranty_months", "warranty_period"), ("/om_months", "om_period"), ("/om_after_warranty", "om_start"), ("/terms/emd_pct", "emd_percent"), ("/terms/pbg_pct", "pbg_percent"),
-        ("/document/values/training_days", "training_days"), ("/document/values/end_user_department", "end_user_department"), ("/document/values/bid_end_date", "bid_end_date"),
+        ("/document/values/training_days", "training_days"), ("/document/values/end_user_department", "end_user_department"),
         ("/specifications", "item_specification"),
     ] {
         let r = read_project(&d, &t, &without(everything(), pointer), Some(&who)).unwrap();
@@ -274,7 +276,14 @@ fn a_field_that_is_left_out_comes_back_as_a_question() {
         let same = |m: &MissingSlot| m.slot == slot || t.slots.iter().any(|s| s.id == slot && s.question == m.question);
         assert!(x.missing.iter().any(same), "{pointer}: {:?}", asked(&x));
     }
-    let none = read_project(&d, &t, &without(everything(), "/items"), Some(&who)).unwrap_err();
+    // GeM shows the last date for bids. Outside GeM it is asked.
+    let on_gem = without(everything(), "/document/values/bid_end_date");
+    assert!(!asked(&make(&on_gem, Some(&who))).contains("bid_end_date"));
+    let mut outside = on_gem.clone();
+    outside["terms"]["channel"] = json!("outside_gem");
+    assert!(asked(&make(&outside, Some(&who))).contains("bid_end_date"));
+    let none = read_project(&d, &t, &without(everything(), "/items"), Some(&who)).unwrap().project.unwrap();
+    let none = draft(&d, &t, &none, Some(&who)).unwrap_err();
     assert!(none.contains("item"), "a specification without its item is still refused: {none}");
     for pointer in ["/modules", "/terms/ra"] {
         let r = read_project(&d, &t, &without(everything(), pointer), Some(&who)).unwrap();
@@ -357,12 +366,12 @@ fn a_usual_answer_must_fit_its_blank() {
     for (slot, value, why) in [("Secret Person", json!("x"), "Usual answer"), ("objectives", json!("x"), "objectives"), ("survey_days", json!("soon"), "survey_days"), ("payment_days", json!(-2), "payment_days"), ("milestone_percent", json!("half"), "milestone_percent")] {
         let mut who = empty_profile();
         who.usual_answers.insert(slot.into(), value);
-        let e = who.usual_errors(&d, &t).join("\n");
+        let e = who.usual_errors(&t).join("\n");
         assert!(e.contains(why) && !e.contains("Secret"), "{slot}: {e}");
         let refused = draft(&d, &t, &serde_json::from_value(everything()).unwrap(), Some(&who)).unwrap_err();
         assert!(refused.contains(why) && !refused.contains("Secret"), "{slot}: {refused}");
     }
-    assert!(full_profile(&t).usual_errors(&d, &t).is_empty());
+    assert!(full_profile(&t).usual_errors(&t).is_empty());
 }
 
 #[test]

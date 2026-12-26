@@ -12,6 +12,7 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::LazyLock;
 
+mod answers;
 mod contract;
 mod document;
 mod draft;
@@ -22,6 +23,7 @@ mod profile;
 mod strength;
 mod terms;
 pub mod word;
+pub use answers::*;
 pub use contract::{Agrees, ContractPoint, ContractTerm, Cover, CoverRow, Input, TermFigure, cover};
 pub use document::check_document;
 pub use draft::*;
@@ -404,6 +406,9 @@ pub struct Project {
     /// What is asked of each item, by the same name as in `items`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub specifications: BTreeMap<String, Specification>,
+    /// Where the items go.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<Place>,
     /// Ratios set for this RFP, by formula id. They replace any default.
     #[serde(default)]
     pub ratio_overrides: BTreeMap<String, f64>,
@@ -422,7 +427,7 @@ pub struct Project {
     /// The warranty of single items, by item name.
     #[serde(default)]
     pub item_warranty_months: BTreeMap<String, u32>,
-    /// Operation and maintenance after the supply, if the bid has it.
+    /// Operation and maintenance after the supply, if the bid has it. Zero: it has none.
     #[serde(default)]
     pub om_months: Option<u32>,
     /// True: O&M starts when the warranty ends. False: both run at the same time.

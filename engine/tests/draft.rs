@@ -394,7 +394,9 @@ fn verify_all_clauses(v: &mut Value) {
 // 15
 #[test]
 fn an_unverified_clause_is_marked_and_blocks_until_it_is_verified() {
-    let p = project("goods", 2.0, &[]);
+    let mut p = project("goods", 2.0, &[]);
+    // Entered by hand, so that no unverified rule row fills it and adds a mark of its own.
+    p["document"]["values"]["emd_validity_days"] = json!(45);
     let x = make(p.clone());
     let s = section(&x, "emd");
     assert!(!s.clauses.is_empty() && s.clauses.iter().all(|c| !c.verified && c.reference.is_none()));

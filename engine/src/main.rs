@@ -68,6 +68,9 @@ enum Cmd {
         /// Department profile (JSON) that fills in what the project does not say
         #[arg(long)]
         profile: Option<PathBuf>,
+        /// A table of places, saved as CSV: the place in the first column, then a column for each item
+        #[arg(long)]
+        places: Option<PathBuf>,
         /// Print JSON instead of Markdown
         #[arg(long, conflicts_with = "word")]
         json: bool,
@@ -153,6 +156,16 @@ struct Returned {
 enum ProfileCmd {
     /// List the errors, warnings and missing details of a profile file (JSON)
     Check { file: PathBuf },
+    /// Save answers of a project as usual answers of the department. Later bids fill them in
+    SaveAnswers {
+        file: PathBuf,
+        /// The project file (JSON) that has the answers
+        #[arg(long)]
+        from: PathBuf,
+        /// The blank to save, e.g. helpdesk_hours (repeatable)
+        #[arg(long = "answer", required = true)]
+        answers: Vec<String>,
+    },
 }
 
 fn fail(message: &str) -> ! {
@@ -243,15 +256,17 @@ fn write_both(to: &Path, file: &[u8], record: &word::Record) {
 }
 
 /// Writes the draft as a Word file that is already reviewed, with its record beside it.
-fn write_draft(data: &Data, t: &Templates, p: &Project, d: &Draft, who: Option<(&Profile, &Path)>, to: &Path) {
+fn write_draft(data: &Data, t: &Templates, d: &Draft, who: Option<(&Profile, &Path)>, to: &Path) {
     let logo = who.and_then(|(w, file)| w.read_logo(file).unwrap_or_else(|e| fail(&e)));
     let file = word::from_draft(data, t, d, who.map(|(w, _)| w), logo.as_deref()).unwrap_or_else(|e| fail(&e));
-    let options = word::Options { kind: Some(&d.kind), project: Some(p), record: None };
+    let options = word::Options { kind: Some(&d.kind), project: Some(&d.project), record: None };
     let r = word::review(data, &file, &options).unwrap_or_else(|e| fail(&e));
     write_both(to, &r.file, &r.record);
     println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
     println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(to).display());
     d.blocked.iter().for_each(|b| println!("[open] {b}"));
+    print_questions(d);
+    print_origins(d);
     if d.has_contents() {
         println!("In Word, click on the contents list and press F9 to see the page numbers.");
     }
@@ -386,6 +401,65 @@ fn print_library(l: &Library) {
     }
 }
 
+/// The project of a draft. If something is not known without which no draft can begin, it is asked and the program ends.
+fn start(data: &Data, t: &Templates, file: &Path, who: Option<&Profile>, places: Option<&Path>, json: bool) -> Project {
+    let at = |e: String| -> ! { fail(&format!("{}: {e}", file.display())) };
+    let text = std::fs::read_to_string(file).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file.display())));
+    let raw: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| at(e.to_string()));
+    let read = read_project(data, t, &raw, who).unwrap_or_else(|e| at(e));
+    let Some(mut p) = read.project else {
+        if json {
+            println!("{}", serde_json::json!({"draft": null, "questions": read.questions}));
+        }
+        eprintln!("Answer these first. Then the draft can begin:");
+        for q in &read.questions {
+            let choices = if q.choices.is_empty() { String::new() } else { format!(" ({})", q.choices.join(", ")) };
+            eprintln!("- {}: {}{choices}", q.field, q.question);
+        }
+        std::process::exit(2)
+    };
+    if let Some(table) = places {
+        if !p.places.is_empty() {
+            fail("The project file has places of its own. Use only one of the two.");
+        }
+        let text = std::fs::read_to_string(table).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", table.display())));
+        p.places = places_from_csv(&text).unwrap_or_else(|e| fail(&e));
+    }
+    p
+}
+
+fn print_questions(d: &Draft) {
+    for (ask, title) in [(Ask::First, "Answer these first:"), (Ask::ThisBid, "Only this bid can answer:"), (Ask::Usual, "Usual answers of the department. They can be saved in the profile:")] {
+        let mut open = d.missing.iter().filter(|m| m.ask == ask).peekable();
+        if open.peek().is_some() {
+            println!("\n{title}");
+        }
+        open.for_each(|m| println!("[missing] {} ({}): {}", m.label, m.sections.join(", "), m.question));
+    }
+}
+
+/// Where each value comes from. What was typed for this bid is not repeated.
+fn print_origins(d: &Draft) {
+    let shown: Vec<_> = d.filled.iter().filter(|f| f.origin != Origin::Field).collect();
+    if !shown.is_empty() {
+        println!("\nFilled in by Nivid. Look at each one:");
+    }
+    for f in shown {
+        let from = match f.origin {
+            Origin::Rule => "rule",
+            Origin::Formula => "formula",
+            Origin::Library => "library",
+            Origin::Profile | Origin::Field => "profile",
+        };
+        let detail = f.detail.as_ref().map(|d| format!(" {d}")).unwrap_or_default();
+        if f.origin == Origin::Library {
+            println!("[from {from}] {}", f.label);
+        } else {
+            println!("[from {from}{detail}] {}: {}", f.label, f.value);
+        }
+    }
+}
+
 /// The draft first, then what is still open.
 fn print_draft(d: &Draft) {
     if let Some(text) = &d.not_covered {
@@ -394,7 +468,8 @@ fn print_draft(d: &Draft) {
     }
     println!("{}\n---\n", d.markdown());
     println!("Tier {}. About {} words; {} fit the most pages of this tier. The bidder forms add about {} words.", d.tier, d.words, d.page_words, d.form_words);
-    d.missing.iter().for_each(|m| println!("[missing] {} ({}): {}", m.label, m.sections.join(", "), m.question));
+    print_questions(d);
+    print_origins(d);
     d.not_written.iter().for_each(|s| println!("[no text yet] {s}"));
     d.not_confirmed.iter().for_each(|c| println!("[not confirmed] {c}"));
     d.findings.iter().for_each(print_finding);
@@ -494,13 +569,13 @@ fn main() {
                 print_library(&templates.library);
             }
         }
-        Cmd::Draft { file, profile, json, word } => {
+        Cmd::Draft { file, profile, places, json, word } => {
             let templates = Templates::load(&data, &cli.data).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
             let who = profile.as_deref().map(|f| load_profile(&data, f));
-            let (p, notes) = with_profile(&data, profile.as_deref(), load_project(&file));
+            let (p, notes) = with_profile(&data, profile.as_deref(), start(&data, &templates, &file, who.as_ref(), places.as_deref(), json));
             let d = draft(&data, &templates, &p, who.as_ref()).unwrap_or_else(|e| fail(&e));
             if let Some(to) = word {
-                write_draft(&data, &templates, &p, &d, who.as_ref().zip(profile.as_deref()), &to);
+                write_draft(&data, &templates, &d, who.as_ref().zip(profile.as_deref()), &to);
                 d.notes.iter().for_each(|n| println!("[note] {n}"));
                 print_notes(&notes);
             } else if json {
@@ -567,8 +642,28 @@ fn main() {
             print_state(&made.state);
             println!("Written to {}", to.display());
         }
+        Cmd::Profile { cmd: ProfileCmd::SaveAnswers { file, from, answers } } => {
+            let templates = Templates::load(&data, &cli.data).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
+            let mut profile = load_profile(&data, &file);
+            let project = load_project(&from);
+            let done: Vec<String> = answers.iter().map(|id| match profile.remember(&templates, &project, id) {
+                Ok(true) => format!("{id}: saved in place of the old answer"),
+                Ok(false) => format!("{id}: saved"),
+                Err(e) => fail(&format!("{e}. Nothing was saved.")),
+            }).collect();
+            profile.save(&data, &file).unwrap_or_else(|e| fail(&e));
+            done.iter().for_each(|d| println!("{d}"));
+        }
         Cmd::Profile { cmd: ProfileCmd::Check { file } } => {
-            let review = load_profile(&data, &file).review(&data);
+            let profile = load_profile(&data, &file);
+            if !profile.usual_answers.is_empty() {
+                let templates = Templates::load(&data, &cli.data).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
+                let errors = profile.usual_errors(&templates);
+                if !errors.is_empty() {
+                    fail(&errors.join("\n"));
+                }
+            }
+            let review = profile.review(&data);
             review.findings.iter().for_each(print_finding);
             review.missing.iter().for_each(|m| println!("[missing] {m}"));
             print_notes(&Some(review.notes));

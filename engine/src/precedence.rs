@@ -201,6 +201,10 @@ pub(crate) fn check_table(t: &TermTable) -> Result<(), String> {
         return Err("terms.json: exactly one entity type must follow its rule set".into());
     }
     for s in &t.rule_sets {
+        // An id is read in any letter case, so it is kept in small letters.
+        if s.id != s.id.trim().to_lowercase() {
+            return Err(format!("terms.json {}: the id of a rule set is written in small letters", s.id));
+        }
         if let Some(id) = s.entities.keys().find(|id| t.entity_type(id).is_none_or(|e| e.follows_rule_set)) {
             return Err(format!("terms.json {}: entities cannot name {id}", s.id));
         }

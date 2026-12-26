@@ -17,12 +17,17 @@ pub enum OnGem {
     NotChecked,
 }
 
+fn some_rule_set<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.map(|s| s.trim().to_lowercase()))
+}
+
 /// The answers so far. None: not answered yet.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Intake {
     pub what: Option<String>,
     pub kind: Option<String>,
+    #[serde(deserialize_with = "some_rule_set")]
     pub rule_set: Option<String>,
     pub entity_type: Option<String>,
     pub gfr_adoption: Option<Adoption>,
