@@ -680,6 +680,16 @@ pub struct Existing {
     pub(super) paragraph: Option<String>,
 }
 
+/// A line of the main text.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Line {
+    /// `sure`: it has a heading style. If not, it is a short line in bold.
+    Title { text: String, sure: bool },
+    Text(String),
+    /// The cells of a row of a table.
+    Row(Vec<String>),
+}
+
 /// A Word file that has been read.
 pub struct Document {
     pub(super) package: Package,
@@ -745,6 +755,57 @@ impl Document {
     /// The text as the checks read it: with list numbers, and a table row as "| a | b |".
     pub fn text(&self) -> &str {
         &self.walk.text
+    }
+
+    /// The text line by line, with the titles and the tables told apart. The contents list is left out.
+    pub fn lines(&self) -> Vec<Line> {
+        let w = &self.walk;
+        let mut out = Vec::new();
+        let mut at = 0;
+        let mut row = String::new();
+        for line in w.text.split_inclusive('\n') {
+            let all = at..at + line.len();
+            at = all.end;
+            let text = line.trim();
+            if text.is_empty() {
+                continue;
+            }
+            // An empty paragraph can stand at the same place.
+            let own = w.paragraphs.iter().find(|p| !p.text.is_empty() && all.contains(&p.text.start));
+            if own.is_some_and(|p| p.contents) {
+                continue;
+            }
+            let table = own.is_some_and(|p| p.in_table) || (own.is_none() && (text.starts_with('|') || !(row.is_empty() || row.ends_with('|'))));
+            if table {
+                // A line break in a cell does not end the row.
+                row = if text.starts_with('|') { text.to_string() } else { format!("{row} {text}") };
+                if row.ends_with('|') {
+                    out.push(Line::Row(row.trim_matches('|').split('|').map(|c| c.trim().to_string()).collect()));
+                }
+                continue;
+            }
+            let Some(p) = own else { continue };
+            let pieces: Vec<&Piece> = w.pieces.iter().filter(|x| p.text.start <= x.text.start && x.text.end <= p.text.end && !w.text[x.text.clone()].trim().is_empty()).collect();
+            let bold = |x: &&Piece| self.is_bold(&self.xml[w.runs[x.run].properties.clone()]);
+            const LONGEST_TITLE: usize = 12;
+            let words = w.text[p.text.clone()].trim().to_string();
+            let is_short = words.split_whitespace().count() <= LONGEST_TITLE;
+            if p.heading || (is_short && !pieces.is_empty() && pieces.iter().all(bold)) {
+                out.push(Line::Title { text: words, sure: p.heading });
+            } else {
+                out.push(Line::Text(words));
+            }
+        }
+        out
+    }
+
+    fn is_bold(&self, properties: &str) -> bool {
+        let tag = format!("<{}b", self.prefix);
+        properties.match_indices(&tag).any(|(at, _)| {
+            let rest = &properties[at + tag.len()..];
+            let end = &rest[..rest.find('>').unwrap_or(rest.len())];
+            rest.starts_with([' ', '/', '>']) && !["\"0\"", "\"false\"", "\"off\""].iter().any(|no| end.contains(no))
+        })
     }
 
     pub fn comments(&self) -> &[Existing] {

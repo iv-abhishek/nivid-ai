@@ -464,6 +464,16 @@ pub(crate) fn unique<'a>(what: &str, ids: impl Iterator<Item = &'a String>) -> R
 }
 
 impl Templates {
+    /// Id and title of every section and form.
+    pub(crate) fn section_titles(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.sections.parts.iter().flat_map(|p| &p.sections).map(|s| (s.id.as_str(), s.title.as_str()))
+    }
+
+    /// The titles of the parts and of the sections.
+    pub(crate) fn titles(&self) -> impl Iterator<Item = &str> {
+        self.sections.parts.iter().map(|p| p.title.as_str()).chain(self.section_titles().map(|(_, title)| title))
+    }
+
     pub fn load(data: &Data, dir: &Path) -> Result<Templates, String> {
         let read = |name: &str| fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"));
         let bad = |name: &str, e: serde_json::Error| format!("{name}: {e}");

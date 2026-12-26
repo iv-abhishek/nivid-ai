@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 mod answers;
+pub mod compare;
 mod contract;
 mod document;
 mod draft;

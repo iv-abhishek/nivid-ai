@@ -1,0 +1,1418 @@
+{
+ "_about": "The words by which the benchmark knows the parts of a finished RFP. See docs/reports. It holds no name, place or figure of an RFP. Not used for a draft.",
+ "version": "2026-12-26",
+ "sections": {
+  "data_sheet": [
+   "data sheet",
+   "important date",
+   "key dates"
+  ],
+  "contents": [
+   "table of contents"
+  ],
+  "abbreviations": [
+   "abbreviation",
+   "acronym"
+  ],
+  "definitions": [
+   "definition"
+  ],
+  "purchaser_profile": [
+   "about the purchaser",
+   "about us",
+   "about"
+  ],
+  "project_background": [
+   "background",
+   "background information",
+   "basic information"
+  ],
+  "objectives": [
+   "objective"
+  ],
+  "itb_general": [
+   "instruction to the bidder",
+   "instruction to bidder",
+   "general instruction",
+   "key requirement of the bid",
+   "failure to agree with the term"
+  ],
+  "bidding_process": [
+   "description of the bidding process",
+   "bidding process"
+  ],
+  "compliant_bids": [
+   "completeness of response",
+   "compliant tender",
+   "compliant bid"
+  ],
+  "code_of_integrity": [
+   "code of integrity"
+  ],
+  "prebid": [
+   "pre bid meeting",
+   "bidder querie",
+   "bidder query",
+   "response to pre bid querie",
+   "corrigendum",
+   "clarification"
+  ],
+  "terminate_process": [
+   "right to terminate the process"
+  ],
+  "tender_fee": [
+   "tender fee"
+  ],
+  "emd": [
+   "earnest money",
+   "earnest money deposit"
+  ],
+  "subletting": [
+   "subletting",
+   "sub contracting",
+   "consortium"
+  ],
+  "submission": [
+   "bid submission",
+   "authentication of bid",
+   "submission of proposal",
+   "deadline for submission of proposal"
+  ],
+  "proposal_costs_language": [
+   "proposal preparation cost",
+   "language",
+   "late bid"
+  ],
+  "technical_proposal_structure": [
+   "structure of the technical bid"
+  ],
+  "bid_validity": [
+   "tender validity",
+   "bid validity"
+  ],
+  "evaluation_process": [
+   "evaluation process",
+   "tender opening",
+   "bid opening",
+   "tender evaluation"
+  ],
+  "pq_experience": [
+   "additional qualification criteria"
+  ],
+  "pq_legal": [
+   "pre qualification",
+   "eligibility criteria"
+  ],
+  "technical_compliance": [
+   "technical compliance"
+  ],
+  "financial_evaluation": [
+   "commercial bid evaluation",
+   "financial evaluation",
+   "financial bid evaluation"
+  ],
+  "reverse_auction": [
+   "reverse auction"
+  ],
+  "award_criteria": [
+   "award criteria",
+   "right to accept",
+   "appointment of the service provider"
+  ],
+  "signing": [
+   "notification of award",
+   "signing of contract"
+  ],
+  "fraud_conflict": [
+   "corrupt practice",
+   "conflict of interest"
+  ],
+  "land_border": [
+   "land border"
+  ],
+  "mii": [
+   "make in india"
+  ],
+  "mse_startup": [
+   "micro and small enterprise"
+  ],
+  "scope_overview": [
+   "scope of work",
+   "project component",
+   "overview"
+  ],
+  "supply_list": [
+   "non recurring component",
+   "supply of",
+   "bill of material",
+   "bill of quantity"
+  ],
+  "delivery": [
+   "delivery"
+  ],
+  "installation": [
+   "installation",
+   "installation configuration"
+  ],
+  "device_management": [
+   "device management application",
+   "device management"
+  ],
+  "content_lms": [
+   "lm with content",
+   "digital content"
+  ],
+  "manpower": [
+   "manpower deployment",
+   "manpower"
+  ],
+  "training": [
+   "training"
+  ],
+  "helpdesk": [
+   "help desk support",
+   "help desk",
+   "helpdesk"
+  ],
+  "insurance": [
+   "insurance",
+   "good insurance",
+   "insurance cover"
+  ],
+  "roles": [
+   "role responsibility",
+   "role and responsibility",
+   "role responsibilitie"
+  ],
+  "timeline": [
+   "timeline"
+  ],
+  "pbg": [
+   "performance bank guarantee"
+  ],
+  "quantity_variation": [
+   "right to vary quantity"
+  ],
+  "warranty": [
+   "warranty",
+   "warranty maintenance"
+  ],
+  "om": [
+   "software maintenance",
+   "maintenance amc",
+   "operation and maintenance"
+  ],
+  "confidentiality": [
+   "confidential information"
+  ],
+  "change_in_law": [
+   "change in law"
+  ],
+  "force_majeure": [
+   "force majeure"
+  ],
+  "disputes": [
+   "settlement of dispute",
+   "arbitration"
+  ],
+  "extension_of_time": [
+   "extension of time"
+  ],
+  "termination": [
+   "termination",
+   "payment upon termination"
+  ],
+  "assignment": [
+   "assignment"
+  ],
+  "risk_purchase": [
+   "risk purchase"
+  ],
+  "permits": [
+   "permit and approval"
+  ],
+  "pdi": [
+   "pre delivery inspection"
+  ],
+  "acceptance": [
+   "acceptance testing",
+   "acceptance test",
+   "go live"
+  ],
+  "third_party_audit": [
+   "audit by third party"
+  ],
+  "sample_approval": [
+   "sample hardware testing",
+   "sample approval"
+  ],
+  "exit": [
+   "exit management",
+   "transfer of asset",
+   "cooperation and provision of information"
+  ],
+  "precedence": [
+   "order of precedence"
+  ],
+  "payment_milestones": [
+   "payment term",
+   "payment milestone"
+  ],
+  "payment_recurring": [
+   "recurring component",
+   "recurring expenditure",
+   "recurring payment"
+  ],
+  "sla_table": [
+   "service level requirement",
+   "service level"
+  ],
+  "sla_recurring": [
+   "operational"
+  ],
+  "ld": [
+   "liquidated damage"
+  ],
+  "duration": [
+   "project duration"
+  ],
+  "schedule_specs": [
+   "technical specification"
+  ],
+  "schedule_locations": [
+   "location and quantity"
+  ],
+  "price_schedule": [
+   "price schedule"
+  ],
+  "form_covering_letter": [
+   "covering letter"
+  ],
+  "form_bidder_info": [
+   "general information of the bidder",
+   "bidder information"
+  ],
+  "form_prebid": [
+   "pre bid query format"
+  ],
+  "form_emd_bg": [
+   "bank guarantee for emd"
+  ],
+  "form_pbg": [
+   "performance bank guarantee format"
+  ],
+  "form_poa": [
+   "power of attorney"
+  ],
+  "form_no_deviation": [
+   "no deviation"
+  ],
+  "form_blacklisting": [
+   "certificate for blacklisting",
+   "blacklisting",
+   "blacklisted"
+  ],
+  "form_land_border": [
+   "registration with the competent authority"
+  ],
+  "form_total_responsibility": [
+   "total responsibility"
+  ],
+  "form_maf": [
+   "format of maf",
+   "authorization letter",
+   "to whomsoever it may concern"
+  ],
+  "form_service_centres": [
+   "service center",
+   "service centre"
+  ],
+  "form_experience": [
+   "past experience",
+   "project experience",
+   "project summary list"
+  ],
+  "form_financial": [
+   "financial capacity"
+  ],
+  "form_insolvency": [
+   "non bankruptcy",
+   "non insolvency"
+  ],
+  "form_cv": [
+   "cv of the resource"
+  ],
+  "form_manufacturing": [
+   "manufacturing capability"
+  ],
+  "form_local_content": [
+   "local content"
+  ],
+  "form_pq_checklist": [
+   "eligibility checklist"
+  ],
+  "form_compliance_sheet": [
+   "compliance sheet"
+  ]
+ },
+ "groups": [
+  "part",
+  "general",
+  "hardware",
+  "software",
+  "special condition of contract",
+  "general condition of contract",
+  "other condition",
+  "additional term condition",
+  "annexure",
+  "furniture",
+  "note"
+ ],
+ "items": {
+  "desktop_computer": [
+   "desktop",
+   "computer desktop",
+   "desktop computer"
+  ],
+  "line_interactive_ups": [
+   "ups",
+   "ups line interactive",
+   "line interactive ups"
+  ],
+  "interactive_panel": [
+   "interactive flat panel",
+   "ifp"
+  ],
+  "panel_computer": [
+   "ops"
+  ],
+  "learning_software": [
+   "lms",
+   "learning management"
+  ],
+  "digital_content": [
+   "digital content"
+  ],
+  "device_management": [
+   "device management",
+   "device management application"
+  ],
+  "web_camera": [
+   "web camera"
+  ],
+  "video_conferencing": [
+   "video conferencing"
+  ],
+  "keyboard_mouse_set": [
+   "keyboard and mouse"
+  ],
+  "multifunction_printer": [
+   "multi function printer",
+   "multifunction printer"
+  ],
+  "computer_table": [
+   "computer table"
+  ],
+  "printer_table": [
+   "printer table"
+  ],
+  "chair": [
+   "chair"
+  ],
+  "television": [
+   "smart tv",
+   "television"
+  ],
+  "online_ups": [
+   "online ups"
+  ]
+ },
+ "parameters": {
+  "desktop_computer": {
+   "processor_age": [
+    "processor"
+   ],
+   "memory": [
+    "memory",
+    "ram"
+   ],
+   "storage": [
+    "storage",
+    "ssd"
+   ],
+   "monitor_size": [
+    "monitor"
+   ],
+   "form": [
+    "form factor"
+   ],
+   "keyboard_mouse": [
+    "keyboard mouse",
+    "keyboard"
+   ],
+   "operating_system": [
+    "operating system"
+   ],
+   "drivers": [
+    "device driver"
+   ],
+   "office_software": [
+    "application software"
+   ]
+  },
+  "line_interactive_ups": {
+   "type": [
+    "ups topology"
+   ],
+   "input_voltage": [
+    "input voltage range"
+   ],
+   "input_frequency": [
+    "nominal input frequency",
+    "input frequency range"
+   ],
+   "output_voltage": [
+    "output voltage",
+    "nominal output voltage",
+    "output voltage regulation"
+   ],
+   "waveform": [
+    "waveform",
+    "output wave form"
+   ],
+   "battery": [
+    "battery type",
+    "batterie type",
+    "battery rating",
+    "battery bank voltage"
+   ],
+   "backup": [
+    "backup time"
+   ],
+   "protection": [
+    "protection",
+    "input protection",
+    "short circuit protection"
+   ],
+   "alarm": [
+    "audible alarm"
+   ],
+   "cold_start": [
+    "cold start"
+   ],
+   "generator": [
+    "generator compatibility"
+   ],
+   "noise": [
+    "noise level"
+   ]
+  },
+  "interactive_panel": {
+   "size": [
+    "size"
+   ],
+   "panel_type": [
+    "panel type",
+    "backlight"
+   ],
+   "surface": [
+    "touch surface technology",
+    "touch surface material"
+   ],
+   "touch_points": [
+    "touch"
+   ],
+   "writing_points": [
+    "writing point"
+   ],
+   "touch_accuracy": [
+    "touch accuracy"
+   ],
+   "cores": [
+    "cpu"
+   ],
+   "memory": [
+    "ram"
+   ],
+   "storage": [
+    "rom"
+   ],
+   "operating_system": [
+    "operating system",
+    "version"
+   ],
+   "sound": [
+    "speaker output",
+    "sound"
+   ],
+   "ports": [
+    "input port",
+    "output port",
+    "port"
+   ],
+   "wireless": [
+    "connectivity"
+   ],
+   "power": [
+    "consumption"
+   ],
+   "standby": [
+    "stand by mode"
+   ],
+   "temperature": [
+    "working temp"
+   ],
+   "software": [
+    "software",
+    "whiteboard application",
+    "drawing tool",
+    "screen recorder",
+    "screen cast"
+   ],
+   "accessories": [
+    "cable",
+    "remote control",
+    "wall mount",
+    "stylu",
+    "manual"
+   ],
+   "management": [
+    "device management"
+   ]
+  },
+  "panel_computer": {
+   "processor_age": [
+    "cpu type"
+   ],
+   "speed": [
+    "base frequency"
+   ],
+   "memory": [
+    "ram"
+   ],
+   "storage": [
+    "ssd"
+   ],
+   "network": [
+    "connectivity"
+   ]
+  },
+  "learning_software": {
+   "access": [
+    "role based access",
+    "user management"
+   ],
+   "reports": [
+    "report",
+    "dashboard",
+    "mis"
+   ],
+   "offline": [
+    "offline"
+   ],
+   "languages": [
+    "bilingual",
+    "language"
+   ],
+   "search": [
+    "search"
+   ],
+   "content": [
+    "content management",
+    "audio book"
+   ],
+   "player": [
+    "pause"
+   ],
+   "display": [
+    "compatible and calibrated"
+   ],
+   "connection": [
+    "api",
+    "integration"
+   ],
+   "data": [
+    "history of utilization",
+    "store the data"
+   ]
+  },
+  "digital_content": {
+   "curriculum": [
+    "curriculum",
+    "syllabu",
+    "board"
+   ],
+   "classes": [
+    "clas"
+   ],
+   "languages": [
+    "language",
+    "bilingual"
+   ],
+   "forms": [
+    "multimedia",
+    "interactive content",
+    "simulation",
+    "audio visual"
+   ],
+   "order": [
+    "categorised",
+    "categorized"
+   ],
+   "offline": [
+    "offline"
+   ],
+   "devices": [
+    "independent of device",
+    "web and app"
+   ],
+   "updates": [
+    "change in syllabu",
+    "updation"
+   ],
+   "reports": [
+    "dashboard",
+    "history of utilization"
+   ]
+  },
+  "device_management": {
+   "access": [
+    "role based"
+   ],
+   "apps": [
+    "add delete any app",
+    "application and content management",
+    "web application control"
+   ],
+   "security": [
+    "lock the device",
+    "security configuration",
+    "enforce password",
+    "wipe off",
+    "safe search",
+    "security patche"
+   ],
+   "location": [
+    "location tracking"
+   ],
+   "reports": [
+    "dashboard",
+    "report",
+    "device summary",
+    "event list",
+    "live running statu",
+    "usage"
+   ],
+   "messages": [
+    "notification"
+   ],
+   "hosting": [
+    "cloud hosting",
+    "datacenter"
+   ],
+   "audit": [
+    "vulnerability scanning"
+   ],
+   "enrolment": [
+    "grouping",
+    "group level",
+    "manage all device"
+   ]
+  },
+  "web_camera": {
+   "resolution": [
+    "web camera"
+   ],
+   "connection": [
+    "compatibility"
+   ]
+  },
+  "video_conferencing": {
+   "functions": [
+    "video conferencing solution"
+   ],
+   "participants": [
+    "participant capacity"
+   ],
+   "use": [
+    "compatibility"
+   ]
+  },
+  "keyboard_mouse_set": {
+   "type": [
+    "keyboard and mouse"
+   ]
+  },
+  "multifunction_printer": {
+   "functions": [
+    "function"
+   ],
+   "speed": [
+    "print speed"
+   ],
+   "consumables": [
+    "consumable"
+   ],
+   "scan": [
+    "scanning resolution"
+   ],
+   "scanner": [
+    "scanner type"
+   ],
+   "memory": [
+    "ram"
+   ],
+   "paper": [
+    "media size"
+   ],
+   "input_tray": [
+    "input tray"
+   ],
+   "output_tray": [
+    "output tray"
+   ],
+   "connections": [
+    "interface"
+   ],
+   "duty": [
+    "duty cycle"
+   ],
+   "yield": [
+    "consumable yield"
+   ]
+  },
+  "computer_table": {
+   "depth": [
+    "length"
+   ]
+  },
+  "printer_table": {
+   "width": [
+    "dimension"
+   ],
+   "height": [
+    "dimension"
+   ],
+   "depth": [
+    "dimension"
+   ]
+  }
+ },
+ "elsewhere": {
+  "Nivid has it in the contract terms.": [
+   "warranty",
+   "tenure",
+   "maintenance"
+  ],
+  "Nivid has it in the standards of the item.": [
+   "certification",
+   "certificate",
+   "iso",
+   "compliant",
+   "complaint with"
+  ]
+ },
+ "conditions": [
+  {
+   "label": "Performance security",
+   "any": [
+    "performance (bank guarantee|security)|\\bPBG\\b"
+   ]
+  },
+  {
+   "label": "Earnest money",
+   "any": [
+    "earnest money|\\bEMD\\b"
+   ]
+  },
+  {
+   "label": "Pre-bid meeting",
+   "any": [
+    "pre-?\\s?bid"
+   ]
+  },
+  {
+   "label": "Corrigendum",
+   "any": [
+    "corrigend"
+   ]
+  },
+  {
+   "label": "Reverse auction",
+   "any": [
+    "reverse auction"
+   ]
+  },
+  {
+   "label": "Consortium or joint venture",
+   "any": [
+    "consortium|joint venture"
+   ]
+  },
+  {
+   "label": "Sub-contracting",
+   "any": [
+    "sub-?\\s?(contract|let)"
+   ]
+  },
+  {
+   "label": "Turnover of the bidder",
+   "any": [
+    "turnover"
+   ]
+  },
+  {
+   "label": "Net worth",
+   "any": [
+    "net worth"
+   ]
+  },
+  {
+   "label": "Similar work done",
+   "any": [
+    "similar (assignment|work|experience|project|order)"
+   ]
+  },
+  {
+   "label": "Years in business",
+   "any": [
+    "in operation|years? in business"
+   ]
+  },
+  {
+   "label": "Staff strength",
+   "any": [
+    "strength of|staff strength|on (its|their) payroll"
+   ]
+  },
+  {
+   "label": "OEM authorisation",
+   "any": [
+    "authori[sz]ation (letter|from)|\\bMAF\\b|manufacturer.{0,3} authori"
+   ]
+  },
+  {
+   "label": "OEM turnover",
+   "any": [
+    "OEM.{0,60}turnover"
+   ]
+  },
+  {
+   "label": "No blacklisting",
+   "any": [
+    "black-?\\s?list|debar"
+   ]
+  },
+  {
+   "label": "No insolvency",
+   "any": [
+    "insolven|bankrupt"
+   ]
+  },
+  {
+   "label": "Land border registration",
+   "any": [
+    "land border|competent authority"
+   ]
+  },
+  {
+   "label": "Make in India",
+   "any": [
+    "make in india|local content"
+   ]
+  },
+  {
+   "label": "Relief for small enterprises",
+   "any": [
+    "\\bMSEs?\\b|small enterprises"
+   ]
+  },
+  {
+   "label": "Relief for startups",
+   "any": [
+    "start-?\\s?ups?\\b"
+   ]
+  },
+  {
+   "label": "Code of integrity",
+   "any": [
+    "code of integrity"
+   ]
+  },
+  {
+   "label": "Conflict of interest",
+   "any": [
+    "conflict of interest"
+   ]
+  },
+  {
+   "label": "Bid validity",
+   "any": [
+    "(bid|tender|offer).{0,60}valid"
+   ]
+  },
+  {
+   "label": "Late bids",
+   "any": [
+    "late bid|after the due date"
+   ]
+  },
+  {
+   "label": "Right to reject all bids",
+   "any": [
+    "reject any|reject all|cancel the bid"
+   ]
+  },
+  {
+   "label": "Matching rounds after a withdrawal",
+   "any": [
+    "second round|lowest bidder withdraws|(next|other) bidders? .{0,40}match|match the"
+   ]
+  },
+  {
+   "label": "Right to vary quantity",
+   "any": [
+    "vary .{0,30}quantit|quantity variation"
+   ]
+  },
+  {
+   "label": "Warranty",
+   "any": [
+    "warranty"
+   ]
+  },
+  {
+   "label": "Spare parts",
+   "any": [
+    "spare"
+   ]
+  },
+  {
+   "label": "Software updates",
+   "any": [
+    "updat|upgrad"
+   ]
+  },
+  {
+   "label": "Mobilisation advance",
+   "any": [
+    "mobili[sz]ation advance|milestone that is an advance|advance payment|advance bank guarantee"
+   ]
+  },
+  {
+   "label": "Retention for the warranty",
+   "any": [
+    "retention|retained"
+   ]
+  },
+  {
+   "label": "Payment by milestone",
+   "any": [
+    "milestone"
+   ]
+  },
+  {
+   "label": "Payment time",
+   "any": [
+    "payment.{0,80}days|days.{0,80}payment"
+   ]
+  },
+  {
+   "label": "Damages for delay",
+   "any": [
+    "liquidated damage"
+   ]
+  },
+  {
+   "label": "Cap on damages",
+   "any": [
+    "maximum of|not exceed|are not more than|cap of|upper limit"
+   ]
+  },
+  {
+   "label": "Service levels",
+   "any": [
+    "service level"
+   ]
+  },
+  {
+   "label": "Uptime",
+   "any": [
+    "uptime|availability|planned maintenance"
+   ]
+  },
+  {
+   "label": "Time to repair",
+   "any": [
+    "resol.{0,60}(days|hours)|repair"
+   ]
+  },
+  {
+   "label": "Help desk",
+   "any": [
+    "help-?\\s?desk"
+   ]
+  },
+  {
+   "label": "Training",
+   "any": [
+    "training"
+   ]
+  },
+  {
+   "label": "Project staff",
+   "any": [
+    "team leader|project manager"
+   ]
+  },
+  {
+   "label": "Pre-delivery inspection",
+   "any": [
+    "pre-?\\s?delivery inspection"
+   ]
+  },
+  {
+   "label": "Sample approval",
+   "any": [
+    "sample"
+   ]
+  },
+  {
+   "label": "Acceptance test",
+   "any": [
+    "acceptance test"
+   ]
+  },
+  {
+   "label": "Audit by a third party",
+   "any": [
+    "third.party"
+   ]
+  },
+  {
+   "label": "Transit insurance",
+   "any": [
+    "insur"
+   ]
+  },
+  {
+   "label": "Confidentiality",
+   "any": [
+    "confidential"
+   ]
+  },
+  {
+   "label": "Data protection",
+   "any": [
+    "personal data|data protection"
+   ]
+  },
+  {
+   "label": "Ownership of data and rights",
+   "any": [
+    "intellectual property"
+   ]
+  },
+  {
+   "label": "Change in law",
+   "any": [
+    "change in law"
+   ]
+  },
+  {
+   "label": "Force majeure",
+   "any": [
+    "force majeure"
+   ]
+  },
+  {
+   "label": "Arbitration",
+   "any": [
+    "arbitrat"
+   ]
+  },
+  {
+   "label": "Place of the courts",
+   "any": [
+    "jurisdiction"
+   ]
+  },
+  {
+   "label": "Extension of time",
+   "any": [
+    "extension.{0,10} of time"
+   ]
+  },
+  {
+   "label": "Termination for default",
+   "any": [
+    "terminat.{0,80}(default|breach)|(default|breach).{0,80}terminat"
+   ]
+  },
+  {
+   "label": "Termination for convenience",
+   "any": [
+    "convenience"
+   ]
+  },
+  {
+   "label": "Payment on termination",
+   "any": [
+    "payment (up)?on termination"
+   ]
+  },
+  {
+   "label": "Assignment",
+   "any": [
+    "\\bassign"
+   ]
+  },
+  {
+   "label": "Risk purchase",
+   "any": [
+    "risk purchase|risk and cost"
+   ]
+  },
+  {
+   "label": "Limit of liability",
+   "any": [
+    "limitation of liability|aggregate liability|total liability"
+   ]
+  },
+  {
+   "label": "Indemnity",
+   "any": [
+    "indemni"
+   ]
+  },
+  {
+   "label": "Labour laws",
+   "any": [
+    "labou?r law|minimum wage|provident fund"
+   ]
+  },
+  {
+   "label": "Exit plan",
+   "any": [
+    "exit (management|plan)"
+   ]
+  },
+  {
+   "label": "Order of precedence",
+   "any": [
+    "order of precedence|shall prevail|come first"
+   ]
+  },
+  {
+   "label": "Change requests",
+   "any": [
+    "change (request|control|order)"
+   ]
+  }
+ ],
+ "reasons": {},
+ "words": [
+  "a",
+  "additional",
+  "adjustment",
+  "agreement",
+  "all",
+  "an",
+  "and",
+  "annexure",
+  "any",
+  "appendix",
+  "armrest",
+  "as",
+  "at",
+  "audio",
+  "be",
+  "bid",
+  "bidder",
+  "bookmarks",
+  "box",
+  "button",
+  "by",
+  "camera",
+  "case",
+  "central",
+  "certificate",
+  "charge",
+  "charger",
+  "check",
+  "chipset",
+  "class",
+  "clause",
+  "coating",
+  "colour",
+  "condition",
+  "consideration",
+  "contract",
+  "control",
+  "cost",
+  "cover",
+  "create",
+  "current",
+  "damage",
+  "day",
+  "declaration",
+  "decoder",
+  "delay",
+  "department",
+  "distortion",
+  "document",
+  "dual",
+  "dust",
+  "duty",
+  "earthing",
+  "efficiency",
+  "electrical",
+  "electricity",
+  "energy",
+  "engineer",
+  "equipment",
+  "extra",
+  "facility",
+  "favourites",
+  "fee",
+  "file",
+  "fire",
+  "fixing",
+  "for",
+  "form",
+  "format",
+  "from",
+  "future",
+  "gpu",
+  "guide",
+  "hall",
+  "heat",
+  "help",
+  "humidity",
+  "in",
+  "index",
+  "internet",
+  "is",
+  "lab",
+  "letter",
+  "level",
+  "life",
+  "light",
+  "line",
+  "link",
+  "list",
+  "local",
+  "mail",
+  "main",
+  "mainstream",
+  "manual",
+  "mode",
+  "motherboard",
+  "mount",
+  "network",
+  "new",
+  "no",
+  "nominal",
+  "normal",
+  "not",
+  "note",
+  "obligation",
+  "oem",
+  "of",
+  "office",
+  "on",
+  "operating",
+  "option",
+  "or",
+  "os",
+  "other",
+  "output",
+  "overall",
+  "page",
+  "paper",
+  "part",
+  "payment",
+  "pcb",
+  "pen",
+  "penalty",
+  "phase",
+  "phone",
+  "picture",
+  "plan",
+  "post",
+  "power",
+  "pre",
+  "price",
+  "prohibition",
+  "proposal",
+  "protective",
+  "provider",
+  "purchaser",
+  "quality",
+  "record",
+  "reference",
+  "register",
+  "remote",
+  "report",
+  "required",
+  "responsibility",
+  "right",
+  "room",
+  "safety",
+  "schedule",
+  "school",
+  "scope",
+  "screen",
+  "self",
+  "service",
+  "set",
+  "shooting",
+  "size",
+  "smart",
+  "sound",
+  "special",
+  "speed",
+  "staff",
+  "stage",
+  "stand",
+  "state",
+  "step",
+  "stream",
+  "student",
+  "sub",
+  "summary",
+  "supplier",
+  "supply",
+  "support",
+  "system",
+  "table",
+  "tax",
+  "teacher",
+  "tender",
+  "term",
+  "test",
+  "text",
+  "the",
+  "time",
+  "title",
+  "to",
+  "trouble",
+  "undertaking",
+  "unit",
+  "use",
+  "user",
+  "vendor",
+  "video",
+  "voice",
+  "water",
+  "weight",
+  "when",
+  "windows",
+  "wire",
+  "wiring",
+  "with",
+  "without",
+  "work",
+  "year"
+ ]
+}
