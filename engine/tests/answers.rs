@@ -8,9 +8,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Blanks that wait for the rows of TASK-014.
-const WAITS: [&str; 5] = ["mii_class", "local_content", "mii_margin", "split_percent", "price_margin"];
-
 fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../data")
 }
@@ -66,6 +63,8 @@ fn full_profile(t: &Templates) -> Profile {
     let mut p = empty_profile();
     for s in t.slots.iter().filter(|s| s.usual) {
         let v = match (&s.unit, s.choices.keys().next()) {
+            // A central buyer cannot leave the policy.
+            _ if s.id == "follows_local_policy" => json!("true"),
             (_, Some(k)) => json!(k),
             (Some(_), _) => json!(5),
             _ if s.id == "milestone_percent" => json!([60, 40]),
@@ -132,7 +131,7 @@ fn a_filled_profile_leaves_only_questions_of_this_bid() {
     for (p, most) in [(everything(), 20), (fields(&IT), 13)] {
         let x = make(&p, Some(&full_profile(&t)));
         assert!(x.missing.iter().all(|m| m.ask == Ask::ThisBid), "{:?}", x.missing.iter().filter(|m| m.ask != Ask::ThisBid).map(|m| &m.slot).collect::<Vec<_>>());
-        let open: Vec<&str> = asked(&x).into_iter().filter(|s| !WAITS.contains(s)).collect();
+        let open: Vec<&str> = asked(&x).into_iter().collect();
         assert!(open.len() <= most, "{}: {open:?}", open.len());
     }
 }
@@ -218,7 +217,7 @@ fn a_value_that_no_source_gives_is_asked() {
     for who in [empty_profile(), full_profile(&t)] {
         let x = make(&everything(), Some(&who));
         // The OEM ratio is set for each RFP, never by a profile.
-        for slot in ["oem_turnover", "objectives", "excluded_items", "function_list", "position_list"].into_iter().chain(WAITS) {
+        for slot in ["oem_turnover", "objectives", "excluded_items", "function_list", "position_list"].into_iter() {
             assert!(asked(&x).contains(slot), "{slot}");
         }
         for m in &x.missing {

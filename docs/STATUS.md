@@ -21,8 +21,8 @@ Updated by the report-writer agent at the end of every step.
 | TASK-011 Body sections for T1 and T2 | merged, waiting for owner (verification) | [#19](https://github.com/iv-abhishek/nivid-ai/pull/19) | 2026-12-24 |
 | TASK-012 Smaller rounding step for small amounts | merged | [#20](https://github.com/iv-abhishek/nivid-ai/pull/20) | 2026-12-24 |
 | TASK-013 Round-down never above the nearest step | merged | [#21](https://github.com/iv-abhishek/nivid-ai/pull/21) | 2026-12-25 |
-| TASK-014 Make in India and land border rows | approved and draft merged, to be built after TASK-W1 | [#22](https://github.com/iv-abhishek/nivid-ai/pull/22) | 2026-12-25 |
-| TASK-015 Few-fields RFP generator | draft and parts 015a and 015c merged; parts 015b, 015d and 015e built, waiting for owner | [#25](https://github.com/iv-abhishek/nivid-ai/pull/25), [#26](https://github.com/iv-abhishek/nivid-ai/pull/26), [#27](https://github.com/iv-abhishek/nivid-ai/pull/27), [#28](https://github.com/iv-abhishek/nivid-ai/pull/28), [#29](https://github.com/iv-abhishek/nivid-ai/pull/29), [#30](https://github.com/iv-abhishek/nivid-ai/pull/30) | 2026-12-26 |
+| TASK-014 Make in India and land border rows | built, waiting for owner | [#22](https://github.com/iv-abhishek/nivid-ai/pull/22), [#31](https://github.com/iv-abhishek/nivid-ai/pull/31) | 2026-12-26 |
+| TASK-015 Few-fields RFP generator | draft and parts 015a and 015c merged; parts 015b, 015d and 015e merged, 015f next | [#25](https://github.com/iv-abhishek/nivid-ai/pull/25), [#26](https://github.com/iv-abhishek/nivid-ai/pull/26), [#27](https://github.com/iv-abhishek/nivid-ai/pull/27), [#28](https://github.com/iv-abhishek/nivid-ai/pull/28), [#29](https://github.com/iv-abhishek/nivid-ai/pull/29), [#30](https://github.com/iv-abhishek/nivid-ai/pull/30) | 2026-12-26 |
 | SETUP Agent system | done | [#1](https://github.com/iv-abhishek/nivid-ai/pull/1) | 2026-12-23 |
 | TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |
 | TASK-W1 Word comments, part 1 of 2 | merged | [#23](https://github.com/iv-abhishek/nivid-ai/pull/23) | 2026-12-25 |

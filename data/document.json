@@ -49,5 +49,53 @@
   "buyer_title": "(?i)\\bscope\\b|specification|technical requirement|terms (?:of reference|(?:and|&) conditions)|conditions of contract|general conditions|\\blocations?\\b|\\bquantity\\b|list of (?:sites|schools|offices|districts|locations|hospitals|colleges|consignees|items|beneficiaries)|\\bconsignees?\\b|site details|payment (?:terms|schedule|milestones?)|service levels?|\\bSLA\\b|penalt|liquidated damages|eligibility|evaluation|\\bcriteria\\b|data sheet|delivery schedule|timeline|milestone|time schedule|project (?:details|background|plan)",
   "form_title": "^\\s*(?:FORM|Form|FORMAT|Format|TECH|Tech|FIN|Fin)[\\s-]*(?:[A-Z]{1,2}-?)?\\d+[A-Za-z]?\\s*[:\\u2013\\u2014-]|^[A-Z][A-Z /&'-]*\\b(?:CHECKLIST|LETTER|UNDERTAKING|DECLARATION|AFFIDAVIT|CERTIFICATE)\\b[A-Z /&'-]*$|^(?:CHECKLIST|LETTER|UNDERTAKING|DECLARATION|AFFIDAVIT|CERTIFICATE)\\b[A-Z /&'-]*$|^\\s*FORM(?:AT)?[\\s-]+[A-Z]\\s*$|^\\s*(?i:section|part|chapter)[\\s-]+\\w+\\s*[:.\\u2013\\u2014-]?\\s.{0,40}\\b(?:FORMS?|Forms?|FORMATS?|Formats?)\\s*$|^\\s*(?i:self[- ]?declaration|undertaking|affidavit|covering letter)\\s*$",
   "gap": "(?i)^(?:[\\s|:()=@\\u2013\\u2014\\u2019\\u2018-]|\\d+(?:\\.\\d+)?\\s*% of (?:the )?(?:\\w+\\s+){0,3}\\w+,?\\s*i\\.?e\\.?,?|\\bi\\.?e\\.?,?|\\b(?:shall|should|must|will|is|are|be|remain|of|for|an?|the|amount|amounting|equal|equivalent|to|minimum|at least|period|rate|at|validity|value|OEM|payable by the (?:bidder|supplier|seller)|provided for|(?:not )?(?:be )?(?:not )?less than|from the date of \\w+|in years|full|force|and|effect|up|only|within|valid|BG|EMD|e?PBG|maintenance|support|after-sales|services?|comprehensive|on-?site)\\b)*$",
-  "form_words": "(?i)\\b(?:forms?|formats?|proforma|letter|undertaking|declaration|affidavit|certificate|compliance|accept(?:ance|ed)|agreement|indemnity|guarantee|authori[sz]ation|maf|power of attorney|check ?list|price (?:bid|schedule|break-?up)|(?:financial|technical|commercial) (?:bid|offer|proposal)|schedule of rates|profile|turnover|past (?:projects?|works?|performance)|experience|capacity|capability|cv|curriculum vitae|quer(?:y|ies)|general information|(?:bidder|oem)(?:['\\u2019]?s)? (?:details|information|particulars|commitment)|(?:details|information|particulars) (?:of|about) (?:the )?bidder|inspection|test report|challan|job sheet|register|no deviation)s?\\b"
+  "form_words": "(?i)\\b(?:forms?|formats?|proforma|letter|undertaking|declaration|affidavit|certificate|compliance|accept(?:ance|ed)|agreement|indemnity|guarantee|authori[sz]ation|maf|power of attorney|check ?list|price (?:bid|schedule|break-?up)|(?:financial|technical|commercial) (?:bid|offer|proposal)|schedule of rates|profile|turnover|past (?:projects?|works?|performance)|experience|capacity|capability|cv|curriculum vitae|quer(?:y|ies)|general information|(?:bidder|oem)(?:['\\u2019]?s)? (?:details|information|particulars|commitment)|(?:details|information|particulars) (?:of|about) (?:the )?bidder|inspection|test report|challan|job sheet|register|no deviation)s?\\b",
+  "local_content": {
+   "clause": "(?i)\\bclass[\\s-]*(?:i{1,2}|[12])\\b[^.;|]{0,30}\\blocal\\s+suppliers?\\b|\\blocal\\s+content\\b|\\bmake\\s+in\\s+india\\b|\\bPPP-?\\s?MII\\b|\\b(?-i:MII)\\s+(?:polic(?:y|ies)|orders?|purchase|preference|clause|provisions?|compliance|guidelines|benefits?|certificate|status)\\b",
+   "except": "(?i)\\b(?:make\\s+in\\s+india|mii|local\\s+content)\\b[^.;|]{0,80}?\\b(?:not\\s+appl(?:y|icable)|exempt)|\\bexempt\\w*\\s+(?:\\w+\\s+){0,4}(?:make\\s+in\\s+india|mii|local\\s+content)\\b|\\b(?:make\\s+in\\s+india|mii|local\\s+content)\\b[^.;:|]{0,60}[:|]\\s*(?:no|nil|n\\.?a\\.?|n/a)\\s*(?:$|[|.])",
+   "proof": "(?i)\\bself[\\s-]*(?:certif|declar)|\\bcertificat(?:e|es|ion)\\b|\\bcertif(?:y|ies)\\b|\\bdeclar(?:e|es|ation)\\b|\\bundertaking\\b|\\baffidavit\\b",
+   "other_proof": "(?i)\\b(?:gst|pan|msme|msi|udyam|nsic|iso|bis|registration|experience|completion|turnover|solvency|startup)\\s+(?:registration\\s+)?certificates?\\b|\\bno\\s+(?:self[\\s-]*)?(?:certificate|certification|declaration|undertaking|affidavit)\\b",
+   "self_proof": "(?i)\\bself[\\s-]*(?:certif|declar)|\\b(?:statutory|cost)\\s+auditor",
+   "other_subject": "(?i)blacklist|debar|insolv|bankrupt|turnover|net worth|\\bmsmes?\\b|\\bmses?\\b|startup|land[\\s-]+border|experience"
+  },
+  "land_border_declaration": {
+   "about": "(?i)\\bland[\\s-]+borders?\\b|\\b144\\s*\\(\\s*xi\\s*\\)",
+   "declares": "(?i)\\b(?:we|(?-i:I)|undersigned)\\b(?:[\\W_]+\\w+){0,40}?[\\W_]+(?:certify|certifies|declare|declares|undertake|undertakes|confirm|confirms|affirm|affirms|have\\s+read|has\\s+read)\\b|\\b(?:bidder|tenderer|firm|company|agency)\\s+(?:hereby\\s+)?(?:certifies|declares|undertakes|confirms|affirms)\\b|\\bthis\\s+is\\s+to\\s+(?:certify|declare|confirm)\\b|\\bit\\s+is\\s+(?:hereby\\s+)?(?:certified|declared|confirmed)\\b|\\b(?:we|(?-i:I))\\s+(?:are|am|do|have)\\s+not\\s+(?:from|belong|come|be(?:en)?|owned|controlled|a\\s+(?:bidder|company|firm|entity))\\b",
+   "points_back": "(?i)\\bsuch\\s+(?:an?\\s+)?countr(?:y|ies)\\b",
+   "title": "(?i)\\b(?:declaration|certificate|undertaking|affidavit)\\b",
+   "not_the_bidder": "(?i)\\b(?:shall|must|should|requires?|asks?|requests?|expects?|wants?|needs?)\\b",
+   "numbering": "\\(\\s*[ivxIVX]+\\s*\\)|(?i:\\bclass[\\s-]*i+\\b)",
+   "next_form": "(?i)^[\\s|]*(?:(?:form|format|annexure|annex|appendix|schedule|section|part|chapter)\\b|\\d+(?:\\.\\d+)*[.)]?\\s)",
+   "list_item": "^\\s*(?:\\(?\\w{1,4}[.)]|[-\\u2022*\\u2013])\\s"
+  },
+  "replaced_orders": [
+   {
+    "row": "MII-01",
+    "about": "(?i)make\\s+in\\s+india|\\bmii\\b|p-45021/2/2017",
+    "in_force": "the Make in India order as revised on 19.07.2024",
+    "date": "2024-07-19",
+    "replaced": [
+     "2017-06-15",
+     "2018-05-28",
+     "2019-05-29",
+     "2020-06-04",
+     "2020-09-16"
+    ]
+   },
+   {
+    "row": "LB-01",
+    "about": "(?i)land[\\s-]+border|\\b144\\s*\\(\\s*xi\\s*\\)|\\b6/18/2019-ppd",
+    "in_force": "Order (Public Procurement No. 4) of 23.02.2023",
+    "date": "2023-02-23",
+    "replaced": [
+     "2020-07-23",
+     "2020-07-24",
+     "2021-02-08",
+     "2021-03-02",
+     "2021-06-08"
+    ]
+   }
+  ],
+  "names_order": "(?i)\\b(?:orders?|policy|om|o\\.m|memorandum|notifications?|circular|letter|guidelines|restrictions?|p-45021|ppd)\\b",
+  "kept_up_to_date": "(?i)\\bas (?:amended|revised|modified|updated)(?: from time to time|,? (?:till|up to) date)|\\b(?:and|with|including) (?:all |any |its )?(?:(?:subsequent|later|further) )?amendments?\\b"
 }

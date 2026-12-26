@@ -156,6 +156,11 @@ impl Profile {
             let what = if self.rule_set.trim().is_empty() { "is required" } else { "is not known" };
             out.push(format!("The rule set {what}. Use one of: {}", known.join(", ")));
         }
+        let central = table.rule_set(&self.rule_set).is_some_and(|s| s.government == crate::Government::Central);
+        let left_out = self.usual_answers.get("follows_local_policy").is_some_and(|v| v == false || v == "false");
+        if central && left_out {
+            out.push(crate::local::CENTRAL_FOLLOWS.into());
+        }
         if self.entity_type.as_deref().is_some_and(|id| table.entity_type(id).is_none()) {
             let known: Vec<&str> = table.entity_types.iter().map(|e| e.id.as_str()).collect();
             out.push(format!("The entity type is not known. Use one of: {}", known.join(", ")));

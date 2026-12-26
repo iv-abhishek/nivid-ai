@@ -81,8 +81,14 @@ const FIELDS: [&str; 24] = [
     "effective_from", "effective_to", "source", "strength", "source_status", "verified", "severity", "message", "guidance", "to_check",
 ];
 
+/// The same for rows on local content and land borders, which have these too.
+const LOCAL_FIELDS: [&str; 14] = [
+    "binds", "class", "min_pct", "max_pct", "pct", "classes", "in_global_tender", "notified", "below_cr", "above_cr", "only_for", "case", "lowest_share_pct", "sectors",
+];
+
 pub(crate) fn unknown_field(row: &serde_json::Value) -> Option<&str> {
-    row.as_object()?.keys().map(String::as_str).find(|k| row["kind"] == "contract_term" && !FIELDS.contains(k))
+    let local = row["topic"] == "local_content" || row["topic"] == "land_border";
+    row.as_object()?.keys().map(String::as_str).find(|k| (local && !FIELDS.contains(k) && !LOCAL_FIELDS.contains(k)) || (row["kind"] == "contract_term" && !FIELDS.contains(k)))
 }
 
 /// Checks that belong to contract terms, when the table is loaded.

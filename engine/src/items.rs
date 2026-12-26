@@ -71,6 +71,9 @@ pub struct LibraryItem {
     pub name: String,
     pub group: String,
     pub kind: ItemKind,
+    /// The sector as the order on land borders names it, if it lists one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sector: Option<String>,
     pub unit: String,
     pub version: String,
     /// What the officer gives to confirm the entry. It is made from the content, so it changes with each change.
@@ -345,6 +348,12 @@ impl Library {
             }
         };
         p.specifications.iter().map(one).collect()
+    }
+
+    /// Item of the project and its sector, where the library knows one.
+    pub(crate) fn sectors(&self, p: &Project) -> Vec<(String, String)> {
+        let sector = |s: &Specification| self.items.iter().find(|i| Some(&i.id) == s.item.as_ref())?.sector.clone();
+        p.specifications.iter().filter_map(|(name, s)| Some((name.clone(), sector(s)?))).collect()
     }
 
     /// The groups in their order, each with its items.

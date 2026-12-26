@@ -6,7 +6,7 @@
   "words_per_page": 350,
   "texts": {"pointer": "On the following, the General Terms and Conditions of GeM apply: {labels}.", "not_confirmed": "[Check: GTC cover not confirmed: {labels}]", "not_verified": "[Not verified: {labels}]", "not_written": "[Text not written yet]", "missing": "[Missing: {labels}]", "not_due": "Not required", "see": "See {labels}.",
     "page": "Page {page} of {pages}"},
-  "fixed_order": {"T0": ["requirement_note", "schedule_specs", "delivery", "warranty", "short_atc", "short_terms"]},
+  "fixed_order": {"T0": ["requirement_note", "schedule_specs", "delivery", "warranty", "short_atc", "short_terms", "short_land_border", "form_land_border"]},
   "parts": [
     {"id": "front", "title": "Front matter", "sections": [
       {"id": "cover", "title": "Cover and bid title", "layout": "title", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["department_name", "bid_title", "bid_number", "issue_date"], "rules": []},
@@ -44,8 +44,8 @@
       {"id": "pq_oem", "title": "OEM criteria", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-38"], "refers": ["form_oem_undertaking", "form_service_centres", "form_manufacturing"], "rules": ["R002", "R003", "R008", "ATC-05"]},
       {"id": "pq_maf", "title": "Manufacturer authorisation", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-53"], "refers": ["form_maf"], "rules": ["R014"]},
       {"id": "pq_blacklisting", "title": "No blacklisting or insolvency", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-54"], "refers": ["form_blacklisting", "form_insolvency"], "rules": ["ATC-06"]},
-      {"id": "land_border", "title": "Bidders from countries sharing a land border", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-23"], "refers": ["form_land_border"], "rules": []},
-      {"id": "mii", "title": "Make in India preference", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-24"], "refers": ["form_local_content"], "rules": []},
+      {"id": "land_border", "title": "Land border condition", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-23"], "refers": ["form_land_border"], "rules": ["LB-01", "LB-02", "LB-03", "LB-04", "LB-05", "LB-06", "LB-07", "LB-08", "LB-09", "LB-10", "LB-11", "LB-12", "LB-13", "LB-14", "LB-15"]},
+      {"id": "mii", "title": "Make in India preference", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-24", "CL-92"], "refers": ["form_local_content"], "rules": ["MII-01", "MII-02", "MII-03", "MII-04", "MII-05", "MII-06", "MII-07", "MII-08", "MII-09", "MII-10", "MII-11", "MII-12", "MII-13", "MII-14", "MII-15", "MII-16", "MII-17", "MII-18", "MII-19", "MII-20", "MII-21", "MII-22", "MII-23", "MII-24", "MII-25"], "when": "local_policy"},
       {"id": "mse_startup", "title": "Micro and small enterprises, and startups", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-55"], "rules": ["MSE-05", "MSE-06", "ATC-02", "ATC-17", "MSE-01", "MSE-02"]},
       {"id": "technical_compliance", "title": "Technical compliance check", "layout": "fields", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "slots": ["compliance_items"], "refers": ["form_compliance_sheet", "form_no_deviation"], "rules": []},
       {"id": "technical_scoring_poc", "title": "Technical scoring and proof of concept", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["turnkey"], "modules": ["software"], "clauses": ["CL-68"], "rules": []},
@@ -55,7 +55,7 @@
     {"id": "award", "title": "Award and signing", "sections": [
       {"id": "award_criteria", "title": "Award criteria and right to reject", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-57"], "rules": []},
       {"id": "matching_rounds", "title": "If the lowest bidder withdraws", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "clauses": ["CL-69"], "rules": ["ATC-14"]},
-      {"id": "split_award", "title": "Split of the order for local suppliers", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "slots": ["split_percent", "price_margin"], "gem_adds": ["split_award"], "rules": [], "covers": ["split_award"]},
+      {"id": "split_award", "title": "Split of the order for local suppliers", "layout": "clauses", "tiers": ["T5"], "types": ["goods", "turnkey"], "gem_adds": ["split_award"], "rules": ["MII-08", "MII-10"], "covers": ["split_award"], "clauses": ["CL-93"], "when": "local_split"},
       {"id": "signing", "title": "Notice of award and signing", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-58"], "rules": ["PBG-09"]},
       {"id": "fraud_conflict", "title": "Fraud, corruption and conflict of interest", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["CL-11", "CL-12"], "rules": []}
     ]},
@@ -138,8 +138,8 @@
       {"id": "form_poa", "title": "Power of attorney", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-14"], "rules": []},
       {"id": "form_no_deviation", "title": "No deviation certificate", "layout": "clauses", "tiers": ["T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-15"], "refers": ["form_compliance_sheet"], "rules": []},
       {"id": "form_blacklisting", "title": "No blacklisting declaration", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-03"], "rules": []},
-      {"id": "form_land_border", "title": "Land border declaration", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-04"], "rules": []},
-      {"id": "form_local_content", "title": "Local content declaration", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-05"], "rules": []},
+      {"id": "form_land_border", "title": "Land border declaration", "layout": "clauses", "tiers": ["T0", "T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-04"], "rules": ["LB-07"]},
+      {"id": "form_local_content", "title": "Local content declaration", "layout": "clauses", "tiers": ["T1", "T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-05"], "rules": ["MII-17", "MII-18", "MII-19", "MII-24"]},
       {"id": "form_total_responsibility", "title": "Total responsibility declaration", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-16"], "rules": []},
       {"id": "form_maf", "title": "Manufacturer authorisation", "layout": "clauses", "tiers": ["T2", "T3", "T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-08"], "rules": ["R014"]},
       {"id": "form_oem_undertaking", "title": "OEM service undertaking", "layout": "clauses", "tiers": ["T4", "T5"], "types": ["goods", "turnkey"], "clauses": ["FM-17"], "rules": []},
@@ -157,7 +157,8 @@
     {"id": "short", "title": "Small purchase", "sections": [
       {"id": "requirement_note", "title": "Requirement note", "layout": "fields", "tiers": ["T0"], "types": ["goods", "turnkey"], "slots": ["bid_title", "department_name", "need_statement", "item_list", "estimated_value"], "refers": ["schedule_specs"], "rules": [], "from_spec": true},
       {"id": "short_atc", "title": "Additional terms and conditions", "layout": "clauses", "tiers": ["T0"], "types": ["goods", "turnkey"], "channel": "gem", "clauses": ["CL-44"], "gem_adds": ["delay_damages", "taxes", "acceptance_certificate"], "rules": ["ATC-01", "ATC-03"], "from_spec": true},
-      {"id": "short_terms", "title": "Payment and delay", "layout": "clauses", "tiers": ["T0"], "types": ["goods", "turnkey"], "channel": "outside_gem", "clauses": ["CL-40", "CL-09"], "gem_adds": ["taxes", "acceptance_certificate"], "rules": [], "from_spec": true}
+      {"id": "short_terms", "title": "Payment and delay", "layout": "clauses", "tiers": ["T0"], "types": ["goods", "turnkey"], "channel": "outside_gem", "clauses": ["CL-40", "CL-09"], "gem_adds": ["taxes", "acceptance_certificate"], "rules": [], "from_spec": true},
+      {"id": "short_land_border", "title": "Land border condition", "layout": "clauses", "tiers": ["T0"], "types": ["goods", "turnkey"], "channel": "outside_gem", "clauses": ["CL-91"], "refers": ["form_land_border"], "rules": ["LB-01", "LB-05", "LB-07", "LB-15"]}
     ]}
   ]
 }

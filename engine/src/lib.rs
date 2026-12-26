@@ -19,6 +19,7 @@ mod document;
 mod draft;
 mod intake;
 mod items;
+mod local;
 mod precedence;
 mod profile;
 mod strength;
@@ -30,6 +31,7 @@ pub use document::check_document;
 pub use draft::*;
 pub use intake::*;
 pub use items::*;
+pub use local::{Binds, FromRow, LocalContent, LocalPolicy, Notified, SupplierClass, local_policy};
 pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, GemMandatory, Government, Layer, Level, Precedence, RuleSet};
 pub use profile::*;
 pub use strength::*;
@@ -986,7 +988,7 @@ pub(crate) fn is_foreign(c: char) -> bool {
 fn snippet(line: &str, at: usize) -> String {
     let start = line[..at].char_indices().rev().nth(40).map(|(i, _)| i).unwrap_or(0);
     let s: String = line[start..].chars().take(120).collect();
-    s.trim().to_string()
+    s.trim().replace('\n', " ")
 }
 
 /// Figures map from computed figures (formula id -> value). OEM item figures are keyed "id:item".

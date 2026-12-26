@@ -361,7 +361,9 @@ pub(crate) fn resolve<'a>(t: &TermTable, c: &'a Choices, value_cr: f64, rows: &[
         let mut mine: Vec<&Row> = rows.iter().copied().filter(|r| r.level == step.level).collect();
         mine.sort_by_key(|r| r.layer);
         for part in mine.chunk_by(|a, b| a.layer == b.layer) {
-            groups.push((decides, level, part.to_vec()));
+            // A row can say itself whom it binds.
+            let (binding, other): (Vec<&Row>, Vec<&Row>) = part.iter().copied().partition(|r| r.binds.map_or(decides, |b| b.holds(set.government, c)));
+            groups.extend([(true, level, binding), (false, level, other)].into_iter().filter(|(.., rows)| !rows.is_empty()));
         }
     }
     groups.sort_by_key(|(decides, ..)| !decides);
