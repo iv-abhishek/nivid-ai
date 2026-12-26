@@ -301,7 +301,8 @@ First used in: T4.
 
 - This section applies if a law changes after the last date for bids, and this changes the cost of the contract.
 - (Only on GeM) The price changes only as far as the terms of GeM allow.
-- (Only outside GeM) Besides GST, the price may change for these changes in law: {Changes in law that change the price}. The side that asks for it writes to the other side, and proves the effect on the cost.
+- (Only outside GeM) Besides GST, the price may change for these changes in law: {Changes in law that change the price}.
+- (Only outside GeM) The side that asks for a change of the price writes to the other side, and proves the effect on the cost.
 - (Only outside GeM) If the rate of GST changes, the price goes up or down by the actual difference. An increase that takes effect during a delay by the contractor is not paid.
 - A change in a tax on income does not change the price.
 
