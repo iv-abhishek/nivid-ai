@@ -116,7 +116,7 @@ fn twenty_fields_and_an_empty_profile_give_a_draft_and_questions_without_repeats
 fn what_the_fields_already_say_is_not_asked() {
     let x = make(&everything(), Some(&empty_profile()));
     let open = asked(&x);
-    for slot in ["issue_date", "key_dates", "location_count", "site_count", "location_list", "location_quantity", "component_list", "oem_items", "compliance_items", "item_specification", "standards", "price_lines", "om_period", "om_start", "implementation_months", "service_years", "emd_validity_days", "payment_days", "pbg_validity_months", "department_name", "purchaser_name"] {
+    for slot in ["issue_date", "key_dates", "location_count", "site_count", "location_list", "location_quantity", "component_list", "compliance_items", "item_specification", "standards", "price_lines", "om_period", "om_start", "implementation_months", "service_years", "emd_validity_days", "payment_days", "pbg_validity_months", "department_name", "purchaser_name"] {
         assert!(!open.contains(slot), "{slot} is asked");
     }
     let text = x.text();
@@ -233,12 +233,13 @@ fn every_filled_value_shows_its_origin() {
     let (d, t) = load();
     let x = make(&everything(), Some(&full_profile(&t)));
     for (slot, origin) in [
-        ("bid_title", Origin::Field), ("issue_date", Origin::Field), ("location_list", Origin::Field), ("department_name", Origin::Profile), ("escalation_levels", Origin::Profile),
+        ("bid_title", Origin::Field), ("issue_date", Origin::WorkedOut), ("implementation_months", Origin::WorkedOut), ("location_list", Origin::Field), ("department_name", Origin::Profile), ("escalation_levels", Origin::Profile),
         ("emd_validity_days", Origin::Rule), ("bidder_turnover", Origin::Formula), ("pbg_validity_months", Origin::Formula),
     ] {
         assert_eq!(filled(&x, slot).origin, origin, "{slot}");
     }
-    assert!(filled(&x, "pbg_validity_months").detail.as_deref().unwrap().contains("PBG-"));
+    let pbg = filled(&x, "pbg_validity_months");
+    assert!(pbg.detail.as_deref().unwrap().contains("with rule PBG-") && !pbg.verified);
     // Every value that is printed has an origin.
     let mut p = everything();
     p["specifications"]["Desktop"] = json!({"item": "desktop_computer"});
@@ -449,4 +450,152 @@ fn the_word_file_is_checked_with_the_filled_project() {
     let file = word::from_draft(&d, &t, &x, Some(&who), None).unwrap();
     let r = word::review(&d, &file, &word::Options { kind: Some("turnkey"), project: Some(&x.project), record: None }).unwrap();
     assert!(r.findings.iter().any(|f| f.detail.contains("75 days")));
+}
+
+/// The data of the project, with an edit to the table of terms.
+fn load_terms(edit: impl Fn(&mut Vec<Value>)) -> (Data, Templates) {
+    static RUN: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("nivid-answers-data-{}-{}", std::process::id(), RUN.fetch_add(1, Ordering::Relaxed)));
+    std::fs::create_dir_all(dir.join("templates")).unwrap();
+    for sub in ["", "templates"] {
+        for f in std::fs::read_dir(data_dir().join(sub)).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
+            std::fs::copy(&f, dir.join(sub).join(f.file_name().unwrap())).unwrap();
+        }
+    }
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("terms.json")).unwrap()).unwrap();
+    edit(v["rows"].as_array_mut().unwrap());
+    std::fs::write(dir.join("terms.json"), v.to_string()).unwrap();
+    let d = Data::load(&dir).unwrap();
+    let t = Templates::load(&d, &dir).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    (d, t)
+}
+
+#[test]
+fn of_two_binding_rows_the_longer_emd_and_the_earlier_payment_count() {
+    let (d, t) = load_terms(|rows| {
+        for (id, new, days) in [("EMD-05", "EMD-91", 60), ("EMD-05", "EMD-92", 30), ("PAY-01", "PAY-91", 7), ("PAY-01", "PAY-92", 20)] {
+            let mut row = rows.iter().find(|r| r["id"] == id).unwrap().clone();
+            row["id"] = json!(new);
+            row["days"] = json!(days);
+            rows.push(row);
+        }
+    });
+    let x = draft(&d, &t, &serde_json::from_value(everything()).unwrap(), Some(&empty_profile())).unwrap();
+    assert_eq!((filled(&x, "emd_validity_days").value.as_str(), filled(&x, "emd_validity_days").detail.as_deref()), ("60 days", Some("EMD-91")));
+    assert_eq!((filled(&x, "payment_days").value.as_str(), filled(&x, "payment_days").detail.as_deref()), ("7 days", Some("PAY-91")));
+}
+
+#[test]
+fn the_pbg_period_names_no_rule_where_none_is_in_force_for_the_buyer() {
+    let mut early = everything();
+    early["terms"]["bid_date"] = json!("2025-06-01");
+    let mut other = everything();
+    other["terms"]["rule_set"] = json!("up");
+    other["terms"]["channel"] = json!("outside_gem");
+    let up: Profile = serde_json::from_value(json!({"name": "Department A", "rule_set": "up"})).unwrap();
+    for (p, who) in [(early, empty_profile()), (other, up)] {
+        let x = make(&p, Some(&who));
+        let f = filled(&x, "pbg_validity_months");
+        assert!(f.detail.as_deref().unwrap().contains("not a rule for this buyer") && !f.verified, "{f:?}");
+        assert!(x.notes.iter().any(|n| n.starts_with("PBG period: no rule in force")), "{:?}", x.notes);
+    }
+    assert!(!make(&everything(), Some(&empty_profile())).notes.iter().any(|n| n.starts_with("PBG period")));
+}
+
+#[test]
+fn a_security_that_is_not_due_shows_whether_its_row_is_verified() {
+    let mut p = everything();
+    p["value_cr"] = json!(0.02);
+    p["terms"].as_object_mut().unwrap().remove("emd_pct");
+    let x = make(&p, Some(&empty_profile()));
+    let f = filled(&x, "emd_amount");
+    assert_eq!((f.origin, f.verified), (Origin::Rule, false), "{f:?}");
+}
+
+#[test]
+fn an_answer_that_contradicts_another_field_is_pointed_out() {
+    let mut p = everything();
+    p["document"]["values"]["location_count"] = json!(9);
+    p["document"]["values"]["issue_date"] = json!("01/01/2020");
+    let x = make(&p, Some(&empty_profile()));
+    assert!(x.notes.iter().any(|n| n.contains("9") && n.contains("2.")), "{:?}", x.notes);
+    assert!(x.notes.iter().any(|n| n.contains("01/01/2020") && n.contains("23.12.2026")), "{:?}", x.notes);
+    p["document"]["values"]["location_count"] = json!(2);
+    p["document"]["values"]["issue_date"] = json!("23-12-2026");
+    assert!(!make(&p, Some(&empty_profile())).notes.iter().any(|n| n.contains("Correct one of them")));
+}
+
+#[test]
+fn the_places_are_asked_for_once() {
+    let x = make(&without(everything(), "/places"), Some(&empty_profile()));
+    let about: Vec<&str> = asked(&x).into_iter().filter(|s| ["location_count", "site_count", "delivery_points", "location_list", "location_quantity"].contains(s)).collect();
+    assert_eq!(about, ["location_list"]);
+}
+
+#[test]
+fn a_file_that_is_no_project_or_no_table_is_refused_in_plain_words() {
+    let (d, t) = load();
+    for bad in [json!([]), json!("x"), json!(3)] {
+        assert!(read_project(&d, &t, &bad, None).unwrap_err().contains("not a project file"));
+    }
+    let who = empty_profile();
+    assert_eq!(read_project(&d, &t, &json!({"terms": null}), Some(&who)).unwrap().questions.len(), 6);
+    for (bad, why) in [("Place;Desktop\nTown A;20\n", "commas"), ("Place\tDesktop\nTown A\t20\n", "commas"), ("Place,Desktop\n", "no place"), ("Place,Desktop\nTown A,nan\n", "not a number"), ("Place,Desktop\nTown A,1e999\n", "not a number")] {
+        let e = places_from_csv(bad).unwrap_err();
+        assert!(e.contains(why), "{bad:?}: {e}");
+    }
+    assert_eq!(places_from_csv("Place,Desktop\rTown A,1\rTown B,2\r").unwrap().len(), 2);
+}
+
+#[test]
+fn a_usual_answer_that_is_not_english_is_found_in_the_profile() {
+    let d = load().0;
+    let mut who = empty_profile();
+    who.usual_answers.insert("helpdesk_hours".into(), json!("\u{0938}\u{0941}\u{092c}\u{0939}"));
+    let shown = format!("{:?}", who.review(&d));
+    assert!(shown.contains("usual answer 1"), "{shown}");
+}
+
+/// The later commands see the usual answers that the draft saw.
+#[test]
+fn a_later_review_does_not_close_a_point_because_the_project_lacks_a_usual_answer() {
+    let mut p = everything();
+    p["terms"].as_object_mut().unwrap().remove("milestones");
+    let mut who = empty_profile();
+    who.usual_answers.insert("milestone_percent".into(), json!([50, 30]));
+    who.usual_answers.insert("payment_days".into(), json!(75));
+    let points = |file: &Path| -> Vec<(String, String, String)> {
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let all = v["points"].as_array().unwrap().iter();
+        let mut all: Vec<_> = all.map(|x| ["rule", "detail", "status"].map(|k| x[k].as_str().unwrap().to_string())).map(|[a, b, c]| (a, b, c)).collect();
+        all.sort();
+        all
+    };
+    let (out, dir) = run(&[("p.json", p.to_string()), ("w.json", serde_json::to_string(&who).unwrap())], &["draft", "p.json", "--profile", "w.json", "--word", "one.docx"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let first = points(&dir.join("one.nivid.json"));
+    assert!(first.iter().any(|(_, detail, status)| detail.contains("80%") && status == "pending"), "{first:?}");
+    let again = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_nivid-engine")).current_dir(&dir).arg("--data").arg(data_dir()).args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    // With the project file alone, the record supplies the answers. A second round keeps them.
+    again(&["review", "one.docx", "--type", "turnkey", "--project", "p.json", "--out", "two.docx"]);
+    again(&["review", "two.docx", "--project", "p.json", "--out", "three.docx"]);
+    for name in ["two.nivid.json", "three.nivid.json"] {
+        assert_eq!(points(&dir.join(name)), first, "{name}");
+    }
+    // Without a record, the profile supplies them.
+    std::fs::write(dir.join("t.txt"), "Payment.").unwrap();
+    let typed = {
+        let mut p = p.clone();
+        p["terms"]["payment_days"] = json!(75);
+        p["terms"]["milestones"] = json!([50, 30]);
+        p
+    };
+    std::fs::write(dir.join("typed.json"), typed.to_string()).unwrap();
+    assert_eq!(again(&["check-text", "t.txt", "--type", "turnkey", "--project", "p.json", "--profile", "w.json"]), again(&["check-text", "t.txt", "--type", "turnkey", "--project", "typed.json"]));
+    std::fs::remove_dir_all(dir).unwrap();
 }

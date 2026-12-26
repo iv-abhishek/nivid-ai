@@ -29,8 +29,10 @@ pub enum Ask {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Origin {
-    /// Entered for this bid, or read from what was entered.
+    /// Entered for this bid.
     Field,
+    /// Read by the engine from other fields.
+    WorkedOut,
     Profile,
     Rule,
     Formula,
@@ -44,7 +46,7 @@ pub struct FilledValue {
     pub label: String,
     pub value: String,
     pub origin: Origin,
-    /// The rule row or the formula.
+    /// The rule row, the formula, or what a figure rests on.
     pub detail: Option<String>,
     /// False: nobody has checked the row against its source yet.
     pub verified: bool,
@@ -81,12 +83,17 @@ pub struct Reading {
 /// Reads a project file that may still have gaps. The profile gives the rule set if the file does not.
 pub fn read_project(data: &Data, t: &Templates, file: &Value, profile: Option<&Profile>) -> Result<Reading, String> {
     let mut file = file.clone();
+    if !file.is_object() {
+        return Err("This is not a project file. A project file holds the fields of one bid".into());
+    }
+    if file["terms"].is_null() {
+        file["terms"] = json!({});
+    }
     let empty = |v: Option<&Value>| v.is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty()));
     let pointer = |field: &str| format!("/{}", field.replace('.', "/"));
     if let Some(who) = profile
         && empty(file.pointer("/terms/rule_set"))
-        && let Some(all) = file.as_object_mut()
-        && let Some(terms) = all.entry("terms").or_insert_with(|| json!({})).as_object_mut()
+        && let Some(terms) = file["terms"].as_object_mut()
     {
         terms.insert("rule_set".into(), json!(who.rule_set));
     }
@@ -147,12 +154,21 @@ pub(crate) fn place_rows(p: &Project) -> Vec<Vec<String>> {
 
 /// Reads places from a table saved as CSV: the place in the first column, then a column for each item.
 pub fn places_from_csv(text: &str) -> Result<Vec<Place>, String> {
-    let rows = csv(text.trim_start_matches('\u{feff}'))?;
+    // Old files end a line with a carriage return only.
+    let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
+    let rows = csv(&text)?;
     let mut rows = rows.into_iter().filter(|(_, r)| r.iter().any(|c| !c.trim().is_empty()));
     let (_, head) = rows.next().ok_or("The file of places is empty")?;
+    if head.len() == 1 && head[0].contains([';', '\t']) {
+        return Err("The file of places has no commas between its columns. In your spreadsheet, save the table as CSV with commas".into());
+    }
     let items: Vec<String> = head.iter().skip(1).map(|c| c.trim().to_string()).collect();
     if let Some(i) = items.iter().enumerate().find(|(n, i)| i.is_empty() || items[..*n].contains(i)).map(|(_, i)| i) {
         return Err(if i.is_empty() { "The file of places has a column without an item name".into() } else { format!("The file of places has the item '{i}' twice") });
+    }
+    let mut rows = rows.peekable();
+    if rows.peek().is_none() {
+        return Err("The file of places has a first line, but no place below it".into());
     }
     rows.map(|(line, cells)| {
         if cells.len() > head.len() {
@@ -160,7 +176,7 @@ pub fn places_from_csv(text: &str) -> Result<Vec<Place>, String> {
         }
         let mut quantities = BTreeMap::new();
         for (item, cell) in items.iter().zip(cells.iter().skip(1)).filter(|(_, c)| !c.trim().is_empty()) {
-            let q = cell.trim().parse().map_err(|_| format!("The file of places, line {line}: the quantity of '{item}' is not a number"))?;
+            let q = cell.trim().parse().ok().filter(|q: &f64| q.is_finite()).ok_or_else(|| format!("The file of places, line {line}: the quantity of '{item}' is not a number"))?;
             quantities.insert(item.clone(), q);
         }
         Ok(Place { name: cells[0].trim().to_string(), quantities })
@@ -192,7 +208,6 @@ fn csv(text: &str) -> Result<Vec<(usize, Vec<String>)>, String> {
                 rows.push((start, std::mem::take(&mut row)));
                 (start, was_quoted) = (line, false);
             }
-            '\r' if chars.peek() == Some(&'\n') => {}
             _ => cell.push(c),
         }
     }
@@ -213,6 +228,8 @@ pub(crate) struct Filled {
     pub project: Project,
     /// Blanks that the profile has filled.
     pub from_profile: BTreeSet<String>,
+    /// Only the answers from the profile, in the shape of a project. Null: none.
+    pub usual: Value,
     pub notes: Vec<String>,
 }
 
@@ -256,7 +273,45 @@ fn given(p: &Project, slot: &Slot) -> Option<Value> {
         From::MainPlace => c?.main_place.as_ref().map(|x| json!(x)),
         _ => p.document.as_ref()?.values.get(&slot.id).cloned(),
     };
-    found.filter(|v| !(v.is_null() || v.as_array().is_some_and(Vec::is_empty) || v.as_str().is_some_and(|s| s.trim().is_empty())))
+    found.filter(|v| !is_empty(v))
+}
+
+fn is_empty(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::String(s) => s.trim().is_empty(),
+        Value::Array(a) => a.iter().all(is_empty),
+        Value::Object(o) => o.values().all(is_empty),
+        _ => false,
+    }
+}
+
+/// Fills the gaps of a project with answers that a draft took from the profile. A later check of
+/// that draft then sees what the draft saw.
+pub(crate) fn complete(p: &Project, usual: &Value) -> Result<Project, String> {
+    fn gaps(into: &mut Value, from: &Value) {
+        let Some(from) = from.as_object() else { return };
+        for (k, v) in from {
+            match into.get_mut(k) {
+                Some(there) if there.is_object() && v.is_object() => gaps(there, v),
+                Some(there) if !is_empty(there) => {}
+                _ => into[k] = v.clone(),
+            }
+        }
+    }
+    let mut all = json!(p);
+    // Without terms, there is nothing that the answers on terms could complete.
+    let mut usual = usual.clone();
+    if p.terms.is_none() && let Some(u) = usual.as_object_mut() {
+        u.remove("terms");
+    }
+    gaps(&mut all, &usual);
+    serde_json::from_value(all).map_err(|e| e.to_string())
+}
+
+/// The project with the usual answers of the profile.
+pub fn with_usual(t: &Templates, p: &Project, profile: &Profile) -> Result<Project, String> {
+    Ok(fill(t, p, Some(profile))?.project)
 }
 
 /// Enters an answer where the project keeps it.
@@ -295,7 +350,8 @@ static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d\b")
 
 /// Fills in the usual answers where the project gives none. The checks then see them as if they were typed.
 pub(crate) fn fill(t: &Templates, p: &Project, profile: Option<&Profile>) -> Result<Filled, String> {
-    let mut out = Filled { project: p.clone(), from_profile: BTreeSet::new(), notes: Vec::new() };
+    let mut out = Filled { project: p.clone(), from_profile: BTreeSet::new(), usual: Value::Null, notes: Vec::new() };
+    let mut only = blank_project();
     if p.om_months == Some(0) {
         out.project.om_after_warranty = None;
         if let Some(m) = &mut out.project.modules {
@@ -309,7 +365,7 @@ pub(crate) fn fill(t: &Templates, p: &Project, profile: Option<&Profile>) -> Res
     let Some(who) = profile else { return Ok(out) };
     let errors = who.usual_errors(t);
     if !errors.is_empty() {
-        return Err(errors.join("\n"));
+        return Err(errors.iter().map(|e| format!("In the profile: {e}")).collect::<Vec<_>>().join("\n"));
     }
     for (id, value) in &who.usual_answers {
         let slot = t.slot(id);
@@ -317,11 +373,23 @@ pub(crate) fn fill(t: &Templates, p: &Project, profile: Option<&Profile>) -> Res
             continue;
         }
         put(&mut out.project, slot, value)?;
+        put(&mut only, slot, value)?;
         out.from_profile.insert(id.clone());
         let words = value.to_string();
         if let Some(year) = YEAR.find(&words).filter(|_| slot.unit.is_none()) {
             out.notes.push(format!("{}: the usual answer names the year {}. Check that it still holds.", slot.label, year.as_str()));
         }
+    }
+    if !out.from_profile.is_empty() {
+        let (terms, document) = (json!(only.terms), json!(only.document));
+        let mut kept = json!({});
+        for k in ["contract", "payment_days", "bid_validity_days", "milestones", "main_place"].into_iter().filter(|k| !is_empty(&terms[*k])) {
+            kept["terms"][k] = terms[k].clone();
+        }
+        if !is_empty(&document["values"]) {
+            kept["document"]["values"] = document["values"].clone();
+        }
+        out.usual = kept;
     }
     Ok(out)
 }

@@ -93,6 +93,9 @@ enum Cmd {
         /// The project file, to compare its figures with the text and to know the buyer
         #[arg(long)]
         project: Option<PathBuf>,
+        /// Department profile (JSON), if the draft was made with one
+        #[arg(long, requires = "project")]
+        profile: Option<PathBuf>,
     },
     /// Check a Word file and write a copy with a comment for each finding. Your own file is not changed.
     /// Do the same with the copy after you worked on it, and Nivid sees what you changed, kept or deleted
@@ -107,6 +110,9 @@ enum Cmd {
         /// The project file, to compare its figures with the text and to check its terms
         #[arg(long)]
         project: Option<PathBuf>,
+        /// Department profile (JSON), if the draft was made with one
+        #[arg(long, requires = "project")]
+        profile: Option<PathBuf>,
         /// The record that Nivid saved with the copy. Not needed if it is still beside the copy
         #[arg(long)]
         record: Option<PathBuf>,
@@ -150,6 +156,9 @@ struct Returned {
     /// The project file. Without it, the project of the review is used
     #[arg(long)]
     project: Option<PathBuf>,
+    /// Department profile (JSON), if the draft was made with one
+    #[arg(long, requires = "project")]
+    profile: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
@@ -208,9 +217,18 @@ fn write_new(to: &Path, bytes: &[u8]) -> Result<(), String> {
     file.write_all(bytes).map_err(|e| format!("Cannot write {}: {e}", to.display()))
 }
 
-fn with_returned<T>(from: &Returned, make: impl FnOnce(&[u8], &word::Options) -> T) -> T {
+/// The project as the draft saw it, with what the profile fills in.
+fn as_drafted(data: &Data, folder: &Path, project: Option<&Path>, profile: Option<&Path>) -> Option<Project> {
+    let p = load_project(project?);
+    let Some(file) = profile else { return Some(p) };
+    let templates = Templates::load(data, folder).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
+    let (p, _) = with_profile(data, Some(file), p);
+    Some(with_usual(&templates, &p, &load_profile(data, file)).unwrap_or_else(|e| fail(&e)))
+}
+
+fn with_returned<T>(data: &Data, folder: &Path, from: &Returned, make: impl FnOnce(&[u8], &word::Options) -> T) -> T {
     let bytes = read_file(&from.file);
-    let project = from.project.as_deref().map(load_project);
+    let project = as_drafted(data, folder, from.project.as_deref(), from.profile.as_deref());
     let record = load_record(&from.file, from.record.as_deref());
     make(&bytes, &word::Options { kind: from.kind.as_deref(), project: project.as_ref(), record: record.as_ref() })
 }
@@ -260,7 +278,8 @@ fn write_draft(data: &Data, t: &Templates, d: &Draft, who: Option<(&Profile, &Pa
     let logo = who.and_then(|(w, file)| w.read_logo(file).unwrap_or_else(|e| fail(&e)));
     let file = word::from_draft(data, t, d, who.map(|(w, _)| w), logo.as_deref()).unwrap_or_else(|e| fail(&e));
     let options = word::Options { kind: Some(&d.kind), project: Some(&d.project), record: None };
-    let r = word::review(data, &file, &options).unwrap_or_else(|e| fail(&e));
+    let mut r = word::review(data, &file, &options).unwrap_or_else(|e| fail(&e));
+    r.record.usual = d.usual.clone();
     write_both(to, &r.file, &r.record);
     println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
     println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(to).display());
@@ -422,7 +441,7 @@ fn start(data: &Data, t: &Templates, file: &Path, who: Option<&Profile>, places:
         if !p.places.is_empty() {
             fail("The project file has places of its own. Use only one of the two.");
         }
-        let text = std::fs::read_to_string(table).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", table.display())));
+        let text = String::from_utf8(read_file(table)).unwrap_or_else(|_| fail(&format!("{} is not in UTF-8. In your spreadsheet, save the table as \"CSV UTF-8\".", table.display())));
         p.places = places_from_csv(&text).unwrap_or_else(|e| fail(&e));
     }
     p
@@ -449,6 +468,7 @@ fn print_origins(d: &Draft) {
             Origin::Rule => "rule",
             Origin::Formula => "formula",
             Origin::Library => "library",
+            Origin::WorkedOut => "other fields",
             Origin::Profile | Origin::Field => "profile",
         };
         let detail = f.detail.as_ref().map(|d| format!(" {d}")).unwrap_or_default() + if f.verified { "" } else { ", not verified yet" };
@@ -585,9 +605,9 @@ fn main() {
                 print_notes(&notes);
             }
         }
-        Cmd::CheckText { file, kind, project } => {
+        Cmd::CheckText { file, kind, project, profile } => {
             let text = std::fs::read_to_string(&file).expect("readable text file");
-            let project = project.map(|p| load_project(&p));
+            let project = as_drafted(&data, &cli.data, project.as_deref(), profile.as_deref());
             let modules = project.as_ref().and_then(|p| p.modules.as_deref());
             let mut f = check_text(&data, &text);
             f.extend(check_marks(&data, &text));
@@ -599,9 +619,9 @@ fn main() {
             f.iter().for_each(print_finding);
             println!("{} finding(s)", f.len());
         }
-        Cmd::Review { file, out, kind, project, record } => {
+        Cmd::Review { file, out, kind, project, profile, record } => {
             let bytes = read_file(&file);
-            let project = project.map(|p| load_project(&p));
+            let project = as_drafted(&data, &cli.data, project.as_deref(), profile.as_deref());
             let record = load_record(&file, record.as_deref());
             let options = word::Options { kind: kind.as_deref(), project: project.as_ref(), record: record.as_ref() };
             let r = word::review(&data, &bytes, &options).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
@@ -618,21 +638,21 @@ fn main() {
             println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(&to).display());
         }
         Cmd::Summary { from } => {
-            let made = with_returned(&from, |bytes, options| word::summary(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
+            let made = with_returned(&data, &cli.data, &from, |bytes, options| word::summary(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
             let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{} - Decision summary.docx", own_name(&from.file).0)));
             write_new(&to, &made.file).unwrap_or_else(|e| fail(&e));
             print_state(&made.state);
             println!("Written to {}", to.display());
         }
         Cmd::Publish { from, final_draft: true, .. } => {
-            let made = with_returned(&from, |bytes, options| word::final_draft(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
+            let made = with_returned(&data, &cli.data, &from, |bytes, options| word::final_draft(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
             let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{}{DRAFT}.docx", own_name(&from.file).0)));
             write_both(&to, &made.file, &made.record);
             print_state(&made.state);
             println!("Written to {}", to.display());
         }
         Cmd::Publish { from, drop_my_comments, .. } => {
-            let made = with_returned(&from, |bytes, options| word::publish(&data, bytes, options, drop_my_comments)).unwrap_or_else(|stops| {
+            let made = with_returned(&data, &cli.data, &from, |bytes, options| word::publish(&data, bytes, options, drop_my_comments)).unwrap_or_else(|stops| {
                 eprintln!("No publish copy was written. Settle these points first:");
                 stops.iter().for_each(|s| eprintln!("- {s}"));
                 std::process::exit(1)
@@ -651,6 +671,10 @@ fn main() {
                 Ok(false) => format!("{id}: saved"),
                 Err(e) => fail(&format!("{e}. Nothing was saved.")),
             }).collect();
+            let errors = profile.usual_errors(&templates);
+            if !errors.is_empty() {
+                fail(&format!("{}\nNothing was saved.", errors.join("\n")));
+            }
             profile.save(&data, &file).unwrap_or_else(|e| fail(&e));
             done.iter().for_each(|d| println!("{d}"));
         }

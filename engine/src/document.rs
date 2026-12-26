@@ -764,9 +764,18 @@ pub(crate) fn pbg_months(data: &Data, p: &Project) -> Result<Option<u32>, String
     Ok(all.map(|a| a.needed(row.map_or(0.0, |r| r.days)).0))
 }
 
-/// The row that sets how long the PBG runs beyond the last obligation, and whether it is verified.
-pub(crate) fn pbg_row(data: &Data, p: &Project) -> Result<Option<(String, bool)>, String> {
-    Ok(terms::pbg_beyond_obligations(data, p)?.or_else(|| usual_pbg_row(data)).map(|r| (r.id, r.verified)))
+/// The row that gives the time of the PBG after the last obligation.
+pub(crate) struct PbgRow {
+    pub id: String,
+    pub verified: bool,
+    /// False: no row in force sets the time for this buyer, so the usual time counts.
+    pub binding: bool,
+}
+
+pub(crate) fn pbg_row(data: &Data, p: &Project) -> Result<Option<PbgRow>, String> {
+    let own = terms::pbg_beyond_obligations(data, p)?;
+    let binding = own.is_some();
+    Ok(own.or_else(|| usual_pbg_row(data)).map(|r| PbgRow { id: r.id, verified: r.verified, binding }))
 }
 
 /// Whether the contract has O&M. An answer about its period or its start says so too, but zero months means none.
