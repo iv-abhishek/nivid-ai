@@ -21,7 +21,7 @@ fn file(body: &str) -> Vec<u8> {
     const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     const PACK: &str = "http://schemas.openxmlformats.org/package/2006";
-    let styles = format!(r#"<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:styleId="H1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>"#);
+    let styles = format!(r#"<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:styleId="H1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/></w:style></w:styles>"#);
     let types = format!(
         r#"<Types xmlns="{PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>"#
     );
@@ -69,7 +69,7 @@ fn final_rfp(more: &str) -> Vec<u8> {
         title("Definitions"),
         p("Purchaser means Brindlewick Council."),
         title("Earnest Money Deposit (EMD)"),
-        p("The deposit is Rs. 98765."),
+        p("The EMD is Rs. 98765."),
         bold("Force Majeure"),
         p("Neither side is liable. Write to Orlando Quimby, 14 Harbour Row."),
         title("Technical Specification for Desktop"),
@@ -132,11 +132,16 @@ fn a_section_an_item_and_a_parameter_too_many_are_each_named() {
     let mut p = project();
     p["items"]["Desktop two"] = json!(4);
     p["specifications"]["Desktop two"] = json!({"item": "desktop_computer"});
-    let got = compared(words(), p, &final_rfp(&more.concat()), &[], false).unwrap();
-    assert_eq!(names(&got.sections.only_final), ["Fire Safety"]);
-    let items = names(&got.items.only_final);
-    assert!(items.contains(&"Web camera") && items.contains(&"Technical Specification for Fire Test Equipment"), "{items:?}");
-    assert_eq!(names(&got.parameters["Desktop computer (2)"].only_final), ["Colour"]);
+    let rfp = final_rfp(&more.concat());
+    let got = compared(words(), p.clone(), &rfp, &[], true).unwrap();
+    assert_eq!(names(&got.sections.only_final), ["Title 7: Fire Safety"]);
+    assert_eq!(names(&got.items.only_final), ["Web camera"]);
+    assert_eq!(names(&got.items.by_hand), ["Table 3, line 2: Weight"]);
+    assert_eq!(names(&got.parameters["Desktop computer (2)"].only_final), ["Table 4, line 2: Colour"]);
+    // Without the words of the RFP, each is named by its place.
+    let got = compared(words(), p, &rfp, &[], false).unwrap();
+    assert_eq!(names(&got.sections.only_final), ["Title 7"]);
+    assert_eq!(names(&got.parameters["Desktop computer (2)"].only_final), ["Table 4, line 2"]);
 }
 
 #[test]
@@ -150,9 +155,10 @@ fn an_item_counts_as_often_as_it_has_a_specification() {
     p["specifications"]["Camera"] = json!({"item": "web_camera"});
     assert_eq!(compared(words(), p.clone(), &final_rfp(""), &[], false).unwrap().items.only_nivid, ["Web camera"]);
     // An item that only stands in the supply list is there too.
-    let list = [title("Supply of goods"), table(&[&["S.No", "Item", "Quantity"], &["1", "Web camera for the desktop", "4"]])].concat();
-    let got = compared(words(), p, &final_rfp(&list), &[], false).unwrap();
+    let list = [title("Supply of goods"), table(&[&["S.No", "Item", "Quantity"], &["1", "Web camera for the desktop", "4"], &["2", "Fire extinguisher", "4"]])].concat();
+    let got = compared(words(), p, &final_rfp(&list), &[], true).unwrap();
     assert_eq!(got.items.both, ["Desktop computer", "Web camera"]);
+    assert_eq!(names(&got.items.by_hand), ["Table 2, line 3: Fire extinguisher"]);
 }
 
 #[test]
@@ -164,11 +170,12 @@ fn one_table_can_hold_several_items() {
     }
     let rooms = [
         title("Technical Specification for Furniture"),
-        table(&[&["S.No", "Item", "Feature", "Description"], &["1", "Computer Table", "Height", "Any"], &["", "", "Material", "Any"], &["2", "Chair", "Type", "Any"]]),
+        table(&[&["S.No", "Item", "Feature", "Description"], &["1", "Computer Table", "Height", "Any"], &["", "", "Material", "Any"], &["2", "Chair", "Type", "Any"], &["3", "Steel cupboard", "Shelves", "5"], &["", "", "Lock", "Yes"], &["4", "Chair", "Material", "Any"]]),
     ];
-    let got = compared(words(), p, &final_rfp(&rooms.concat()), &[], false).unwrap();
+    let got = compared(words(), p, &final_rfp(&rooms.concat()), &[], true).unwrap();
+    assert_eq!(names(&got.items.by_hand), ["Table 2, line 5: Steel cupboard Shelves", "Table 2, line 6: Lock"]);
     assert_eq!(got.parameters["Computer table"].both, ["Height", "Material"]);
-    assert_eq!(got.parameters["Chair for a computer table"].both, ["Type"]);
+    assert_eq!(got.parameters["Chair for a computer table"].both, ["Type", "Material"]);
 }
 
 // 2
@@ -179,40 +186,51 @@ fn another_title_is_matched_or_left_to_be_checked_by_hand() {
         assert!(got.sections.both.iter().any(|b| b == one), "{one}: {:?}", got.sections.both);
     }
     let hand = &got.sections.by_hand;
-    assert!(hand.iter().any(|n| n.name.contains("evaluation") && n.reason.contains("may be the same")), "{hand:?}");
+    assert!(hand.iter().any(|n| n.name == "Title 9" && n.reason.contains("may be the same")), "{hand:?}");
     // Lines of a specification: "RAM" is Memory, and a line break does not cut a cell in two.
     let desktop = &got.parameters["Desktop computer"];
     assert_eq!(desktop.both, ["Memory", "Operating system"]);
-    assert_eq!(names(&desktop.by_hand), ["Warranty"]);
+    assert_eq!(names(&desktop.by_hand), ["Table 1, line 4"]);
     assert!(desktop.only_final.is_empty() && desktop.only_nivid.iter().any(|x| x == "Graphics"));
 }
 
 // 3
 #[test]
-fn the_report_has_no_name_place_or_figure_of_the_rfp() {
+fn the_report_has_no_word_of_the_rfp() {
+    // Names can be made of ordinary words, so no word is shown at all.
     let private = [
-        title("About Brindlewick Council"),
-        title("Annexure 3: Letter to Orlando Quimby, Harbour Row"),
+        title("State Water Supply Department"),
+        title("Scope of the Brindlewick Board"),
+        title("Annexure 3: Letter to Bill Page, Harbour Row"),
         title("Technical Specification for the Zorbex 5000"),
         table(&[&["S.No", "Feature", "Description"], &["1", "Zorbex power 4417 W", "Brindlewick only"]]),
         title("Technical Specification for Desktop"),
-        table(&[&["S.No", "Feature", "Description"], &["1", "Zorbex colour 98765", "Brindlewick only"]]),
+        table(&[&["S.No", "Feature", "Description"], &["1", "Zorbex colour 98765", "Brindlewick only"], &["2", "Zorbex warranty 98765", "Any"], &["3", "Zorbex speed 98765", "Any"], &["4", "Desktop", "Zorbex"]]),
+        title("Supply of goods"),
+        table(&[&["S.No", "Item"], &["1", "Zorbex lamp 98765"]]),
         bold("Prices of Orlando Quimby 98765"),
+        title("PART 4 Orlando Quimby"),
         p("Orlando Quimby signs for Harbour Row."),
     ];
     let mut p = project();
     p["items"]["Desktop two"] = json!(4);
     p["specifications"]["Desktop two"] = json!({"item": "desktop_computer"});
     let rfp = final_rfp(&private.concat());
-    let got = compared(words(), p.clone(), &rfp, &[], false).unwrap();
-    let shown = got.markdown() + &serde_json::to_string(&got).unwrap();
-    for secret in ["Brindlewick", "Orlando", "Quimby", "Harbour", "Zorbex", "98765", "7741", "4417", "5000"] {
-        assert!(!shown.to_lowercase().contains(&secret.to_lowercase()), "{secret}");
+    let secrets = ["Brindlewick", "Water", "Orlando", "Quimby", "Harbour", "Zorbex", "Bill Page", "98765", "7741", "4417", "5000"];
+    let shown = |open: bool| {
+        let got = compared(words(), p.clone(), &rfp, &[], open).unwrap();
+        (got.markdown() + &serde_json::to_string(&got).unwrap()).to_lowercase()
+    };
+    let (closed, open) = (shown(false), shown(true));
+    for secret in secrets.map(str::to_lowercase) {
+        assert!(!closed.contains(&secret), "{secret}");
+        assert!(secret == "5000" || open.contains(&secret), "{secret} is not in the open report");
     }
-    assert!(shown.contains("… colour …"), "{shown}");
-    // With the open report, the owner can find the line.
-    let open = compared(words(), p, &rfp, &[], true).unwrap().markdown();
-    assert!(open.contains("Zorbex colour 98765"));
+    // Each thing from the RFP is a known name, or only a place.
+    let got = compared(words(), p.clone(), &rfp, &[], false).unwrap();
+    let place = |n: &str| n.split([' ', ',']).filter(|w| !w.is_empty()).all(|w| ["Title", "Table", "line"].contains(&w) || w.parse::<u32>().is_ok());
+    let sides = [&got.sections, &got.forms, &got.items].into_iter().chain(got.parameters.values());
+    assert!(sides.flat_map(|s| &s.by_hand).chain(&got.aside).all(|n| place(&n.name)));
 }
 
 // 4
@@ -225,24 +243,118 @@ fn every_section_of_the_rfp_is_matched_or_has_a_reason() {
     for s in [&got.sections, &got.forms, &got.items, &got.tables] {
         assert!(s.only_final.iter().chain(&s.by_hand).all(|n| !n.reason.is_empty()));
     }
-    assert_eq!(got.groups, 1);
     let all = every(&got.sections);
-    for one in ["Cover and bid title", "Definitions", "Fire Safety"] {
+    for one in ["Cover and bid title", "Definitions", "Title 7"] {
         assert_eq!(all.iter().filter(|x| *x == one).count(), 1, "{one}");
     }
+}
+
+#[test]
+fn no_title_is_lost() {
+    let odd = ["Software Escrow", "Part Shipment", "General Lien", "Note on Fire Drills", "Chair of the Committee", "UPS Buyback", "Desktop Theft"];
+    let got = compared(words(), project(), &final_rfp(&(odd.map(title).concat() + &bold("Some words in bold") + &title("PART 3 – TERMS") + &title("Hardware"))), &[], true).unwrap();
+    let named = [&got.sections.only_final, &got.sections.by_hand].into_iter().flatten().map(|n| n.name.clone()).collect::<Vec<_>>().join("\n");
+    for one in odd.iter().chain(&["Some words in bold"]) {
+        assert!(named.contains(one), "{one}: {named}");
+    }
+    let aside = names(&got.aside);
+    assert_eq!(aside, ["Title 1: Brindlewick Council", "Title 2: Request for proposal 7741", "Title 15: PART 3 – TERMS", "Title 16: Hardware"]);
+    // Only bold lines stand on the cover. A real title before the first known one is listed.
+    let early = compared(words(), project(), &file(&(bold("Some Office") + &title("Escrow") + &title("Definitions"))), &[], true).unwrap();
+    assert_eq!(names(&early.sections.only_final), ["Title 2: Escrow"]);
+}
+
+#[test]
+fn a_title_with_no_text_in_the_draft_is_not_counted_as_both() {
+    // The project is outside GeM, where the draft has the title of this section only.
+    let folder = here().join("../data");
+    let data = Data::load(&folder).unwrap();
+    let t = Templates::load(&data, &folder).unwrap();
+    let words: WordList = serde_json::from_value(words()).unwrap();
+    let mut made = draft(&data, &t, &serde_json::from_value(project()).unwrap(), None).unwrap();
+    made.not_written.push("force_majeure".into());
+    let got = compare(&data, &t, &words, &final_rfp(""), &made, &Request { label: "R1", studied: Vec::new(), open: false }).unwrap();
+    assert!(!got.sections.both.iter().any(|s| s == "Force majeure"));
+    assert!(got.sections.only_final.iter().any(|n| n.name == "Force majeure" && n.reason.contains("no text yet")));
+}
+
+#[test]
+fn the_forms_end_where_another_section_begins() {
+    let got = result(&[title("Annexure 1: Covering Letter"), p("one two"), title("Make in India and Local Content"), p("one two three"), title("Escrow")].concat());
+    assert_eq!(names(&got.sections.only_final), ["Title 9"]);
+    assert!(got.forms.only_final.is_empty() && got.forms.by_hand.is_empty());
+    assert_eq!(got.words_final[1], 6);
+}
+
+#[test]
+fn a_longer_phrase_wins_and_a_line_with_the_name_of_the_item_is_for_a_person() {
+    // "Pre-bid query format" is a form, not the section on pre-bid queries too.
+    let got = result(&title("Annexure 3: Pre-Bid Query Format"));
+    assert!(got.forms.both.iter().any(|f| f == "Pre-bid query format") && !got.sections.both.iter().any(|s| s.starts_with("Pre-bid")));
+    let mut p = project();
+    for (name, item) in [("Content", "digital_content"), ("Camera", "web_camera")] {
+        p["items"][name] = json!(4);
+        p["specifications"][name] = json!({"item": item});
+    }
+    let more = [
+        title("Technical Specification for Digital Content"),
+        table(&[&["S.No", "Features"], &["1", "Content for every class"]]),
+        title("Technical Specification for Web Camera"),
+        table(&[&["S.No", "Feature", "Description"], &["1", "Web Camera", "Full picture"]]),
+    ];
+    let got = compared(words(), p, &final_rfp(&more.concat()), &[], false).unwrap();
+    assert_eq!(got.parameters["Digital learning content"].both, ["Classes and subjects"]);
+    assert_eq!(names(&got.parameters["Web camera"].by_hand), ["Table 3, line 2"]);
+}
+
+#[test]
+fn a_document_is_read_line_by_line() {
+    use nivid_engine::word::{Document, Line};
+    let row = |cells: &[&str]| Line::Row(cells.iter().map(|c| c.to_string()).collect());
+    let contents = r#"<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:t>Definitions 4</w:t></w:r></w:p>"#;
+    let not_bold = r#"<w:p><w:r><w:rPr><w:b w:val="0"/></w:rPr><w:t>Short line</w:t></w:r></w:p>"#;
+    let nested = format!("<w:tbl><w:tblPr/><w:tr><w:tc><w:tcPr/>{}{}</w:tc><w:tc><w:tcPr/>{}</w:tc></w:tr></w:tbl>", table(&[&["a", "b"]]), p("c"), p("d"));
+    let body = [contents.to_string(), title("One"), bold("Two"), not_bold.into(), p("a | b"), table(&[&["USB | HDMI", "", "x |\ny"], &["\nq", "v", ""]]), p("After"), nested].concat();
+    let lines = Document::read(&file(&body)).unwrap().lines();
+    let named = |text: &str, sure: bool| Line::Title { text: text.into(), sure };
+    let text = |t: &str| Line::Text(t.into());
+    assert_eq!(lines[..7], [named("One", true), named("Two", false), text("Short line"), text("a | b"), row(&["USB | HDMI", "", "x | y"]), row(&["q", "v", ""]), text("After")]);
+    let Line::Row(cells) = &lines[7] else { panic!("{:?}", lines[7]) };
+    assert_eq!((lines.len(), cells.len(), cells[1].as_str()), (8, 2, "d"));
 }
 
 #[test]
 fn kinds_of_condition_tables_words_and_questions_are_counted() {
     let got = result(&[title("Payment Terms"), table(&[&["S.No", "Milestone", "Percent"], &["1", "Mobilisation advance", "5"]]), title("Annexure 1: Covering Letter"), p("one two three")].concat());
     assert!(names(&got.tables.only_final).contains(&"Payment milestones"));
-    assert!(got.conditions.both.iter().any(|c| c == "Force majeure") && got.conditions.only_nivid.iter().any(|c| c == "Arbitration"));
+    assert!(!got.tables.both.iter().any(|t| t == "Payment milestones") && got.tables.only_nivid.iter().any(|t| t == "Price schedule"));
+    assert!(got.conditions.both.iter().any(|c| c == "Earnest money") && got.conditions.only_nivid.iter().any(|c| c == "Arbitration"));
     assert!(got.questions > 0 && got.words_nivid[0] > 0);
     // The title and three words. The number of the annexure is a word of its own.
     assert_eq!(got.words_final[1], 7);
     let shown = got.markdown();
     assert!(shown.contains(&format!("Open questions in the draft: {}.", got.questions)));
-    assert!(shown.contains("| Items | 1 | 0 | 0 | 0 |"), "{shown}");
+    assert!(shown.contains("| Items | 1 | 0 | 0 | 0 | 0 |"), "{shown}");
+}
+
+#[test]
+fn a_condition_counts_only_in_the_text_of_the_body() {
+    let has = |more: String| {
+        let c = result(&more).conditions;
+        [c.both, names(&c.only_final).iter().map(|s| s.to_string()).collect()].concat()
+    };
+    let yes = |more: String, what: &str| has(more).iter().any(|c| c == what);
+    assert!(yes(p("Years in business: five."), "Years in business"));
+    assert!(!yes(title("Years in business") + &title("Definitions"), "Years in business"));
+    assert!(yes(title("Years in business") + &p("Five."), "Years in business"));
+    assert!(!yes(title("Annexure 1: Covering Letter") + &p("Years in business: five."), "Years in business"));
+    // Words that only look like a condition.
+    assert!(!yes(p("If they differ, the unit price shall prevail."), "Order of precedence"));
+    assert!(yes(p("If they differ, this document shall prevail."), "Order of precedence"));
+    assert!(!yes(p("A transparent cover."), "Spare parts"));
+    // Only in the RFP, and only in the draft.
+    let got = result(&p("Years in business: five."));
+    assert_eq!(names(&got.conditions.only_final), ["Years in business"]);
 }
 
 #[test]

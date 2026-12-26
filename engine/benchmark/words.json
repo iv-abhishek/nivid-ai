@@ -1,5 +1,5 @@
 {
- "_about": "The words by which the benchmark knows the parts of a finished RFP. See docs/reports. It holds no name, place or figure of an RFP. Not used for a draft.",
+ "_about": "The words by which the benchmark knows the parts of a finished RFP. It holds no name, place or figure of an RFP. Not used for a draft.",
  "version": "2026-12-26",
  "sections": {
   "data_sheet": [
@@ -51,9 +51,9 @@
   ],
   "prebid": [
    "pre bid meeting",
-   "bidder querie",
+   "bidder queries",
    "bidder query",
-   "response to pre bid querie",
+   "response to pre bid queries",
    "corrigendum",
    "clarification"
   ],
@@ -131,7 +131,8 @@
    "land border"
   ],
   "mii": [
-   "make in india"
+   "make in india",
+   "local content"
   ],
   "mse_startup": [
    "micro and small enterprise"
@@ -159,7 +160,7 @@
    "device management"
   ],
   "content_lms": [
-   "lm with content",
+   "lms with content",
    "digital content"
   ],
   "manpower": [
@@ -180,9 +181,10 @@
    "insurance cover"
   ],
   "roles": [
+   "roles responsibilities",
    "role responsibility",
    "role and responsibility",
-   "role responsibilitie"
+   "roles and responsibilities"
   ],
   "timeline": [
    "timeline"
@@ -346,7 +348,8 @@
    "manufacturing capability"
   ],
   "form_local_content": [
-   "local content"
+   "local content declaration",
+   "declaration of local content"
   ],
   "form_pq_checklist": [
    "eligibility checklist"
@@ -356,16 +359,15 @@
   ]
  },
  "groups": [
-  "part",
+  "part \\d+( .*)?",
   "general",
   "hardware",
   "software",
-  "special condition of contract",
-  "general condition of contract",
+  "special condition of contract( scc)?",
+  "general condition of contract( gcc)?",
   "other condition",
-  "additional term condition",
+  "additional term condition( atc)?",
   "annexure",
-  "furniture",
   "note"
  ],
  "items": {
@@ -401,7 +403,8 @@
    "web camera"
   ],
   "video_conferencing": [
-   "video conferencing"
+   "video conferencing",
+   "video conferencing solution"
   ],
   "keyboard_mouse_set": [
    "keyboard and mouse"
@@ -482,7 +485,7 @@
    ],
    "battery": [
     "battery type",
-    "batterie type",
+    "battery type",
     "battery rating",
     "battery bank voltage"
    ],
@@ -520,7 +523,7 @@
     "touch surface material"
    ],
    "touch_points": [
-    "touch"
+    "touch point"
    ],
    "writing_points": [
     "writing point"
@@ -563,7 +566,6 @@
     "working temp"
    ],
    "software": [
-    "software",
     "whiteboard application",
     "drawing tool",
     "screen recorder",
@@ -573,7 +575,7 @@
     "cable",
     "remote control",
     "wall mount",
-    "stylu",
+    "stylus",
     "manual"
    ],
    "management": [
@@ -632,18 +634,19 @@
     "integration"
    ],
    "data": [
-    "history of utilization",
+    "utilization",
     "store the data"
    ]
   },
   "digital_content": {
    "curriculum": [
     "curriculum",
-    "syllabu",
+    "syllabus",
     "board"
    ],
    "classes": [
-    "clas"
+    "class",
+    "subject"
    ],
    "languages": [
     "language",
@@ -667,12 +670,12 @@
     "web and app"
    ],
    "updates": [
-    "change in syllabu",
+    "change in syllabus",
     "updation"
    ],
    "reports": [
     "dashboard",
-    "history of utilization"
+    "utilization"
    ]
   },
   "device_management": {
@@ -690,7 +693,7 @@
     "enforce password",
     "wipe off",
     "safe search",
-    "security patche"
+    "security patches"
    ],
    "location": [
     "location tracking"
@@ -720,27 +723,16 @@
    ]
   },
   "web_camera": {
-   "resolution": [
-    "web camera"
-   ],
    "connection": [
     "compatibility"
    ]
   },
   "video_conferencing": {
-   "functions": [
-    "video conferencing solution"
-   ],
    "participants": [
     "participant capacity"
    ],
    "use": [
     "compatibility"
-   ]
-  },
-  "keyboard_mouse_set": {
-   "type": [
-    "keyboard and mouse"
    ]
   },
   "multifunction_printer": {
@@ -809,7 +801,7 @@
    "certificate",
    "iso",
    "compliant",
-   "complaint with"
+   "guideline"
   ]
  },
  "conditions": [
@@ -966,7 +958,7 @@
   {
    "label": "Matching rounds after a withdrawal",
    "any": [
-    "second round|lowest bidder withdraws|(next|other) bidders? .{0,40}match|match the"
+    "second round|lowest bidder withdraws|(next|other) bidders? .{0,40}match|match the (lowest|price)"
    ]
   },
   {
@@ -984,7 +976,7 @@
   {
    "label": "Spare parts",
    "any": [
-    "spare"
+    "\\bspares?\\b"
    ]
   },
   {
@@ -1200,7 +1192,7 @@
   {
    "label": "Order of precedence",
    "any": [
-    "order of precedence|shall prevail|come first"
+    "order of (precedence|documents)|documents?\\b.{0,60}(shall prevail|come first)"
    ]
   },
   {
@@ -1211,208 +1203,22 @@
   }
  ],
  "reasons": {},
- "words": [
-  "a",
-  "additional",
-  "adjustment",
-  "agreement",
-  "all",
-  "an",
-  "and",
-  "annexure",
-  "any",
-  "appendix",
-  "armrest",
-  "as",
-  "at",
-  "audio",
-  "be",
-  "bid",
-  "bidder",
-  "bookmarks",
-  "box",
-  "button",
-  "by",
-  "camera",
-  "case",
-  "central",
-  "certificate",
-  "charge",
-  "charger",
-  "check",
-  "chipset",
-  "class",
-  "clause",
-  "coating",
-  "colour",
-  "condition",
-  "consideration",
-  "contract",
-  "control",
-  "cost",
-  "cover",
-  "create",
-  "current",
-  "damage",
-  "day",
-  "declaration",
-  "decoder",
-  "delay",
-  "department",
-  "distortion",
-  "document",
-  "dual",
-  "dust",
-  "duty",
-  "earthing",
-  "efficiency",
-  "electrical",
-  "electricity",
-  "energy",
-  "engineer",
-  "equipment",
-  "extra",
-  "facility",
-  "favourites",
-  "fee",
-  "file",
-  "fire",
-  "fixing",
-  "for",
-  "form",
-  "format",
-  "from",
-  "future",
-  "gpu",
-  "guide",
-  "hall",
-  "heat",
-  "help",
-  "humidity",
-  "in",
-  "index",
-  "internet",
-  "is",
-  "lab",
-  "letter",
-  "level",
-  "life",
-  "light",
-  "line",
-  "link",
-  "list",
-  "local",
-  "mail",
-  "main",
-  "mainstream",
-  "manual",
-  "mode",
-  "motherboard",
-  "mount",
-  "network",
-  "new",
-  "no",
-  "nominal",
-  "normal",
-  "not",
-  "note",
-  "obligation",
-  "oem",
-  "of",
-  "office",
-  "on",
-  "operating",
-  "option",
-  "or",
-  "os",
-  "other",
-  "output",
-  "overall",
-  "page",
-  "paper",
-  "part",
-  "payment",
-  "pcb",
-  "pen",
-  "penalty",
-  "phase",
-  "phone",
-  "picture",
-  "plan",
-  "post",
-  "power",
-  "pre",
-  "price",
-  "prohibition",
-  "proposal",
-  "protective",
-  "provider",
-  "purchaser",
-  "quality",
-  "record",
-  "reference",
-  "register",
-  "remote",
-  "report",
-  "required",
-  "responsibility",
-  "right",
-  "room",
-  "safety",
-  "schedule",
-  "school",
-  "scope",
-  "screen",
-  "self",
-  "service",
-  "set",
-  "shooting",
-  "size",
-  "smart",
-  "sound",
-  "special",
-  "speed",
-  "staff",
-  "stage",
-  "stand",
-  "state",
-  "step",
-  "stream",
-  "student",
-  "sub",
-  "summary",
-  "supplier",
-  "supply",
-  "support",
-  "system",
-  "table",
-  "tax",
-  "teacher",
-  "tender",
-  "term",
-  "test",
-  "text",
-  "the",
-  "time",
-  "title",
-  "to",
-  "trouble",
-  "undertaking",
-  "unit",
-  "use",
-  "user",
-  "vendor",
-  "video",
-  "voice",
-  "water",
-  "weight",
-  "when",
-  "windows",
-  "wire",
-  "wiring",
+ "common": [
   "with",
-  "without",
-  "work",
-  "year"
+  "from",
+  "that",
+  "this",
+  "other",
+  "should",
+  "shall",
+  "must",
+  "each",
+  "type",
+  "general",
+  "number",
+  "format",
+  "term",
+  "bidder",
+  "project"
  ]
 }

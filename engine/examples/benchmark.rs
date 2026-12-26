@@ -1,5 +1,5 @@
 //! Compares a finished RFP with the draft that Nivid makes from a project file.
-//! The report holds only section names, item names and counts, unless `--open` is given.
+//! The report holds only section names, item names, places and counts, unless `--open` is given.
 //!
 //! cargo run --example benchmark -- final.docx --project p.json [--profile w.json] --label S5
 
@@ -41,7 +41,10 @@ fn main() -> Result<(), String> {
     let skeleton: serde_json::Value = serde_json::from_slice(&get(&folder.join("templates/master-skeleton.json"))?).map_err(|e| e.to_string())?;
     let all = skeleton["parts"].as_array().into_iter().flatten().flat_map(|p| p["sections"].as_array().into_iter().flatten());
     let has = |s: &&serde_json::Value| s["seen_in"].as_array().is_some_and(|l| l.iter().any(|x| x == o.label.as_str()));
-    let studied = all.filter(has).filter_map(|s| s["id"].as_str().map(str::to_string)).collect();
+    let studied = all.filter(has).filter_map(|s| s["id"].as_str().map(str::to_string)).collect::<Vec<_>>();
+    if studied.is_empty() {
+        eprintln!("No reference RFP in the study has the label {}. Sections without a title are not found.", o.label);
+    }
     let result = compare(&data, &templates, &words, &get(&o.file)?, &made, &Request { label: &o.label, studied, open: o.open })?;
     let shown = if o.json { serde_json::to_string_pretty(&result).map_err(|e| e.to_string())? } else { result.markdown() };
     println!("{shown}");

@@ -1,6 +1,6 @@
 //! Compares a finished RFP with a draft of Nivid: what both have, and what only one of them has.
-//! It looks at the structure, not at the wording. The RFP can be private, so the report names its
-//! parts only with words that are in the word list or in the template and item data.
+//! It looks at the structure, not at the wording. The RFP can be private, so the report says only
+//! where a part stands in it, and never what it says.
 
 use crate::word::{Document, Line};
 use crate::{Data, Draft, Project, Templates, check_document};
@@ -21,7 +21,7 @@ pub struct WordList {
     pub version: String,
     /// By section or form of the template.
     sections: Phrases,
-    /// Titles that only stand above other sections.
+    /// Titles that only stand above other sections. Each is a pattern for the whole title.
     groups: Vec<String>,
     /// By item of the library.
     items: Phrases,
@@ -32,8 +32,8 @@ pub struct WordList {
     conditions: Vec<Condition>,
     /// Why a section is only in the RFP, or has no text yet.
     reasons: BTreeMap<String, String>,
-    /// Other words that the report can show.
-    words: Vec<String>,
+    /// Words that tell little about a line.
+    common: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -76,8 +76,8 @@ pub struct Comparison {
     /// Sections that have a table.
     pub tables: Sides,
     pub conditions: Sides,
-    /// Titles in the RFP that only group other sections.
-    pub groups: usize,
+    /// Titles in the RFP that are no section: on the cover, above other sections, or on an item.
+    pub aside: Vec<Named>,
     pub questions: usize,
     /// Words of the body, and of the forms.
     pub words_final: [usize; 2],
@@ -132,61 +132,20 @@ fn list(from: &Phrases) -> Vec<(String, String)> {
     from.iter().flat_map(|(id, all)| all.iter().map(move |p| (id.clone(), plain(p)))).collect()
 }
 
-/// Words that say little about what a line is on.
-const COMMON: [&str; 16] = ["with", "from", "that", "this", "other", "should", "shall", "must", "each", "type", "general", "number", "format", "term", "bidder", "for the"];
-
-fn share_a_word(a: &str, b: &str) -> bool {
-    let words = |t: &str| -> BTreeSet<String> { plain(t).split(' ').filter(|w| w.len() > 3 && !COMMON.contains(w)).map(str::to_string).collect() };
+fn share_a_word(list: &WordList, a: &str, b: &str) -> bool {
+    let words = |t: &str| -> BTreeSet<String> { plain(t).split(' ').filter(|w| w.len() > 3 && !list.common.iter().any(|c| plain(c) == *w)).map(str::to_string).collect() };
     !words(a).is_disjoint(&words(b))
 }
 
-/// Shows a text of the RFP with the known words only.
-struct Mask {
-    known: BTreeSet<String>,
-    open: bool,
-}
-
-impl Mask {
-    fn new(list: &WordList, data: &Templates, open: bool) -> Mask {
-        let mut texts: Vec<&str> = list.words.iter().map(String::as_str).collect();
-        for all in [&list.sections, &list.items, &list.elsewhere].into_iter().chain(list.parameters.values()) {
-            texts.extend(all.values().flatten().map(String::as_str));
-        }
-        texts.extend(list.groups.iter().map(String::as_str));
-        texts.extend(data.titles());
-        for i in &data.library.items {
-            texts.push(&i.name);
-            texts.extend(i.parameters.iter().map(|p| p.label.as_str()));
-        }
-        let known = texts.iter().flat_map(|t| plain(t).split(' ').map(str::to_string).collect::<Vec<_>>()).collect();
-        Mask { known, open }
-    }
-
-    /// At most twelve words. A figure is never shown.
-    fn show(&self, text: &str) -> String {
-        if self.open {
-            return text.split_whitespace().collect::<Vec<_>>().join(" ");
-        }
-        let mut out: Vec<&str> = Vec::new();
-        let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
-        for w in words {
-            let shown = !w.contains(|c: char| c.is_numeric()) && self.known.contains(&plain(w));
-            let w = if shown { w } else { "…" };
-            if w != "…" || out.last() != Some(&"…") {
-                out.push(w);
-            }
-        }
-        if out.len() > 12 {
-            out.truncate(12);
-            out.push("…");
-        }
-        out.join(" ")
-    }
+/// A part of the RFP: where it stands, and with `open` also what it says.
+fn show(open: bool, at: String, text: &str) -> String {
+    if open { format!("{at}: {}", text.split_whitespace().collect::<Vec<_>>().join(" ")) } else { at }
 }
 
 // ---------- the finished RFP ----------
 
 struct Table<'a> {
+    number: usize,
     /// The title above it.
     title: &'a str,
     rows: Vec<&'a [String]>,
@@ -198,7 +157,7 @@ fn tables(lines: &[Line]) -> Vec<Table<'_>> {
         match l {
             Line::Row(cells) => {
                 if !inside {
-                    out.push(Table { title, rows: Vec::new() });
+                    out.push(Table { number: out.len() + 1, title, rows: Vec::new() });
                 }
                 out.iter_mut().last().into_iter().for_each(|t| t.rows.push(cells));
             }
@@ -243,7 +202,6 @@ pub fn compare(data: &Data, t: &Templates, list_: &WordList, file: &[u8], draft:
     let project = &draft.project;
     let document = Document::read(file)?;
     let lines = document.lines();
-    let mask = Mask::new(list_, t, ask.open);
     let phrases = list(&list_.sections);
     let titles: BTreeMap<&str, &str> = t.section_titles().collect();
     for id in list_.sections.keys().chain(list_.reasons.keys()) {
@@ -258,40 +216,64 @@ pub fn compare(data: &Data, t: &Templates, list_: &WordList, file: &[u8], draft:
 
     // Sections and forms.
     let written = |id: &str| draft.sections().any(|s| s.id == id) && !draft.not_written.iter().any(|n| n == id);
+    let whole = |pattern: &String| pattern_of(&format!("^(?:{pattern})$"));
+    let groups = list_.groups.iter().map(whole).collect::<Result<Vec<_>, _>>()?;
+    let mut item_words = list(&list_.items);
+    item_words.extend(t.library.items.iter().map(|i| (i.id.clone(), plain(&i.name))));
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut in_forms = false;
     let mut place_of: BTreeSet<String> = BTreeSet::new();
-    let mut now: Vec<&str> = Vec::new();
-    for l in &lines {
+    let mut now: Vec<&str> = vec!["cover"];
+    // The text of the RFP without its forms, and without titles that have nothing under them.
+    let mut body = String::new();
+    let mut number = 0;
+    for (i, l) in lines.iter().enumerate() {
         match l {
-            Line::Title { text, sure } => {
+            Line::Title { text, sure } if !plain(text).is_empty() => {
+                number += 1;
+                let name = show(ask.open, format!("Title {number}"), text);
+                let mut aside = |reason: String| out.aside.push(Named { name: name.clone(), reason });
                 let ids = known(&phrases, text);
-                if plain(text).is_empty() {
-                    continue;
+                let is_annexure = plain(text).starts_with("annexure ");
+                if *sure && is_annexure {
+                    in_forms = true;
+                } else if *sure && !ids.is_empty() {
+                    in_forms = ids.iter().all(|id| is_form(id));
                 }
-                let group = list_.groups.iter().any(|g| place(&plain(text), &plain(g)).is_some());
-                in_forms |= ids.iter().any(|id| is_form(id));
+                if !in_forms && matches!(lines.get(i + 1), Some(Line::Text(_) | Line::Row(_))) {
+                    body += &format!("{text}\n");
+                }
                 if !ids.is_empty() {
                     now = ids.clone();
                     seen.extend(ids);
-                } else if group {
-                    out.groups += 1;
-                } else if seen.is_empty() {
-                    // What stands before the first section is the cover.
-                    now = vec!["cover"];
-                } else if known(&list(&list_.items), text).is_empty() {
-                    let near = titles.iter().find(|(id, n)| is_form(id) == in_forms && share_a_word(n, text)).map(|(_, n)| n);
+                } else if groups.iter().any(|g| g.is_match(&plain(text))) {
+                    aside("It only stands above other sections.".into());
+                } else if seen.is_empty() && !*sure {
+                    aside("It stands on the cover.".into());
+                } else {
+                    now = Vec::new();
+                    let near = titles.iter().find(|(id, n)| is_form(id) == in_forms && share_a_word(list_, n, text)).map(|(_, n)| n);
                     let to = if in_forms { &mut out.forms } else { &mut out.sections };
-                    let name = mask.show(text);
-                    match near {
-                        Some(n) => to.by_hand.push(Named { name, reason: format!("It may be the same as \"{n}\".") }),
+                    match (near, first(&item_words, text)) {
+                        (Some(n), _) => to.by_hand.push(Named { name, reason: format!("It may be the same as \"{n}\".") }),
+                        (_, Some(_)) => to.by_hand.push(Named { name, reason: "It names an item of the library.".into() }),
                         _ if *sure => to.only_final.push(Named { name, reason: "Nivid has no section like this.".into() }),
                         _ => to.by_hand.push(Named { name, reason: "It may be a title, or only bold text.".into() }),
                     }
                 }
             }
-            Line::Row(_) => place_of.extend(now.iter().map(|s| s.to_string())),
-            Line::Text(_) => {}
+            Line::Title { .. } => {}
+            Line::Row(cells) => {
+                place_of.extend(now.iter().map(|s| s.to_string()));
+                if !in_forms {
+                    body += &(cells.join(" | ") + "\n");
+                }
+            }
+            Line::Text(text) => {
+                if !in_forms {
+                    body += &format!("{text}\n");
+                }
+            }
         }
         let words = match l {
             Line::Title { text, .. } | Line::Text(text) => count(text),
@@ -299,9 +281,7 @@ pub fn compare(data: &Data, t: &Templates, list_: &WordList, file: &[u8], draft:
         };
         out.words_final[usize::from(in_forms)] += words;
     }
-    if !seen.is_empty() {
-        seen.insert("cover");
-    }
+    seen.insert("cover");
     let studied: Vec<&str> = ask.studied.iter().map(String::as_str).filter(|id| !seen.contains(id) && titles.contains_key(id)).collect();
     for id in &studied {
         let to = if is_form(id) { &mut out.forms } else { &mut out.sections };
@@ -332,20 +312,14 @@ pub fn compare(data: &Data, t: &Templates, list_: &WordList, file: &[u8], draft:
     out.tables.only_nivid = ours.difference(&place_of).map(|id| title(id)).collect();
     out.tables.only_final = place_of.difference(&ours).map(|id| Named { name: title(id), reason: if written(id) { "Nivid has text here." } else { "Nivid has no text for it in this draft." }.into() }).collect();
 
-    items(&mut out, t, list_, &lines, project, &mask)?;
+    items(&mut out, t, list_, &lines, project, &item_words, ask.open)?;
 
-    // Kinds of condition.
-    let (theirs, ours) = (document.text(), draft.text());
+    // Kinds of condition. A title counts only if there is text under it.
+    let ours = draft.sections().filter(|s| !is_form(&s.id) && s.id != "contents" && written(&s.id)).flat_map(|s| std::iter::once(&s.title).chain(&s.body)).cloned().collect::<Vec<_>>().join("\n");
     for c in &list_.conditions {
-        let has = |text: &str| -> Result<bool, String> {
-            for p in &c.any {
-                if Regex::new(&format!("(?i){p}")).map_err(|e| format!("The word list, {}: {e}", c.label))?.is_match(text) {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        };
-        match (has(theirs)?, has(&ours)?) {
+        let any = c.any.iter().map(|p| pattern_of(p)).collect::<Result<Vec<_>, _>>()?;
+        let has = |text: &str| any.iter().any(|p| p.is_match(text));
+        match (has(&body), has(&ours)) {
             (true, true) => out.conditions.both.push(c.label.clone()),
             (true, false) => out.conditions.only_final.push(Named { name: c.label.clone(), reason: String::new() }),
             (false, true) => out.conditions.only_nivid.push(c.label.clone()),
@@ -353,14 +327,23 @@ pub fn compare(data: &Data, t: &Templates, list_: &WordList, file: &[u8], draft:
         }
     }
 
-    for f in check_document(data, Some(project), theirs)? {
+    for f in check_document(data, Some(project), document.text())? {
         *out.findings.entry(f.rule).or_default() += 1;
     }
     Ok(out)
 }
 
-fn items(out: &mut Comparison, t: &Templates, list_: &WordList, lines: &[Line], project: &Project, mask: &Mask) -> Result<(), String> {
-    let mut phrases = list(&list_.items);
+fn pattern_of(pattern: &str) -> Result<Regex, String> {
+    Regex::new(&format!("(?i){pattern}")).map_err(|e| format!("The word list, {pattern}: {e}"))
+}
+
+/// A line of a specification in the RFP.
+struct Asked {
+    at: String,
+    cells: Vec<String>,
+}
+
+fn items(out: &mut Comparison, t: &Templates, list_: &WordList, lines: &[Line], project: &Project, phrases: &[(String, String)], open: bool) -> Result<(), String> {
     for id in list_.items.keys() {
         if !t.library.items.iter().any(|i| i.id == *id) {
             return Err(format!("The word list names the item {id}, which is not in the library."));
@@ -372,45 +355,51 @@ fn items(out: &mut Comparison, t: &Templates, list_: &WordList, lines: &[Line], 
             return Err(format!("The word list names the line {p} of {id}, which is not in the library."));
         }
     }
-    phrases.extend(t.library.items.iter().map(|i| (i.id.clone(), plain(&i.name))));
     let elsewhere = list(&list_.elsewhere);
     let name = |id: &str| t.library.items.iter().find(|i| i.id == id).map_or(id, |i| i.name.as_str()).to_string();
     let ours: Vec<&str> = project.specifications.values().filter_map(|s| s.item.as_deref()).collect();
 
     // The specifications of the RFP: an item can have more than one.
-    let mut theirs: BTreeMap<&str, Vec<Vec<String>>> = BTreeMap::new();
+    let mut theirs: BTreeMap<&str, Vec<Vec<Asked>>> = BTreeMap::new();
     let all = tables(lines);
     let is_schedule = |t: &&Table| place(&plain(t.title), "specification").is_some();
+    let no_item = |at: String, text: &str| Named { name: show(open, at, text), reason: "It names no item of the library.".into() };
     for table in all.iter().filter(is_schedule) {
-        let of_table = first(&phrases, table.title);
-        let mut item = None;
+        let of_table = first(phrases, table.title);
+        let mut item = of_table;
+        let mut lines: BTreeMap<&str, Vec<Asked>> = of_table.into_iter().map(|id| (id, Vec::new())).collect();
         // The first row holds the names of the columns.
-        for row in table.rows.iter().skip(1) {
+        for (n, row) in table.rows.iter().enumerate().skip(1) {
             let cells = name_of(row);
-            // One table can hold several items, each with its name in a cell.
-            let starts = row.first().is_some_and(|c| c.contains(|x: char| x.is_ascii_digit()));
-            let own = phrases.iter().filter(|_| starts).find(|(_, p)| cells.iter().any(|c| plain(c) == *p)).map(|(id, _)| id.as_str());
-            let next = own.or(if starts || item.is_none() { of_table.or(item) } else { item });
-            let Some(id) = next else { continue };
-            let rows = theirs.entry(id).or_default();
-            if rows.is_empty() || (item != next && own == next && of_table != next) || (of_table == next && item.is_none()) {
-                rows.push(Vec::new());
+            let at = format!("Table {}, line {}", table.number, n + 1);
+            if row.first().is_some_and(|c| c.contains(|x: char| x.is_ascii_digit())) {
+                // One table can hold several items, each with its name in a cell.
+                let own = phrases.iter().find(|(_, p)| cells.iter().any(|c| plain(c) == *p)).map(|(id, _)| id.as_str());
+                let next = own.or(of_table);
+                // A line on certificates, for example, belongs to the item before it.
+                if next.is_some() || best(&elsewhere, &cells.join(" ")).is_none() {
+                    item = next;
+                }
             }
-            item = next;
-            let last = rows.len() - 1;
-            if let Some(name) = cells.last() {
-                rows[last].push(if cells.len() > 1 && best(&list(list_.parameters.get(id).unwrap_or(&Phrases::new())), name).is_some() { name.to_string() } else { cells.join(" ") });
+            match item {
+                Some(id) if !cells.is_empty() => lines.entry(id).or_default().push(Asked { at, cells: cells.iter().map(|c| c.to_string()).collect() }),
+                None => out.items.by_hand.push(no_item(at, &cells.join(" "))),
+                _ => {}
             }
         }
-        if item.is_none() {
-            out.items.only_final.push(Named { name: mask.show(table.title), reason: "The library has no item like this.".into() });
+        for (id, lines) in lines {
+            theirs.entry(id).or_default().push(lines);
         }
     }
     // An item can stand in the supply list only.
     let supply = list(&list_.sections).into_iter().filter(|(id, _)| id == "supply_list").collect::<Vec<_>>();
-    for row in all.iter().filter(|t| !known(&supply, t.title).is_empty()).flat_map(|t| t.rows.iter().skip(1)) {
-        if let Some(id) = first(&phrases, &name_of(row).join(" ")) {
-            theirs.entry(id).or_default();
+    for table in all.iter().filter(|t| !known(&supply, t.title).is_empty()) {
+        for (n, row) in table.rows.iter().enumerate().skip(1) {
+            let text = name_of(row).join(" ");
+            match first(phrases, &text) {
+                Some(id) => drop(theirs.entry(id).or_default()),
+                None => out.items.by_hand.push(no_item(format!("Table {}, line {}", table.number, n + 1), &text)),
+            }
         }
     }
     for (id, tables) in &theirs {
@@ -433,18 +422,22 @@ fn items(out: &mut Comparison, t: &Templates, list_: &WordList, lines: &[Line], 
         let mut sides = Sides::default();
         let mut matched: BTreeSet<&str> = BTreeSet::new();
         let own = phrases.iter().filter(|(i, _)| i == id).map(|(_, p)| p.as_str()).collect::<Vec<_>>();
-        for row in rows {
-            let found = known(&words, row);
-            if !found.is_empty() {
+        for Asked { at, cells } in rows {
+            let text = cells.join(" ");
+            let last = cells.last().map_or("", String::as_str);
+            let found = known(&words, last);
+            let mut by_hand = |reason: String| sides.by_hand.push(Named { name: show(open, at.clone(), &text), reason });
+            let like = |p: &&&crate::Parameter| known(&words, &text).contains(&p.id.as_str()) || share_a_word(list_, &p.label, &text);
+            if cells.iter().any(|c| own.contains(&plain(c).as_str())) && cells.len() == 1 {
+                by_hand("It has the name of the item. Its value may hold several lines.".into());
+            } else if !found.is_empty() {
                 matched.extend(found);
-            } else if let Some(where_) = best(&elsewhere, row) {
-                sides.by_hand.push(Named { name: mask.show(row), reason: where_.to_string() });
-            } else if own.contains(&plain(row).as_str()) {
-                // Only the name of the item.
-            } else if let Some(p) = params.iter().find(|p| share_a_word(&p.label, row)) {
-                sides.by_hand.push(Named { name: mask.show(row), reason: format!("It may be the same as \"{}\".", p.label) });
+            } else if let Some(where_) = best(&elsewhere, &text) {
+                by_hand(where_.to_string());
+            } else if let Some(p) = params.iter().find(like) {
+                by_hand(format!("It may be the same as \"{}\".", p.label));
             } else {
-                sides.only_final.push(Named { name: mask.show(row), reason: "The library does not ask for it.".into() });
+                sides.only_final.push(Named { name: show(open, at.clone(), &text), reason: "The library does not ask for it.".into() });
             }
         }
         for p in params {
@@ -462,24 +455,26 @@ fn items(out: &mut Comparison, t: &Templates, list_: &WordList, lines: &[Line], 
 
 impl Comparison {
     pub fn markdown(&self) -> String {
-        let mut out = format!("# {}: the finished RFP and the draft of Nivid\n\nStructure only, not wording. \"…\" stands for words of the RFP that are not shown.\n\n", self.label);
-        out += "| | Both | Only the RFP | Only Nivid | To be checked by hand |\n| --- | --- | --- | --- | --- |\n";
-        let mut row = |name: &str, s: [usize; 4]| out += &format!("| {name} | {} | {} | {} | {} |\n", s[0], s[1], s[2], s[3]);
-        let size = |s: &Sides| [s.both.len() + s.without_title.len(), s.only_final.len(), s.only_nivid.len(), s.by_hand.len()];
+        let mut out = format!("# {}: the finished RFP and the draft of Nivid\n\nStructure only, not wording. Titles, tables and lines of the RFP are counted from its start.\n\n", self.label);
+        out += "| | Both | Found by the study only | Only the RFP | Only Nivid | To be checked by hand |\n| --- | --- | --- | --- | --- | --- |\n";
+        let mut row = |name: &str, s: [usize; 5]| out += &format!("| {name} | {} | {} | {} | {} | {} |\n", s[0], s[1], s[2], s[3], s[4]);
+        let size = |s: &Sides| [s.both.len(), s.without_title.len(), s.only_final.len(), s.only_nivid.len(), s.by_hand.len()];
         row("Sections", size(&self.sections));
         row("Forms", size(&self.forms));
         row("Items", size(&self.items));
-        let all = self.parameters.values().map(size).fold([0; 4], |a, b| std::array::from_fn(|i| a[i] + b[i]));
+        let all = self.parameters.values().map(size).fold([0; 5], |a, b| std::array::from_fn(|i| a[i] + b[i]));
         row("Parameters of the items that both have", all);
         row("Sections with a table", size(&self.tables));
         row("Kinds of condition", size(&self.conditions));
         out += &format!("\n- Words, body and forms: {} and {} in the RFP, {} and {} in the draft.\n", self.words_final[0], self.words_final[1], self.words_nivid[0], self.words_nivid[1]);
-        out += &format!("- Open questions in the draft: {}.\n- Titles in the RFP that only group others: {}.\n", self.questions, self.groups);
+        out += &format!("- Open questions in the draft: {}.\n- Titles in the RFP that are no section: {}.\n", self.questions, self.aside.len());
         let found: Vec<String> = self.findings.iter().map(|(id, n)| format!("{id}: {n}")).collect();
         out += &format!("- Points that Nivid raises on the RFP itself: {}.\n", if found.is_empty() { "none".into() } else { found.join(", ") });
         for (name, s) in [("Sections", &self.sections), ("Forms", &self.forms), ("Items", &self.items), ("Sections with a table", &self.tables), ("Kinds of condition", &self.conditions)] {
             out += &s.markdown(name);
         }
+        out += "\n## Titles in the RFP that are no section\n\n";
+        out.extend(self.aside.iter().map(|n| format!("- {}: {}\n", n.name, n.reason)));
         for (item, s) in &self.parameters {
             out += &s.markdown(&format!("Parameters: {item}"));
         }
