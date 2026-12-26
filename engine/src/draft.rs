@@ -649,9 +649,6 @@ pub struct Draft {
     pub missing: Vec<MissingSlot>,
     /// Every value that the draft shows, with its origin.
     pub filled: Vec<FilledValue>,
-    /// Only the answers from the profile. The record of the Word file keeps them.
-    #[serde(skip)]
-    pub usual: serde_json::Value,
     /// The project with the usual answers of the profile. The checks of the document need it.
     #[serde(skip)]
     pub project: Project,
@@ -1459,7 +1456,7 @@ fn rule_refs(data: &Data, resolved: &precedence::Resolved, ids: &[String]) -> Ve
     out
 }
 
-static DAY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})\s*$").expect("valid pattern"));
+static DAY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(?:(\d{1,2})[./-](\d{1,2})[./-](\d{4})|(\d{4})[./-](\d{1,2})[./-](\d{1,2}))\s*$").expect("valid pattern"));
 
 /// Notes where an answer typed for a blank does not agree with the field that also gives it.
 fn contradictions(t: &Templates, filler: &mut Filler) {
@@ -1468,7 +1465,10 @@ fn contradictions(t: &Templates, filler: &mut Filler) {
         let From::Known(k @ (Known::BidDate | Known::PlaceCount)) = slot.from else { continue };
         let (Ok(Some(typed)), Some(known)) = (filler.entered(slot), filler.known(k, slot)) else { continue };
         let same = match (k, DAY.captures(&typed)) {
-            (Known::BidDate, Some(d)) => format!("{:0>2}.{:0>2}.{}", &d[1], &d[2], &d[3]) == known,
+            (Known::BidDate, Some(d)) => {
+                let part = |a: usize, b: usize| d.get(a).or(d.get(b)).map_or("", |m| m.as_str());
+                format!("{:0>2}.{:0>2}.{}", part(1, 6), part(2, 5), part(3, 4)) == known
+            }
             // A date in words is not compared.
             (Known::BidDate, None) => true,
             _ => typed == known,
@@ -1562,7 +1562,6 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         parts: Vec::new(),
         missing: Vec::new(),
         filled: Vec::new(),
-        usual: filled.usual.clone(),
         project: p.clone(),
         not_written: Vec::new(),
         not_confirmed: Vec::new(),

@@ -74,8 +74,8 @@ pub struct Record {
     file: String,
     kind: Option<String>,
     project: Option<serde_json::Value>,
-    /// Answers that the draft took from the department profile. A project file that is given later
-    /// does not have them, so they are filled in again.
+    /// What the draft took from the department profile. A project file that is given later does not
+    /// have it, so it is filled in again.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub usual: serde_json::Value,
     pub points: Vec<Point>,

@@ -228,8 +228,6 @@ pub(crate) struct Filled {
     pub project: Project,
     /// Blanks that the profile has filled.
     pub from_profile: BTreeSet<String>,
-    /// Only the answers from the profile, in the shape of a project. Null: none.
-    pub usual: Value,
     pub notes: Vec<String>,
 }
 
@@ -286,7 +284,22 @@ fn is_empty(v: &Value) -> bool {
     }
 }
 
-/// Fills the gaps of a project with answers that a draft took from the profile. A later check of
+/// What a draft has filled in: all that the project has and its file does not. Null: nothing.
+pub fn filled_in(file: &Value, project: &Project) -> Value {
+    fn more(file: &Value, all: &Value) -> Value {
+        match (file, all) {
+            (Value::Object(f), Value::Object(a)) => {
+                let new: serde_json::Map<_, _> = a.iter().map(|(k, v)| (k.clone(), more(f.get(k).unwrap_or(&Value::Null), v))).filter(|(_, v)| !is_empty(v)).collect();
+                if new.is_empty() { Value::Null } else { new.into() }
+            }
+            _ if is_empty(file) => all.clone(),
+            _ => Value::Null,
+        }
+    }
+    more(file, &json!(project))
+}
+
+/// Fills the gaps of a project with what a draft took from the profile. A later check of
 /// that draft then sees what the draft saw.
 pub(crate) fn complete(p: &Project, usual: &Value) -> Result<Project, String> {
     fn gaps(into: &mut Value, from: &Value) {
@@ -350,8 +363,7 @@ static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d\b")
 
 /// Fills in the usual answers where the project gives none. The checks then see them as if they were typed.
 pub(crate) fn fill(t: &Templates, p: &Project, profile: Option<&Profile>) -> Result<Filled, String> {
-    let mut out = Filled { project: p.clone(), from_profile: BTreeSet::new(), usual: Value::Null, notes: Vec::new() };
-    let mut only = blank_project();
+    let mut out = Filled { project: p.clone(), from_profile: BTreeSet::new(), notes: Vec::new() };
     if p.om_months == Some(0) {
         out.project.om_after_warranty = None;
         if let Some(m) = &mut out.project.modules {
@@ -373,23 +385,11 @@ pub(crate) fn fill(t: &Templates, p: &Project, profile: Option<&Profile>) -> Res
             continue;
         }
         put(&mut out.project, slot, value)?;
-        put(&mut only, slot, value)?;
         out.from_profile.insert(id.clone());
         let words = value.to_string();
         if let Some(year) = YEAR.find(&words).filter(|_| slot.unit.is_none()) {
             out.notes.push(format!("{}: the usual answer names the year {}. Check that it still holds.", slot.label, year.as_str()));
         }
-    }
-    if !out.from_profile.is_empty() {
-        let (terms, document) = (json!(only.terms), json!(only.document));
-        let mut kept = json!({});
-        for k in ["contract", "payment_days", "bid_validity_days", "milestones", "main_place"].into_iter().filter(|k| !is_empty(&terms[*k])) {
-            kept["terms"][k] = terms[k].clone();
-        }
-        if !is_empty(&document["values"]) {
-            kept["document"]["values"] = document["values"].clone();
-        }
-        out.usual = kept;
     }
     Ok(out)
 }

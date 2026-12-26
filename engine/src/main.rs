@@ -93,7 +93,7 @@ enum Cmd {
         /// The project file, to compare its figures with the text and to know the buyer
         #[arg(long)]
         project: Option<PathBuf>,
-        /// Department profile (JSON), if the draft was made with one
+        /// Department profile (JSON), if the draft was made with one. What the draft took from it before is in the record
         #[arg(long, requires = "project")]
         profile: Option<PathBuf>,
     },
@@ -110,7 +110,7 @@ enum Cmd {
         /// The project file, to compare its figures with the text and to check its terms
         #[arg(long)]
         project: Option<PathBuf>,
-        /// Department profile (JSON), if the draft was made with one
+        /// Department profile (JSON), if the draft was made with one. What the draft took from it before is in the record
         #[arg(long, requires = "project")]
         profile: Option<PathBuf>,
         /// The record that Nivid saved with the copy. Not needed if it is still beside the copy
@@ -156,7 +156,7 @@ struct Returned {
     /// The project file. Without it, the project of the review is used
     #[arg(long)]
     project: Option<PathBuf>,
-    /// Department profile (JSON), if the draft was made with one
+    /// Department profile (JSON), if the draft was made with one. What the draft took from it before is in the record
     #[arg(long, requires = "project")]
     profile: Option<PathBuf>,
 }
@@ -219,11 +219,12 @@ fn write_new(to: &Path, bytes: &[u8]) -> Result<(), String> {
 
 /// The project as the draft saw it, with what the profile fills in.
 fn as_drafted(data: &Data, folder: &Path, project: Option<&Path>, profile: Option<&Path>) -> Option<Project> {
-    let p = load_project(project?);
-    let Some(file) = profile else { return Some(p) };
+    let from = project?;
+    let Some(file) = profile else { return Some(load_project(from)) };
     let templates = Templates::load(data, folder).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
-    let (p, _) = with_profile(data, Some(file), p);
-    Some(with_usual(&templates, &p, &load_profile(data, file)).unwrap_or_else(|e| fail(&e)))
+    let who = load_profile(data, file);
+    let (p, _) = with_profile(data, Some(file), start(data, &templates, from, Some(&who), None, false));
+    Some(with_usual(&templates, &p, &who).unwrap_or_else(|e| fail(&e)))
 }
 
 fn with_returned<T>(data: &Data, folder: &Path, from: &Returned, make: impl FnOnce(&[u8], &word::Options) -> T) -> T {
@@ -274,12 +275,15 @@ fn write_both(to: &Path, file: &[u8], record: &word::Record) {
 }
 
 /// Writes the draft as a Word file that is already reviewed, with its record beside it.
-fn write_draft(data: &Data, t: &Templates, d: &Draft, who: Option<(&Profile, &Path)>, to: &Path) {
+fn write_draft(data: &Data, t: &Templates, d: &Draft, file_of_project: &Path, who: Option<(&Profile, &Path)>, to: &Path) {
     let logo = who.and_then(|(w, file)| w.read_logo(file).unwrap_or_else(|e| fail(&e)));
     let file = word::from_draft(data, t, d, who.map(|(w, _)| w), logo.as_deref()).unwrap_or_else(|e| fail(&e));
     let options = word::Options { kind: Some(&d.kind), project: Some(&d.project), record: None };
     let mut r = word::review(data, &file, &options).unwrap_or_else(|e| fail(&e));
-    r.record.usual = d.usual.clone();
+    // A later review with the project file alone then sees what this draft saw.
+    let text = std::fs::read_to_string(file_of_project).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file_of_project.display())));
+    let typed: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file_of_project.display())));
+    r.record.usual = filled_in(&typed, &d.project);
     write_both(to, &r.file, &r.record);
     println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
     println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(to).display());
@@ -595,7 +599,7 @@ fn main() {
             let (p, notes) = with_profile(&data, profile.as_deref(), start(&data, &templates, &file, who.as_ref(), places.as_deref(), json));
             let d = draft(&data, &templates, &p, who.as_ref()).unwrap_or_else(|e| fail(&e));
             if let Some(to) = word {
-                write_draft(&data, &templates, &d, who.as_ref().zip(profile.as_deref()), &to);
+                write_draft(&data, &templates, &d, &file, who.as_ref().zip(profile.as_deref()), &to);
                 d.notes.iter().for_each(|n| println!("[note] {n}"));
                 print_notes(&notes);
             } else if json {
@@ -665,7 +669,7 @@ fn main() {
         Cmd::Profile { cmd: ProfileCmd::SaveAnswers { file, from, answers } } => {
             let templates = Templates::load(&data, &cli.data).unwrap_or_else(|e| fail(&format!("Cannot load templates: {e}")));
             let mut profile = load_profile(&data, &file);
-            let project = load_project(&from);
+            let project = start(&data, &templates, &from, Some(&profile), None, false);
             let done: Vec<String> = answers.iter().map(|id| match profile.remember(&templates, &project, id) {
                 Ok(true) => format!("{id}: saved in place of the old answer"),
                 Ok(false) => format!("{id}: saved"),

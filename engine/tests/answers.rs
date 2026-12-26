@@ -521,6 +521,8 @@ fn an_answer_that_contradicts_another_field_is_pointed_out() {
     let x = make(&p, Some(&empty_profile()));
     assert!(x.notes.iter().any(|n| n.contains("9") && n.contains("2.")), "{:?}", x.notes);
     assert!(x.notes.iter().any(|n| n.contains("01/01/2020") && n.contains("23.12.2026")), "{:?}", x.notes);
+    p["document"]["values"]["issue_date"] = json!("2020-01-01");
+    assert!(make(&p, Some(&empty_profile())).notes.iter().any(|n| n.contains("2020-01-01")));
     p["document"]["values"]["location_count"] = json!(2);
     p["document"]["values"]["issue_date"] = json!("23-12-2026");
     assert!(!make(&p, Some(&empty_profile())).notes.iter().any(|n| n.contains("Correct one of them")));
@@ -587,6 +589,12 @@ fn a_later_review_does_not_close_a_point_because_the_project_lacks_a_usual_answe
     for name in ["two.nivid.json", "three.nivid.json"] {
         assert_eq!(points(&dir.join(name)), first, "{name}");
     }
+    // An answer that the project gives later wins over the one in the record.
+    let mut later = p.clone();
+    later["terms"]["milestones"] = json!([60, 40]);
+    std::fs::write(dir.join("later.json"), later.to_string()).unwrap();
+    again(&["review", "one.docx", "--project", "later.json", "--out", "four.docx"]);
+    assert!(!points(&dir.join("four.nivid.json")).iter().any(|(_, detail, status)| detail.contains("80%") && status == "pending"));
     // Without a record, the profile supplies them.
     std::fs::write(dir.join("t.txt"), "Payment.").unwrap();
     let typed = {
@@ -598,4 +606,49 @@ fn a_later_review_does_not_close_a_point_because_the_project_lacks_a_usual_answe
     std::fs::write(dir.join("typed.json"), typed.to_string()).unwrap();
     assert_eq!(again(&["check-text", "t.txt", "--type", "turnkey", "--project", "p.json", "--profile", "w.json"]), again(&["check-text", "t.txt", "--type", "turnkey", "--project", "typed.json"]));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_ratio_of_the_profile_and_its_rule_set_count_in_a_later_review() {
+    let mut who = empty_profile();
+    who.ratios.insert("bidder_turnover".into(), 3.0);
+    let p = without(everything(), "/terms/rule_set");
+    let (out, dir) = run(&[("p.json", p.to_string()), ("full.json", everything().to_string()), ("w.json", serde_json::to_string(&who).unwrap())], &["draft", "p.json", "--profile", "w.json", "--word", "one.docx"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    for (n, args) in [vec!["--project", "p.json", "--profile", "w.json"], vec!["--project", "full.json"]].iter().enumerate() {
+        let name = format!("again{n}");
+        let out = Command::new(env!("CARGO_BIN_EXE_nivid-engine")).current_dir(&dir).arg("--data").arg(data_dir()).args(["review", "one.docx", "--out", &format!("{name}.docx")]).args(args).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let state = |file: &str| -> Vec<Value> {
+            let v: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap();
+            v["points"].as_array().unwrap().iter().filter(|x| x["rule"] == "R001").map(|x| x["status"].clone()).collect()
+        };
+        let first = state("one.nivid.json");
+        assert!(!first.is_empty() && first.iter().all(|s| s == "pending"), "{first:?}");
+        assert_eq!(state(&format!("{name}.nivid.json")), first);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_broken_usual_answer_is_named_as_one_of_the_profile_and_stops_the_saving() {
+    let (d, t) = load();
+    let mut who = empty_profile();
+    who.usual_answers.insert("survey_days".into(), json!("soon"));
+    assert!(draft(&d, &t, &serde_json::from_value(everything()).unwrap(), Some(&who)).unwrap_err().starts_with("In the profile: "));
+    let mut p = everything();
+    p["document"]["values"]["helpdesk_hours"] = json!("9 am to 6 pm");
+    let before = serde_json::to_string(&who).unwrap();
+    let (out, dir) = run(&[("p.json", p.to_string()), ("w.json", before.clone())], &["profile", "save-answers", "w.json", "--from", "p.json", "--answer", "helpdesk_hours"]);
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("Nothing was saved"));
+    assert_eq!(std::fs::read_to_string(dir.join("w.json")).unwrap(), before);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn key_dates_with_an_open_part_are_not_listed_as_filled() {
+    let p = without(everything(), "/document/values/query_deadline");
+    let x = make(&p, Some(&empty_profile()));
+    assert!(asked(&x).contains("query_deadline") && !x.filled.iter().any(|f| f.slot == "key_dates"));
+    assert_eq!(filled(&make(&everything(), Some(&empty_profile())), "key_dates").origin, Origin::WorkedOut);
 }

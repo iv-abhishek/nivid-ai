@@ -188,7 +188,7 @@
     {"id": "service_years", "label": "Period of service", "unit": "years", "source": "om_service", "question": "For how many years are services needed?"},
     {"id": "item_specification", "label": "Specifications", "source": "user", "from_items": "specification", "question": "What are the specifications of each item?", "first": true},
     {"id": "standards", "label": "Standards", "source": "user", "from_items": "included", "question": "Which standards must the items meet?", "first": true},
-    {"id": "location_list", "label": "Locations", "source": "place_names", "question": "What are the places, and what goes to each? A table of places answers this at once.", "first": true},
+    {"id": "location_list", "label": "Locations", "source": "place_names", "question": "What are the places, and what goes to each? Give a table of places. A text here fills only the list.", "first": true},
     {"id": "location_quantity", "label": "Quantity at each location", "source": "place_quantities", "question": "What quantity goes to each location?", "asked_as": "location_list", "columns": ["Place", "Item", "Quantity"], "first": true},
     {"id": "price_lines", "label": "Price lines", "source": "user", "from_items": "price", "question": "Which lines must the bidder quote for?", "first": true},
     {"id": "tax_treatment", "label": "Taxes", "source": "user", "question": "How are taxes shown in the price?", "usual": true}
