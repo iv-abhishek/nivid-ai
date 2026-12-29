@@ -167,6 +167,17 @@ impl RuleSet {
         }
     }
 
+    /// Whether the rows of a level bind this buyer. None: the level has nothing to say on this route.
+    pub(crate) fn level_binds(&self, t: &TermTable, c: &Choices, level: u8) -> Option<bool> {
+        let order = match self.government {
+            Government::Central => &t.precedence.central,
+            Government::State => &t.precedence.state,
+        };
+        let step = order.iter().find(|s| s.level == level)?;
+        t.level(level).filter(|l| l.channel.is_none_or(|x| x == c.channel))?;
+        Some(step.force == Force::Binding || (step.force == Force::IfAdopted && self.has_adopted(t, c)))
+    }
+
     /// Whether this buyer must use the portal. None: not known.
     pub(crate) fn must_use_gem(&self, t: &TermTable, c: &Choices) -> Option<&GemMandatory> {
         let g = self.gem_mandatory.as_ref()?;

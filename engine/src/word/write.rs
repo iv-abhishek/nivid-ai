@@ -201,6 +201,7 @@ pub(super) fn pages(data: &Data, rows: &[Row], id: &str) -> String {
     t.help.lines.iter().for_each(|l| out += &line(l));
     out += &title(&t.summary.title, true);
     out += &if rows.is_empty() { line(&t.summary.none) } else { summary(data, rows) };
+    out += &vetting(data, rows);
     let tag = if id.is_empty() { PAGES.to_string() } else { format!("{PAGES}-{id}") };
     // People type at the end of a document. Their words must not land inside the frame.
     format!("<{P}sdt><{P}sdtPr><{P}alias {P}val=\"Nivid\"/><{P}tag {P}val=\"{tag}\"/></{P}sdtPr><{P}sdtContent>{out}</{P}sdtContent></{P}sdt><{P}p/>")
@@ -230,6 +231,17 @@ pub(super) fn table<const N: usize>(widths: [usize; N], head: &[String; N], rows
     )
 }
 
+/// The page of a mark. Word fills in the number when the user updates the field. It must not be told to do
+/// so when the file opens ("dirty"): with many comments on a long document it hangs.
+/// The page marks that Word leaves in a file are not used: they can be pages out.
+fn page(mark: Option<usize>) -> String {
+    let unknown = run("\u{2013}", false);
+    match mark {
+        Some(n) => format!("<{P}fldSimple {P}instr=\" PAGEREF {} \\h \">{unknown}</{P}fldSimple>", bookmark_name(n)),
+        None => unknown,
+    }
+}
+
 fn summary(data: &Data, rows: &[Row]) -> String {
     const LONGEST: usize = 160;
     // In twentieths of a point; together the width of an A4 page with usual margins.
@@ -237,20 +249,31 @@ fn summary(data: &Data, rows: &[Row]) -> String {
     let t = &data.comments;
     let cells = |r: &&Row| {
         let p = r.point;
-        let unknown = run("\u{2013}", false);
-        // Word fills in the number when the user updates the field. It must not be told to do
-        // so when the file opens ("dirty"): with many comments on a long document it hangs.
-        // The page marks that Word leaves in a file are not used: they can be pages out.
-        let page = match r.mark {
-            Some(n) => format!("<{P}fldSimple {P}instr=\" PAGEREF {} \\h \">{unknown}</{P}fldSimple>", bookmark_name(n)),
-            None => unknown,
-        };
         let text = |s: &str| run(s, false);
-        [text(&p.rule), text(t.severity(&p.severity)), page, text(&p.clause), text(&shorten(&p.message, LONGEST)), text(t.status(p.status))]
+        [text(&p.rule), text(t.severity(&p.severity)), page(r.mark), text(&p.clause), text(&shorten(&p.message, LONGEST)), text(t.status(p.status))]
     };
     let mut sorted: Vec<&Row> = rows.iter().collect();
     sorted.sort_by_key(|r| (t.rank(&r.point.severity), r.point.status != Status::Pending));
     table(WIDTHS, &t.summary.columns, sorted.iter().map(cells))
+}
+
+/// The page for the legal cell. It is there only if a legal point of high severity is not settled.
+fn vetting(data: &Data, rows: &[Row]) -> String {
+    const LONGEST: usize = 400;
+    const WIDTHS: [usize; 5] = [1000, 2000, 700, 3000, 2300];
+    let t = &data.comments;
+    let settled = |s: Status| matches!(s, Status::Changed | Status::Deleted | Status::RuleChanged);
+    let points: Vec<&Row> = rows.iter().filter(|r| data.legal.row(&r.point.rule).is_some() && r.point.severity == "high" && !settled(r.point.status)).collect();
+    if points.is_empty() {
+        return String::new();
+    }
+    let cells = |r: &&Row| {
+        let text = |s: &str| run(s, false);
+        let risk = data.legal.row(&r.point.rule).map_or("", |l| &l.risk);
+        [text(&r.point.rule), text(&r.point.clause), page(r.mark), text(&shorten(&format!("{} {risk}", r.point.message), LONGEST)), text("")]
+    };
+    let lines: String = t.legal.lines.iter().map(|l| line(l)).collect();
+    title(&t.legal.title, true) + &lines + &table(WIDTHS, &t.legal.columns, points.iter().map(cells))
 }
 
 fn bookmark_name(n: usize) -> String {

@@ -225,7 +225,7 @@ impl Document {
     fn on_pages(&self, t: &CommentTable, record: Option<&Record>) -> OnPages {
         // Without the record, nothing is known about the words in the summary.
         let written = record.map(|r| &r.pages).filter(|p| !p.is_empty());
-        let texts = || [&t.help.title, &t.summary.title, &t.summary.none].into_iter().chain(&t.help.lines).map(|s| plain(s));
+        let texts = || [&t.help.title, &t.summary.title, &t.summary.none, &t.legal.title].into_iter().chain(&t.help.lines).chain(&t.legal.lines).map(|s| plain(s));
         // Whole paragraphs count, each as often as Nivid wrote it. A heading that an officer
         // types can be the same as a part of Nivid's own words.
         let mut known: HashMap<String, usize> = HashMap::new();

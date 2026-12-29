@@ -97,6 +97,24 @@ enum Cmd {
         #[arg(long, requires = "project")]
         profile: Option<PathBuf>,
     },
+    /// Point out the legal risks in a document's text (plain text file). This is not legal advice
+    Legal {
+        /// The text to look at
+        #[arg(long)]
+        text: PathBuf,
+        /// The project file, to know the buyer, the route and the date
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Department profile (JSON), if the draft was made with one
+        #[arg(long, requires = "project")]
+        profile: Option<PathBuf>,
+        /// Procurement type, e.g. goods or services
+        #[arg(long = "type")]
+        kind: Option<String>,
+        /// The text is only a part of the document, so nothing is said about missing clauses
+        #[arg(long)]
+        part: bool,
+    },
     /// Check a Word file and write a copy with a comment for each finding. Your own file is not changed.
     /// Do the same with the copy after you worked on it, and Nivid sees what you changed, kept or deleted
     Review {
@@ -622,6 +640,26 @@ fn main() {
             }
             f.iter().for_each(print_finding);
             println!("{} finding(s)", f.len());
+        }
+        Cmd::Legal { text, project, profile, kind, part } => {
+            let text = std::fs::read_to_string(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", text.display())));
+            let project = as_drafted(&data, &cli.data, project.as_deref(), profile.as_deref());
+            let mut found = check_text(&data, &text);
+            found.extend(check_document(&data, project.as_ref(), &text).unwrap_or_else(|e| fail(&e)));
+            if let Some(p) = &project {
+                found.extend(check_figures(&data, p, &figures_map(&compute(&data, p))));
+                if p.terms.is_some() {
+                    found.extend(check_terms(&data, p).unwrap_or_else(|e| fail(&e)));
+                }
+            }
+            let context = LegalContext { project: project.as_ref(), kind: kind.as_deref(), whole: !part, findings: &found };
+            let legal = check_legal(&data, &text, &context).unwrap_or_else(|e| fail(&e));
+            for f in &legal {
+                print_finding(f);
+                f.why.iter().for_each(|w| println!("    What can go wrong: {w}"));
+                f.advice.iter().for_each(|a| println!("    Safer wording: {a}"));
+            }
+            println!("{} legal point(s), {} for the legal cell. This is not legal advice.", legal.len(), legal_vetting(&legal).len());
         }
         Cmd::Review { file, out, kind, project, profile, record } => {
             let bytes = read_file(&file);

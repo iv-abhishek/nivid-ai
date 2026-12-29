@@ -19,6 +19,7 @@ mod document;
 mod draft;
 mod intake;
 mod items;
+mod legal;
 mod local;
 mod precedence;
 mod profile;
@@ -31,6 +32,7 @@ pub use document::check_document;
 pub use draft::*;
 pub use intake::*;
 pub use items::*;
+pub use legal::*;
 pub use local::{Binds, FromRow, LocalContent, LocalPolicy, Notified, SupplierClass, local_policy};
 pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, GemMandatory, Government, Layer, Level, Precedence, RuleSet};
 pub use profile::*;
@@ -254,7 +256,7 @@ fn row_prints(json: &str, list: &str) -> BTreeMap<String, u64> {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     let print = |r: &serde_json::Value| {
         let mut row = r.as_object()?.clone();
-        for k in ["verified", "to_check", "why", "advice", "guidance", "message", "label", "source", "reference", "minor", "notes"] {
+        for k in ["verified", "to_check", "why", "advice", "guidance", "message", "label", "source", "reference", "minor", "notes", "risk", "safer_wording", "checked_by_lawyer"] {
             row.remove(k);
         }
         Some((r["id"].as_str()?.to_string(), fingerprint(&serde_json::Value::Object(row).to_string())))
@@ -281,6 +283,8 @@ pub struct Data {
     excluded: BTreeMap<String, Vec<ExcludedClause>>,
     module_ids: Vec<String>,
     document: document::DocumentTable,
+    /// Legal risks. They only add comments of their own.
+    pub legal: LegalTable,
     /// How a finding reads as a Word comment.
     pub comments: CommentTable,
     /// Label of a blank in the templates -> the question to ask for it. Empty without templates.
@@ -386,8 +390,15 @@ impl Data {
         let types = k.types;
         let mut prints = row_prints(&read("rules.json")?, "rules");
         prints.extend(row_prints(&read("terms.json")?, "rows"));
+        prints.extend(row_prints(&read("legal_risks.json")?, "rows"));
+        let legal = {
+            let rules = r.rules.iter().map(|r| r.id.as_str()).collect();
+            let kinds = types.iter().map(|t| t.id.as_str()).collect();
+            let modules = module_ids.iter().map(String::as_str).collect();
+            LegalTable::parse(&read("legal_risks.json")?, &terms, &rules, &kinds, &modules)?
+        };
         let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
-        Ok(Data { prints, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments, questions })
+        Ok(Data { prints, legal, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments, questions })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {

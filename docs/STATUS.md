@@ -8,7 +8,7 @@ Updated by the report-writer agent at the end of every step.
 | TASK-R1 Reference RFP study | merged | [#9](https://github.com/iv-abhishek/nivid-ai/pull/9) | 2026-12-23 |
 | TASK-002 Engine core | done | (on main) | 2026-12-23 |
 | TASK-003 EMD, PBG, payment and RA | waiting for owner (verification) | (on main) | 2026-12-23 |
-| TASK-L1 Legal risk layer | draft merged | [#8](https://github.com/iv-abhishek/nivid-ai/pull/8) | 2026-12-23 |
+| TASK-L1 Legal risk layer | part 1 built, waiting for owner; part 2 planned | [#34](https://github.com/iv-abhishek/nivid-ai/pull/34) | 2026-12-30 |
 | TASK-004 UP outside GeM | merged, waiting for owner (verification) | [#2](https://github.com/iv-abhishek/nivid-ai/pull/2) | 2026-12-23 |
 | TASK-004b UP on GeM follow-ups | merged, waiting for owner (verification) | [#3](https://github.com/iv-abhishek/nivid-ai/pull/3) | 2026-12-23 |
 | TASK-005 Department profile | merged | [#4](https://github.com/iv-abhishek/nivid-ai/pull/4) | 2026-12-23 |
