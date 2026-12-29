@@ -1,6 +1,8 @@
 # TASK-L1 — Legal risk layer
 
-**Status: draft, updated 23.12.2026 with the owner's decisions from pull request #5. Nothing is built. It waits for the owner's approval.**
+**Status: part 1 built, 30.12.2026. It waits for the owner. Part 2 (seat and courts, tests 17 to 24, LEG-15) comes next.**
+
+**Changed while building part 1:** the seed table below is the first plan. The rows that hold are in `data/legal_risks.json` and in the [verification sheet](../verify/TASK-L1.md). LEG-01 waits for its judgment. LEG-02 is split into LEG-02 (outside GeM) and LEG-17 (on GeM). LEG-03 is advisory. LEG-16 (an officer of the purchaser as arbitrator) is new. The [report](../reports/legal-risk-2026-12-30.md) gives the reasons.
 
 **Goal:** for a clause that Nivid suggests or checks, also tell the person preparing the RFP what could go wrong legally, why, what safer wording looks like, and the source. This protects the officers who prepare the RFP.
 

@@ -20,7 +20,8 @@
    "Such disputes shall be referred to an Arbitral Tribunal.",
    "Disputes that are not settled in 30 days shall be referred to arbitration.",
    "Disputes are settled in accordance with the Arbitration and Conciliation Act, 1996.",
-   "All disputes shall be\nreferred to arbitration."
+   "All disputes shall be\nreferred to arbitration.",
+   "All disputes are referred to arbitration by an arbitrator approved by both sides."
   ],
   "safe": [
    "Disputes with a value of less than Rs. 10 crore shall be referred to arbitration.",
@@ -28,7 +29,8 @@
    "The courts decide all disputes.",
    "No dispute shall be referred to arbitration.",
    "All disputes shall be decided by the courts and not by arbitration.",
-   "Disputes are referred to arbitration.\nThis holds only for disputes below Rs. 10 crore."
+   "Disputes are referred to arbitration.\nThis holds only for disputes below Rs. 10 crore.",
+   "Disputes of value less than ten crore rupees shall be referred to arbitration."
   ]
  },
  "LEG-03": {
@@ -113,7 +115,16 @@
    "The firm may be black listed.",
    "The firm may be black-listed.",
    "The firm will be banned from future tenders.",
-   "The firm shall be\nblacklisted for 3 years."
+   "The firm shall be\nblacklisted for 3 years.",
+   "The firm shall be blacklisted immediately, and no opportunity of hearing shall be given.",
+   "The bidder shall be blacklisted. No show cause notice will be issued.",
+   "The firm shall be blacklisted and no time will be given to reply.",
+   "The firm shall be blacklisted. The purchaser is not bound to issue a show cause notice.",
+   "The firm shall be blacklisted.\nBidders get time to reply to pre-bid queries.",
+   "The purchaser may, at its discretion, blacklist the firm.",
+   "The Contractor shall be suspended and blacklisted.",
+   "Blacklisting of the bidder for three years.",
+   "A bidder that backs out will be debarred for two years and not be considered for other bids."
   ],
   "safe": [
    "The bidder must not be blacklisted by any department.",
@@ -126,7 +137,12 @@
    "Bidders that may be debarred by the Government of India on the bid date are not eligible.",
    "A bidder will be debarred only after it has been given time to reply.",
    "A bidder shall not be debarred for this reason alone.",
-   "Before blacklisting, the purchaser sends a written notice. It says that blacklisting is planned, gives the reasons and allows time to reply."
+   "Before blacklisting, the purchaser sends a written notice. It says that blacklisting is planned, gives the reasons and allows time to reply.",
+   "No firm shall be blacklisted without a hearing.",
+   "The firm may be blacklisted, but only after it has been heard.",
+   "The purchaser has no power to blacklist a bidder.",
+   "The bidder declares any action for blacklisting pending against it.",
+   "The firm may be blacklisted. It gets a notice and has 15 days' time to reply to the notice."
   ]
  },
  "LEG-06": {
@@ -172,7 +188,16 @@
    "Payment is made within 8 weeks.",
    "Bills shall be cleared within 60 days.",
    "The balance 10% is released within 90 days.",
-   "The purchaser pays the contractor within 60 days."
+   "The purchaser pays the contractor within 60 days.",
+   "Payment is made within 90 days.\nMSEs are exempt from payment of EMD of Rs. 45 lakh.",
+   "Payment is made within 90 days. Micro enterprises are exempt from paying EMD, and bids are valid for 30 days.",
+   "Payment will be released within 60 days.\nMSE bidders pay no tender fee within 15 days.",
+   "Payment shall be made in 90 days after submission of the performance guarantee.",
+   "Payment shall be made within 60 days of the bill, and the security deposit is kept until the end.",
+   "Payment is made not later than 60 days from acceptance.",
+   "100% of the price is paid 90 days after installation.",
+   "The credit period is 60 days.",
+   "Payment shall be released within\n75 days of installation."
   ],
   "safe": [
    "Payment is made within 30 days.",
@@ -183,7 +208,13 @@
    "The EMD is paid back within 60 days of the award.",
    "Payment is made on supply completed within 60 days of the order.",
    "The purchaser releases the performance security within 60 days of completion.",
-   "Payment is made within 60 days of acceptance. Micro and small enterprises are paid by the date agreed in writing, and never later than 45 days from acceptance or deemed acceptance. With no agreed date, they are paid within 15 days."
+   "Payment is made within 60 days of acceptance. Micro and small enterprises are paid by the date agreed in writing, and never later than 45 days from acceptance or deemed acceptance. With no agreed date, they are paid within 15 days.",
+   "Payment shall in no case be made after 60 days.",
+   "If payment is not made within 60 days, the contractor may stop the work.",
+   "The electricity bills are paid by the contractor within 60 days.",
+   "The balance quantity shall be cleared within 60 days.",
+   "Payment is made within 60 days.\nPayment to MSEs is made within 45 days.",
+   "Payment is made within 60 days.\nMicro and small enterprises shall be paid within 30 days."
   ],
   "safe_project": {
    "value_cr": 5.0,
@@ -258,7 +289,12 @@
    "Clarifications are sent to the concerned bidder.\n\nThe corrigendum is on the portal.",
    "Clarifications are emailed to the concerned bidder.",
    "The reply is furnished to the bidder concerned.",
-   "Answers are given only to those bidders who attended."
+   "Answers are given only to those bidders who attended.",
+   "Clarifications will be sent to the concerned bidder. They will not be published.",
+   "Clarifications will be sent to the concerned bidder and not to all bidders.",
+   "Replies to queries shall be sent to the respective bidders only.",
+   "The purchaser will reply to the concerned bidder only.",
+   "Changes in the specification will be intimated to the concerned bidder."
   ],
   "safe": [
    "Clarifications are published for all bidders.",
@@ -267,7 +303,11 @@
    "Reply to the show cause notice is communicated to the concerned firm.",
    "Clarifications will be sent to the concerned bidder during technical evaluation, about its own bid.",
    "Replies are not sent to the concerned bidder alone.",
-   "Changes, and answers that affect the terms, are published for all bidders in the same way as the bid document."
+   "Changes, and answers that affect the terms, are published for all bidders in the same way as the bid document.",
+   "The letter of award is issued only to the bidder that wins.",
+   "The purchaser returns the EMD only to the bidder who paid it.",
+   "The reasons for rejection are given only to the concerned bidder.",
+   "The reply to the grievance is given to the concerned bidder."
   ]
  },
  "LEG-11": {
@@ -294,7 +334,8 @@
    "The department may reject all bids without assigning any reason. It records the reasons in the file.",
    "No bid shall be rejected without giving any reason.",
    "The bidder cannot withdraw its bid without giving any reason.",
-   "The purchaser may reject any or all bids on the grounds in the rules. It records the reasons in the file and tells a bidder who asks."
+   "The purchaser may reject any or all bids on the grounds in the rules. It records the reasons in the file and tells a bidder who asks.",
+   "The contractor shall not terminate the contract without giving reasons."
   ]
  },
  "LEG-12": {
@@ -396,7 +437,16 @@
    "The dispute is referred to the sole arbitration of the Principal Secretary.",
    "The decision of the Commissioner, as sole arbitrator, is final and binding.",
    "The sole arbitrator shall be nominated from the officers of the department.",
-   "The Director shall be the sole arbitrator and the award shall not be questioned."
+   "The Director shall be the sole arbitrator and the award shall not be questioned.",
+   "The Director shall be the sole arbitrator and the bidder waives any objection to this in writing now.",
+   "The Director shall be the sole arbitrator.\nThe EMD is waived for startups, in writing.",
+   "The Registrar shall be the sole arbitrator and no other arbitrator shall be appointed.",
+   "Disputes are referred to the Managing Director, who shall be the sole arbitrator.",
+   "An officer of the department shall be appointed as the sole arbitrator.",
+   "Disputes shall be referred to the Principal Secretary for arbitration, whose award is final.",
+   "The Dean shall be the sole arbitrator.",
+   "The Head of the Institute shall be the arbitrator.",
+   "The sole arbitrator shall be an officer of the department."
   ],
   "safe": [
    "The arbitrator has no tie to either side.",
@@ -407,7 +457,10 @@
    "The purchaser and the contractor agree on a person to be the arbitrator.",
    "Both sides appoint the sole arbitrator together.",
    "The Director shall be the sole arbitrator only if both sides expressly waive the objection in writing after the dispute has arisen.",
-   "The arbitrator is independent and has no tie to either side."
+   "The arbitrator is independent and has no tie to either side.",
+   "The arbitrator shall be an engineer with ten years of practice.",
+   "The purchaser may choose arbitration by an authority such as the Indian Council of Arbitration.",
+   "A former secretary will be the arbitrator, chosen by both sides."
   ]
  },
  "LEG-17": {
@@ -431,7 +484,8 @@
    "Such disputes shall be referred to an Arbitral Tribunal.",
    "Disputes that are not settled in 30 days shall be referred to arbitration.",
    "Disputes are settled in accordance with the Arbitration and Conciliation Act, 1996.",
-   "All disputes shall be\nreferred to arbitration."
+   "All disputes shall be\nreferred to arbitration.",
+   "All disputes are referred to arbitration by an arbitrator approved by both sides."
   ],
   "safe": [
    "Disputes with a value of less than Rs. 10 crore shall be referred to arbitration.",
@@ -439,7 +493,8 @@
    "The courts decide all disputes.",
    "No dispute shall be referred to arbitration.",
    "All disputes shall be decided by the courts and not by arbitration.",
-   "Disputes are referred to arbitration.\nThis holds only for disputes below Rs. 10 crore."
+   "Disputes are referred to arbitration.\nThis holds only for disputes below Rs. 10 crore.",
+   "Disputes of value less than ten crore rupees shall be referred to arbitration."
   ]
  }
 }

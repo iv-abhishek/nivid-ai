@@ -351,7 +351,9 @@ fn goes_on(line: &str, next: &str) -> bool {
     let (line, next) = (line.trim_end(), next.trim_start());
     let marker = next.find([')', '.']).is_some_and(|n| n <= 4 && !next[..n].contains(' '));
     let ended = line.is_empty() || line.ends_with(['.', ';', ':', '|', '!', '?']);
-    line.len() < LONGEST && !ended && !marker && !next.contains('|') && next.starts_with(char::is_lowercase)
+    // "within / 75 days", but not a heading with a figure under it.
+    let number = next.starts_with(|c: char| c.is_ascii_digit()) && line.rsplit(' ').next().is_some_and(|w| w.chars().all(char::is_lowercase));
+    line.len() < LONGEST && !ended && !marker && !next.contains('|') && (next.starts_with(char::is_lowercase) || number)
 }
 
 /// The sentences of a line. The full stop of "Rs. 5" or "No. 7" does not end one.
