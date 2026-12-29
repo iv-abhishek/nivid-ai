@@ -2,6 +2,8 @@
 
 Nivid rebuilt S5 (computer lab, large) and S8 (smart class) from the 20 fields, and a new tool compared the drafts with the final RFPs. **The structure is there:** all items match, and the draft has text for 92 of the 96 sections and forms of each final. At the start of TASK-015 it was 68. With help desk and staff switched on, it is 96 of 96.
 
+**Correction, made with TASK-015f:** each final has 97 sections and forms, not 96. The count left out the finals' section on software maintenance (AMC), which Nivid covers with its section on O&M. So the 20 fields gave 92 of 97, and with help desk and staff switched on it was 97 of 97. The text and table below still show the old total. The new result is in the [report on TASK-015f](helpdesk-tables-specs-2026-12-26.md).
+
 This compares structure, not wording or quality. "Text" can still hold open questions, and most clauses are not verified yet. The profile for the test was filled with stand-in answers, such as "Usual words on …", and a section filled that way counts as text.
 
 ## The result

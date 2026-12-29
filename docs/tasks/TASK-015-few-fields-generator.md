@@ -40,6 +40,8 @@ Counted on 26.12.2026 with the engine of pull request #24. The project has only 
 | 9 | Quantity for each place | 19 | Which office uses the goods |
 | 10 | Delivery period | 20 | Bid date and the other key dates |
 
+Added by 015f: field 21, whether a help desk or staff is needed during the warranty, yes or no.
+
 The buyer's name, rules, officers and usual answers come from the profile. They are entered once. The existing intake questions stay; those that these fields answer are not asked twice.
 
 ## Order of work
@@ -221,6 +223,27 @@ Nivid rebuilds S5 (computer lab, large) and S8 (smart class) from the 20 fields 
 | 2 | The same content under another heading | Matched, or listed as "to be checked by hand" |
 | 3 | The report | No buyer, place, person or figure from the finals |
 | 4 | S5 and S8 | Every section of the final is matched, or listed with a reason |
+
+---
+
+## 015f — Help desk question, tables, more specification lines
+
+Approved by the owner on 26.12.2026 (pull request #5), after the benchmark.
+
+1. **One more field:** "Is a help desk or staff needed during the warranty?" Yes brings in the help desk and the service levels, and for turnkey also the staff, the labour laws and the CV format. It adds no period, so the PBG does not run longer.
+2. **Tables** for payment milestones, service levels, training and staff, with a row for each answer.
+3. **More specification lines** from the benchmark, only where they do not narrow the competition. What is left out is listed with the reason.
+
+| # | Test | Expected |
+| --- | --- | --- |
+| 1 | Yes, without O&M | The sections come in. The PBG period and the O&M questions stay as they were |
+| 2 | No answer yet | Asked once, and only where the answer changes the draft |
+| 3 | Goods, and a small bid | Only the sections that exist for them, with a note on the rest |
+| 4 | Deductions without a billing cycle | A limit on the contract value, not on a bill that does not exist |
+| 5 | Two answers in each column | Two rows, in the same order |
+| 6 | An answer that does not fit the rows | Asked again. Nothing is guessed or moved |
+| 7 | The new lines | No brand, exact size or foreign mark |
+| 8 | S5 and S8 | The help desk, staff and service levels come from the fields alone |
 
 ---
 

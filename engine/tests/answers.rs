@@ -23,7 +23,7 @@ fn all_modules() -> Vec<String> {
     v["modules"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()).collect()
 }
 
-/// The 20 fields of the task, and nothing else.
+/// The fields of the task, and nothing else.
 fn fields(modules: &[&str]) -> Value {
     json!({
         "value_cr": 40, "quantity": 30,
@@ -36,13 +36,13 @@ fn fields(modules: &[&str]) -> Value {
             {"name": "Town A", "quantities": {"Desktop": 12, "Printer": 4}},
             {"name": "Town B", "quantities": {"Desktop": 8, "Printer": 6}}
         ],
-        "warranty_months": 36, "om_months": 24, "om_after_warranty": true, "delivery_days": 90, "modules": modules,
+        "warranty_months": 36, "om_months": 24, "om_after_warranty": true, "delivery_days": 90, "warranty_support": false, "modules": modules,
         "terms": {"rule_set": "central", "channel": "gem", "method": "bid", "bid_date": "2026-12-23", "bid_validity_days": 60,
                   "supply": "goods", "emd_pct": 2, "pbg_pct": 3, "ra": false, "main_place": "Town A"},
         "document": {"type": "turnkey", "values": {
             "bid_title": "Computer rooms", "need_statement": "The rooms are old.", "end_user_department": "Office X",
             "query_deadline": "02.01.2027", "prebid_date": "05.01.2027, Town A", "bid_end_date": "20.01.2027, 3 pm",
-            "training_batches": "2 batches of 20 people", "training_days": 3, "recurring_components": "Internet, every month"
+            "training_topic": "Use of the rooms", "training_batches": "2 batches of 20 people", "training_days": 3, "recurring_components": "Internet, every month"
         }}
     })
 }
@@ -68,6 +68,7 @@ fn full_profile(t: &Templates) -> Profile {
             (_, Some(k)) => json!(k),
             (Some(_), _) => json!(5),
             _ if s.id == "milestone_percent" => json!([60, 40]),
+            _ if s.id == "milestone_name" => json!(["Delivery", "Acceptance"]),
             _ => json!(format!("Usual words on {}", s.id.replace('_', " "))),
         };
         p.usual_answers.insert(s.id.clone(), v);

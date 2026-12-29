@@ -111,9 +111,12 @@ Owner (okay / not okay):
 
 Based on: CC-29. First used in: T3.
 
-- The deductions for missed service levels in one billing cycle are not more than {Most that can be deducted for service levels} of the payment for that cycle.
-- It is a default by the contractor if this limit is reached in this number of billing cycles in a row: {Billing cycles in breach before termination}.
+- (Only with O&M or recurring services) For services billed in cycles, the deductions for missed service levels in one cycle are not more than {Most that can be deducted for service levels} of the payment for that cycle.
+- (Only with O&M or recurring services) It is a default by the contractor if this limit is reached in this number of billing cycles in a row: {Billing cycles in breach before termination}.
+- (Only with help during the warranty) For services during the warranty that are not billed in cycles, the deductions for missed service levels are not more than {Most that can be deducted during the warranty} of the contract value in all. They are made from: {Payment from which deductions are made during the warranty}.
 - One failure is not charged under more than one head.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: Is reaching the cap a default by itself?
 
@@ -273,8 +276,10 @@ Owner (okay / not okay):
 Based on: CC-26. First used in: T2. Only for: turnkey.
 
 - The contractor follows all labour laws for the staff it uses on this contract. It pays at least the wages fixed in this order: {Order on minimum wages}.
-- With each bill, the contractor gives proof that wages and statutory dues were paid for the period of the bill.
+- The contractor gives proof that wages and statutory dues were paid, with each bill and when the purchaser asks.
 - The staff are employees of the contractor, not of the purchaser.
+
+Changed on 26.12.2026 by TASK-015f.
 
 To check: Only for turnkey bids with the manpower module.
 

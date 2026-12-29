@@ -170,12 +170,12 @@ fn one_table_can_hold_several_items() {
     }
     let rooms = [
         title("Technical Specification for Furniture"),
-        table(&[&["S.No", "Item", "Feature", "Description"], &["1", "Computer Table", "Height", "Any"], &["", "", "Material", "Any"], &["2", "Chair", "Type", "Any"], &["3", "Steel cupboard", "Shelves", "5"], &["", "", "Lock", "Yes"], &["4", "Chair", "Material", "Any"]]),
+        table(&[&["S.No", "Item", "Feature", "Description"], &["1", "Computer Table", "Height", "Any"], &["", "", "Material", "Any"], &["2", "Chair", "Armrests", "Any"], &["3", "Steel cupboard", "Shelves", "5"], &["", "", "Lock", "Yes"], &["4", "Chair", "Material", "Any"]]),
     ];
     let got = compared(words(), p, &final_rfp(&rooms.concat()), &[], true).unwrap();
     assert_eq!(names(&got.items.by_hand), ["Table 2, line 5: Steel cupboard Shelves", "Table 2, line 6: Lock"]);
     assert_eq!(got.parameters["Computer table"].both, ["Height", "Material"]);
-    assert_eq!(got.parameters["Chair for a computer table"].both, ["Type", "Material"]);
+    assert_eq!(got.parameters["Chair for a computer table"].both, ["Armrests", "Material"]);
 }
 
 // 2
@@ -390,9 +390,9 @@ fn a_document_is_read_line_by_line() {
 
 #[test]
 fn kinds_of_condition_tables_words_and_questions_are_counted() {
-    let got = result(&[title("Payment Terms"), table(&[&["S.No", "Milestone", "Percent"], &["1", "Mobilisation advance", "5"]]), title("Annexure 1: Covering Letter"), p("one two three")].concat());
-    assert!(names(&got.tables.only_final).contains(&"Payment milestones"));
-    assert!(!got.tables.both.iter().any(|t| t == "Payment milestones") && got.tables.only_nivid.iter().any(|t| t == "Price schedule"));
+    let got = result(&[title("Payment Terms"), table(&[&["S.No", "Milestone", "Percent"], &["1", "Mobilisation advance", "5"]]), title("Warranty"), table(&[&["S.No", "Item", "Years"], &["1", "Panel", "5"]]), title("Annexure 1: Covering Letter"), p("one two three")].concat());
+    assert!(names(&got.tables.only_final).contains(&"Warranty") && !got.tables.both.iter().any(|t| t == "Warranty"));
+    assert!(got.tables.both.iter().any(|t| t == "Payment milestones") && got.tables.only_nivid.iter().any(|t| t == "Price schedule"));
     assert!(got.conditions.both.iter().any(|c| c == "Earnest money") && got.conditions.only_nivid.iter().any(|c| c == "Arbitration"));
     assert!(got.questions > 0 && got.words_nivid[0] > 0);
     // The title and three words. The number of the annexure is a word of its own.
