@@ -1,6 +1,6 @@
 {
-  "_about": "Legal risks of a clause (TASK-L1). Each row says what can go wrong, safer wording and the source. A row only points to a risk: it never decides, never changes the text and never blocks the publish copy. triggers: text (the words are there; unless: words in the same sentence that change the meaning; except: a safeguard in the lines next to it), missing (the whole document has nothing about it), finding (a check found something), figure (a project figure is above the limit). settled_by: a clause anywhere that settles the point. places: the heading where a comment about no words stands. denial: words such as \"without\", after which a safeguard does not count. Rows on one point: a binding one hides guidance. level: as in terms.json; Acts and judgments are level 0. Only the owner sets verified. checked_by_lawyer records a lawyer's review and does not make a row verified.",
-  "version": "2026-12-29",
+  "_about": "Legal risks of a clause (TASK-L1). Each row says what can go wrong, safer wording and the source. A row only points to a risk: it never decides, never changes the text and never blocks the publish copy. triggers: text (the words are there; unless: words in the same sentence that change the meaning; except: a safeguard in the lines next to it), missing (the whole document has nothing about it), finding (a check found something), figure (a project figure is above the limit). Trigger cities: pattern finds the cities of one kind, and against those of the other kind. It fires if none is the same. Without against, the main place of business of the buyer is meant. settled_by: a clause anywhere that settles the point. places: the heading where a comment about no words stands. denial: words such as \"without\", after which a safeguard does not count. Rows on one point: a binding one hides guidance. level: as in terms.json; Acts and judgments are level 0. Only the owner sets verified. checked_by_lawyer records a lawyer's review and does not make a row verified.",
+  "version": "2026-12-30",
   "categories": {
     "challenge": "A bidder can challenge this",
     "vigilance": "This can be questioned in a vigilance enquiry or audit",
@@ -553,6 +553,71 @@
       "verified": false,
       "checked_by_lawyer": false,
       "to_check": "The place comes from row CON-15 of terms.json. The guidelines are the order of row LEG-02. This para is for bids. Row CON-14 (para 16(a)) applies the same guidelines to the other ways of buying. The GTC itself was not opened for this task: check it against the PDF of version 1.29."
+    },
+    {
+      "id": "LEG-15",
+      "clause_type": "disputes",
+      "point": "seat_and_courts",
+      "triggers": [
+        {
+          "kind": "cities",
+          "pattern": "(?i:\\b(?:(?:seat|venue|place)(?:\\s*(?:and|or|/)\\s*(?:the\\s+)?(?:seat|venue|place))?\\s+(?:of|for)\\s+(?:the\\s+)?(?:arbitration(?:\\s+proceedings)?|arbitral\\s+(?:tribunal|proceedings))|arbitration\\s+(?:seat|venue))\\b)(?:\\s+(?i:(?:is|are|shall be|will be)\\s+)[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)|\\s*[|:–—-][ |:–—-]*[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)[\\\"”'’]?\\s*(?:$|[|.;,(]))|(?i:\\b(?:arbitration|arbitral)(?:\\s+proceedings)?\\s+(?:shall|will)\\s+(?:be\\s+held|be\\s+conducted|take\\s+place)\\s+(?:in\\s+(?:the\\s+)?(?:English|Hindi)(?:\\s+(?:or|and)\\s+(?:English|Hindi))?(?:\\s+language)?\\s+)?(?:at|in)\\s+)[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)|\\bThe seat is ([^,|\\n\\[\\]]{2,60}), and the language|(?i:\\barbitrat[^\\n|]{0,300}?\\b(?:(?:the|its)\\s+seat(?:\\s+and\\s+(?:the\\s+)?venue)?\\s+(?:is|are|shall be|will be)|(?:have|has)\\s+its\\s+seat\\s+(?:at|in))\\s+)[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)|([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)(?i:\\s+(?:is|are|shall be|will be)\\s+the\\s+(?:seat|venue|place)(?:\\s*(?:and|or|/)\\s*(?:the\\s+)?(?:seat|venue|place))?\\s+(?:of|for)\\s+(?:the\\s+)?(?:arbitration(?:\\s+proceedings)?|arbitral\\s+(?:tribunal|proceedings))\\b)",
+          "against": "\\bOnly the courts at ([^|\\n\\[\\]]{2,60}?) have jurisdiction|(?:\\b[A-Z][A-Za-z]*\\s+){0,4}(?i:\\bcourts?(?:\\s+(?:situated|located))?(?:\\s+of\\s+judicature)?(?:\\s+(?:at|in|of|within)\\s+|,\\s*))[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)(?:[^.\\n]|\\.[^ \\n]){0,150}?(?i:\\b(?:have|has|having)\\s+(?:[a-z-]+\\s+){0,4}jurisdiction)|(?i:\\b(?:legal\\s+)?jurisdiction(?:\\s+of\\s+(?:the\\s+)?courts?)?|\\bplace\\s+of\\s+(?:the\\s+)?courts?)(?:\\s+(?i:(?:is|are|shall be|will be)\\s+)|\\s*[|:–—-][ |:–—-]*)[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?(?i:courts?\\s+(?:at|in|of)\\s+)?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)[\\\"”'’]?\\s*(?:$|[|.;,(])|(?i:\\bjurisdiction\\s+(?:shall\\s+be\\s+|is\\s+|lies\\s+)?(?:of|with|in|to)\\s+(?:the\\s+)?)([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)(?i:\\s+courts?\\b)|(?i:\\bjurisdiction\\s+(?:shall\\s+be\\s+|is\\s+|lies\\s+)?(?:of|with|in|to)\\s+(?:the\\s+)?(?:[a-z]+\\s+){0,3}?)(?i:\\bcourts?(?:\\s+(?:situated|located))?(?:\\s+of\\s+judicature)?(?:\\s+(?:at|in|of|within)\\s+|,\\s*))[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)|(?i:\\b(?:suits?|proceedings?|disputes?|litigation)\\b)(?:[^.\\n]|\\.[^ \\n]){0,150}?(?i:\\bonly\\s+(?:in|by|before)\\s+(?:the\\s+)?(?:[a-z]+\\s+){0,3}?)(?i:\\bcourts?(?:\\s+(?:situated|located))?(?:\\s+of\\s+judicature)?(?:\\s+(?:at|in|of|within)\\s+|,\\s*))[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)|(?i:\\bsubject\\s+to\\s+(?:the\\s+)?(?:exclusive\\s+)?)([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)(?i:\\s+jurisdiction\\b)|(?:\\b(?:The|Only|All)\\s+(?:the\\s+)?)?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)\\s+(?i:courts?\\b)(?:[^.\\n]|\\.[^ \\n]){0,150}?(?i:\\b(?:have|has|having)\\s+(?:[a-z-]+\\s+){0,4}jurisdiction)"
+        }
+      ],
+      "category": "dispute_forum",
+      "severity": "medium",
+      "message": "The seat of arbitration and the courts are in different cities.",
+      "risk": "The sides can argue about which court is in charge of the arbitration. That costs time before the dispute itself is heard.",
+      "safer_wording": "The seat of arbitration and the courts with jurisdiction are in one city, the one from which the contract is issued.",
+      "source": {
+        "document": "Manual for Procurement of Goods, Second Edition, 2024",
+        "date": "2024-07-22",
+        "para": "para 9.9.10(2)",
+        "page": 255,
+        "url": "https://doe.gov.in/files/manuals_documents/Goods.pdf"
+      },
+      "level": 3,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2024-07-22",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "The para puts the seat, and the venue, at the place from which the letter of award or the contract is issued. It does not say that the courts must be there, and no text was read that forbids two cities. So the row is medium, not high as in the first plan. That the courts of the seat are in charge of the arbitration is case law that was not read: a lawyer should name the judgment. Arbitration and Conciliation Act 1996, s. 20: the sides are free to agree on the place. The usual city of Nivid is the owner's choice and can differ from the place of issue."
+    },
+    {
+      "id": "LEG-18",
+      "clause_type": "jurisdiction",
+      "point": "courts_on_gem",
+      "triggers": [
+        {
+          "kind": "cities",
+          "pattern": "\\bOnly the courts at ([^|\\n\\[\\]]{2,60}?) have jurisdiction|(?:\\b[A-Z][A-Za-z]*\\s+){0,4}(?i:\\bcourts?(?:\\s+(?:situated|located))?(?:\\s+of\\s+judicature)?(?:\\s+(?:at|in|of|within)\\s+|,\\s*))[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)(?:[^.\\n]|\\.[^ \\n]){0,150}?(?i:\\b(?:have|has|having)\\s+(?:[a-z-]+\\s+){0,4}jurisdiction)|(?i:\\b(?:legal\\s+)?jurisdiction(?:\\s+of\\s+(?:the\\s+)?courts?)?|\\bplace\\s+of\\s+(?:the\\s+)?courts?)(?:\\s+(?i:(?:is|are|shall be|will be)\\s+)|\\s*[|:–—-][ |:–—-]*)[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?(?i:courts?\\s+(?:at|in|of)\\s+)?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)[\\\"”'’]?\\s*(?:$|[|.;,(])|(?i:\\bjurisdiction\\s+(?:shall\\s+be\\s+|is\\s+|lies\\s+)?(?:of|with|in|to)\\s+(?:the\\s+)?)([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)(?i:\\s+courts?\\b)|(?i:\\bjurisdiction\\s+(?:shall\\s+be\\s+|is\\s+|lies\\s+)?(?:of|with|in|to)\\s+(?:the\\s+)?(?:[a-z]+\\s+){0,3}?)(?i:\\bcourts?(?:\\s+(?:situated|located))?(?:\\s+of\\s+judicature)?(?:\\s+(?:at|in|of|within)\\s+|,\\s*))[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)|(?i:\\b(?:suits?|proceedings?|disputes?|litigation)\\b)(?:[^.\\n]|\\.[^ \\n]){0,150}?(?i:\\bonly\\s+(?:in|by|before)\\s+(?:the\\s+)?(?:[a-z]+\\s+){0,3}?)(?i:\\bcourts?(?:\\s+(?:situated|located))?(?:\\s+of\\s+judicature)?(?:\\s+(?:at|in|of|within)\\s+|,\\s*))[\"“'‘]?(?i:(?:at|in)\\s+)?(?i:the\\s+)?(?i:office\\s+of\\s+[^.\\n|,]{0,60}?(?:\\s+(?:at|in)\\s+|,\\s*))?(?i:(?:city|town|district)\\s+(?:of\\s+)?)?[\"“'‘]?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)|(?i:\\bsubject\\s+to\\s+(?:the\\s+)?(?:exclusive\\s+)?)([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)(?i:\\s+jurisdiction\\b)|(?:\\b(?:The|Only|All)\\s+(?:the\\s+)?)?([A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2}(?:(?:\\s*[,/]\\s*|\\s+)(?:(?:and|or|&)\\s+)?(?:(?:at|in)\\s+)?[A-Z][A-Za-z-]+(?: [A-Z][A-Za-z-]+){0,2})*)\\s+(?i:courts?\\b)(?:[^.\\n]|\\.[^ \\n]){0,150}?(?i:\\b(?:have|has|having)\\s+(?:[a-z-]+\\s+){0,4}jurisdiction)"
+        }
+      ],
+      "category": "dispute_forum",
+      "severity": "medium",
+      "message": "The document names other courts than those at the buyer's main place of business.",
+      "risk": "The terms of GeM already say which courts have jurisdiction. A clause that names others may have no effect, and the sides can argue about it.",
+      "safer_wording": "The courts at the buyer's principal place of business have jurisdiction, as in the terms of GeM.",
+      "source": {
+        "document": "GeM GTC 4.0, version 1.29",
+        "date": "2026-03-25",
+        "para": "para 16(c)",
+        "page": 36
+      },
+      "level": 1,
+      "strength": "binding",
+      "source_status": "in_force",
+      "applies_to": {
+        "channel": "gem"
+      },
+      "effective_from": "2026-03-25",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "The place comes from row CON-17 of terms.json. Para 17(ii) and (iii), on the same page, point to the buyer's registered address instead. The owner chose para 16(c) on 23.12.2026. The GTC itself was not opened for this task: check it against the PDF of version 1.29."
     }
   ]
 }

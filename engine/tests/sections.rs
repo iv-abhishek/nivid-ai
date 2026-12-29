@@ -67,7 +67,7 @@ fn strings(c: &Value) -> Vec<String> {
 fn project(kind: &str, channel: &str, value: f64, modules: &[String]) -> Value {
     json!({"value_cr": value, "quantity": 120, "items": {"Item A": 120}, "warranty_months": 24, "delivery_days": 45, "modules": modules,
         "terms": {"rule_set": "central", "channel": channel, "method": "bid", "bid_date": "2026-12-26", "bid_validity_days": 60,
-            "emd_pct": 2, "pbg_pct": 4, "payment_days": 9, "ra": false, "main_place": "Town A"},
+            "emd_pct": 2, "pbg_pct": 4, "payment_days": 9, "ra": false, "main_place": "Town A", "location": {"issuing_level": "district", "district": "Town A"}},
         "document": {"type": kind, "values": {"bid_title": "Supply of Item A"}}})
 }
 

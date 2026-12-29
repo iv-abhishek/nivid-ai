@@ -3,6 +3,7 @@
 //! because any of them could be an officer's name. Officers are named by their position.
 
 use crate::precedence::Adoption;
+use crate::legal_place::{IssuingLevel, Location, place_error, same_place};
 use crate::terms::{is_date, state_department_error};
 use crate::{Channel, Choices, Data, Finding, Intake, Method, Project, finding, is_foreign};
 use regex::{Captures, Regex};
@@ -30,6 +31,14 @@ pub struct Profile {
     pub state_department: Option<String>,
     pub office: Option<String>,
     pub address: Option<String>,
+    /// Which office issues the bids, and where it is. They give the usual seat and courts.
+    pub issuing_level: Option<IssuingLevel>,
+    pub state: Option<String>,
+    /// The town of the district headquarters.
+    pub district: Option<String>,
+    pub head_office_city: Option<String>,
+    /// The town of the main place of business. On GeM, the courts are there.
+    pub principal_place: Option<String>,
     /// A PNG or JPEG file, from the folder of the profile file.
     pub logo: Option<String>,
     pub header: Option<String>,
@@ -174,6 +183,7 @@ impl Profile {
             }
         }
         out.extend(state_department_error(self.under_state_department, self.state_department.as_deref()).map(String::from));
+        out.extend(self.location().error(&data.legal_defaults).or_else(|| place_error(&self.principal_place)));
         if let Some(format) = &self.title_format {
             for c in PLACEHOLDER.captures_iter(format).filter(|c| !PLACEHOLDERS.contains(&&c[1])) {
                 // Only a plain word is repeated: anything else could be a name.
@@ -234,7 +244,9 @@ impl Profile {
             ("Signature blocks", self.signature_blocks.is_empty()),
             ("RFP title format", blank(&self.title_format)),
         ];
-        let missing = missing.into_iter().filter(|(_, gone)| *gone).map(|(what, _)| what.to_string()).collect();
+        let places = self.location().missing().into_iter().map(|f| data.legal_defaults.question(f).label.clone());
+        let main = blank(&self.principal_place).then(|| "Main place of business".to_string());
+        let missing = missing.into_iter().filter(|(_, gone)| *gone).map(|(what, _)| what.to_string()).chain(places).chain(main).collect();
         Review { findings, missing, notes: buyer_notes(data, &self.buyer()) }
     }
 
@@ -269,6 +281,18 @@ impl Profile {
             c.gfr_adoption = c.gfr_adoption.take().or_else(|| self.gfr_adoption.clone());
             c.under_state_department = c.under_state_department.or(self.under_state_department);
             notes = buyer_notes(data, &Buyer::of(c));
+            // The answers on one office belong together, so they are not mixed with those on another.
+            let mine = self.location();
+            if c.location.is_empty() {
+                c.location = mine;
+            } else if !mine.is_empty() && !c.location.same(&mine) {
+                notes.push("The project's own level, State, district and head office are used, not those of the profile.".into());
+            }
+            if blank(&c.main_place) {
+                c.main_place = self.principal_place.clone();
+            } else if !blank(&self.principal_place) && !same_place(&c.main_place, &self.principal_place) {
+                notes.push("The project's own main place of business is used, not that of the profile.".into());
+            }
         }
         Ok(Applied { notes, project: out })
     }
@@ -313,6 +337,10 @@ impl Profile {
             .collect()
     }
 
+    fn location(&self) -> Location {
+        Location { issuing_level: self.issuing_level, state: self.state.clone(), district: self.district.clone(), head_office_city: self.head_office_city.clone() }
+    }
+
     fn buyer(&self) -> Buyer<'_> {
         Buyer { rule_set: &self.rule_set, entity: self.entity_type.as_deref(), adopted: self.gfr_adoption.is_some(), under: self.under_state_department == Some(true) }
     }
@@ -329,6 +357,9 @@ impl Profile {
             ("State department", self.state_department.as_ref()),
             ("office", self.office.as_ref()),
             ("address", self.address.as_ref()),
+            ("district", self.district.as_ref()),
+            ("city of the head office", self.head_office_city.as_ref()),
+            ("main place of business", self.principal_place.as_ref()),
             ("header", self.header.as_ref()),
             ("footer", self.footer.as_ref()),
             ("watermark", self.watermark.as_ref()),

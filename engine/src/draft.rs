@@ -262,7 +262,10 @@ pub(crate) enum From {
     OmStart,
     Ra,
     RaRule,
+    /// The main place of business on GeM. Elsewhere, the place of the courts.
     MainPlace,
+    /// The usual city, unless the department enters another.
+    Seat,
     Contract(String),
     Formula(String),
     Local(Local),
@@ -313,6 +316,7 @@ impl From {
             "ra" => From::Ra,
             "ra_rule" => From::RaRule,
             "main_place" => From::MainPlace,
+            "seat" => From::Seat,
             "local_minimum" => From::Local(Local::Minimum),
             "local_notified" => From::Local(Local::Notified),
             "local_margin" => From::Local(Local::Margin),
@@ -332,7 +336,7 @@ impl From {
 
     /// Whether the answer is given in the project's document values.
     pub(crate) fn asked(&self) -> bool {
-        matches!(self, From::User | From::Known(_) | From::Title | From::PbgValidity)
+        matches!(self, From::User | From::Known(_) | From::Title | From::PbgValidity | From::Seat)
     }
 }
 
@@ -994,6 +998,11 @@ fn with_unit(x: f64, unit: Option<SlotUnit>) -> String {
 pub(crate) fn entered(slot: &Slot, values: &BTreeMap<String, serde_json::Value>) -> Result<Option<String>, String> {
     use serde_json::Value;
     let Some(v) = values.get(&slot.id) else { return Ok(None) };
+    if matches!(slot.from, From::MainPlace | From::Seat)
+        && let Some(e) = crate::legal_place::place_error(&Some(v.as_str().map_or_else(|| if v.is_null() { String::new() } else { "0".into() }, String::from)))
+    {
+        return Err(format!("{}: {e}", slot.id));
+    }
     let wrong = |need: &str| Err(format!("The answer for '{}' must be {need}", slot.id));
     if !slot.choices.is_empty() {
         let keys = || slot.choices.keys().cloned().collect::<Vec<_>>().join(" or ");
@@ -1076,7 +1085,11 @@ impl<'a> Filler<'a> {
                 RaRule::Half => "half",
                 RaRule::H1 => "h1",
             })),
-            From::MainPlace => c.main_place.clone(),
+            From::MainPlace if c.channel == Channel::Gem => c.main_place.clone(),
+            From::MainPlace | From::Seat => match self.entered(slot)? {
+                None => legal_city(self.data, c).city,
+                entered => entered,
+            },
             From::Contract(id) => number(c.contract.get(id).copied()),
             From::Formula(id) => self.figure(id),
             From::Local(what) => self.local.as_ref().and_then(|l| match what {
@@ -1157,6 +1170,9 @@ impl<'a> Filler<'a> {
             From::Local(what) => self.local_origin(*what),
             From::PaymentDays if self.choices.payment_days.is_some() => (Origin::Field, None, true),
             From::Known(_) if !typed => (Origin::WorkedOut, None, true),
+            From::MainPlace | From::Seat if !typed && (slot.from == From::Seat || self.choices.channel != Channel::Gem) => {
+                (Origin::WorkedOut, Some(legal_city(self.data, self.choices).rests_on), true)
+            }
             _ => match self.rule_value(slot).filter(|_| !typed) {
                 Some((_, row, verified)) => (Origin::Rule, Some(row.into()), verified),
                 None => (Origin::Field, None, true),
@@ -1228,7 +1244,11 @@ impl<'a> Filler<'a> {
                     Some(other) if matches!(self.answer(other)?, Answer::Missing) => other,
                     _ => slot,
                 };
-                self.list_missing(slot, at);
+                if matches!(slot.from, From::MainPlace | From::Seat) {
+                    self.list_missing_place(at);
+                } else {
+                    self.list_missing(slot, at);
+                }
                 if slot.from == From::PbgValidity {
                     self.list_missing_periods(at);
                 }
@@ -1251,6 +1271,39 @@ impl<'a> Filler<'a> {
             if let Some(slot) = self.templates.slots.iter().find(|s| s.from == from) {
                 self.list_missing(slot, at);
             }
+        }
+    }
+
+    /// The note on a usual city that is only a suggestion. It names what the city was filled in for.
+    fn note_suggested_city(&mut self) {
+        let usual = legal_city(self.data, self.choices);
+        let ours = |id: &str| matches!(self.templates.slot(id).from, From::MainPlace | From::Seat);
+        let labels: Vec<&str> = self.filled.iter().filter(|f| f.origin == Origin::WorkedOut && ours(&f.slot)).map(|f| f.label.as_str()).collect();
+        if let Some(city) = usual.city.filter(|_| usual.confirm && !labels.is_empty()) {
+            let note = self.data.legal_defaults.note(&labels.join(" and "), &one_line(&city), &usual.rests_on);
+            self.notes.push(note);
+        }
+        // On GeM, the same usual answer is the main place of business, which decides nothing here.
+        let courts = self.filled.iter().find(|f| f.origin == Origin::Profile && self.templates.slot(&f.slot).from == From::MainPlace);
+        if let Some(f) = courts.filter(|_| self.choices.channel != Channel::Gem) {
+            let city = legal_city(self.data, self.choices).city;
+            if !city.is_some_and(|c| self.data.legal_defaults.same_city(&c, &f.value)) {
+                self.notes.push(format!("{}: {} is the usual answer in the profile. On GeM, that answer is the main place of business. Confirm that the courts of this bid are there.", f.label, f.value));
+            }
+        }
+    }
+
+    /// The seat and the courts follow from where the office is, so that is asked for.
+    fn list_missing_place(&mut self, at: &str) {
+        for f in legal_city(self.data, self.choices).missing {
+            let q = self.data.legal_defaults.question(f);
+            self.list_open(f.id(), &q.label, &q.question, true, Ask::First, at);
+        }
+        // On GeM, the main place of business is asked for.
+        if self.choices.channel == Channel::Gem
+            && let Some(slot) = self.templates.slots.iter().find(|s| s.from == From::MainPlace)
+        {
+            self.list_missing(slot, at);
         }
     }
 
@@ -1806,6 +1859,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     for id in document.values.keys() {
         match t.slots.iter().find(|s| s.id == *id) {
             None => return Err(format!("Unknown blank '{id}' in the document's values")),
+            // Outside GeM, the department may choose other courts than the usual ones.
+            Some(s) if s.from == From::MainPlace && p.terms.as_ref().is_some_and(|c| c.channel != Channel::Gem) => {}
             Some(s) if !s.from.asked() => return Err(format!("'{id}' has a field of its own in the project or profile. Enter it there.")),
             _ => {}
         }
@@ -2051,6 +2106,7 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
         filler.notes.push("PBG period: no rule in force on the bid date sets the time after the last obligation for this buyer. The usual time is used. Check it.".into());
     }
     contradictions(t, &mut filler);
+    filler.note_suggested_city();
     if !p.places.is_empty() {
         for (item, there, wanted) in answers::differences(p).iter().filter(|_| p.places.iter().any(|x| !x.quantities.is_empty())) {
             filler.notes.push(format!("The places have {} of '{item}', but the list of items has {}. Correct one of them.", plain(*there, 4), plain(*wanted, 4)));

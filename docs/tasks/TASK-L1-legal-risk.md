@@ -1,6 +1,6 @@
 # TASK-L1 — Legal risk layer
 
-**Status: part 1 built, 30.12.2026. It waits for the owner. Part 2 (seat and courts, tests 17 to 24, LEG-15) comes next.**
+**Status: both parts built, 30.12.2026. Part 2 waits for the owner.**
 
 **Changed while building part 1:** the seed table below is the first plan. The rows that hold are in `data/legal_risks.json` and in the [verification sheet](../verify/TASK-L1.md). LEG-01 waits for its judgment. LEG-02 is split into LEG-02 (outside GeM) and LEG-17 (on GeM). LEG-03 is advisory. LEG-16 (an officer of the purchaser as arbitrator) is new. The [report](../reports/legal-risk-2026-12-30.md) gives the reasons.
 
@@ -115,6 +115,7 @@ The owner's decisions, 23.12.2026.
 - The user can change it. If the two clauses then differ, LEG-15 fires.
 - If arbitration is not included, only the jurisdiction clause is filled.
 - **The profile needs new fields:** `issuing_level` (district, State, central), `state`, `district` and `head_office_city`. Today it has only a free-text address, and the engine must not guess from that. A missing field is listed as missing.
+- **While building (30.12.2026):** a State or central office also gives its head office city, because without it the engine would have to guess. `district` is the town of the district headquarters. LEG-15 is medium, because no source read supports high. LEG-18 (other courts than those GeM names) is new. See the [report](../reports/seat-and-courts-2026-12-30.md).
 - **The table is a product choice, not a rule.** It never replaces what the GTC names.
 - **The principal place of business** is also a profile field (`principal_place`). If it is missing, it is listed as missing. The engine does not assume that it is the head office.
 
