@@ -269,3 +269,38 @@ fn no_row_is_marked_as_verified_or_reads_like_a_verdict() {
         }
     }
 }
+
+/// The sections that the rows name are sections of the master skeleton.
+#[test]
+fn each_row_names_a_known_section() {
+    let d = Data::load(&dir()).unwrap();
+    let skeleton: Value = serde_json::from_str(&fs::read_to_string(dir().join("templates/master-skeleton.json")).unwrap()).unwrap();
+    let known: Vec<&str> = skeleton["parts"].as_array().unwrap().iter().flat_map(|p| p["sections"].as_array().unwrap()).filter_map(|s| s["id"].as_str()).collect();
+    for r in &d.legal.rows {
+        assert!(known.contains(&r.clause_type.as_str()), "{}: {}", r.id, r.clause_type);
+    }
+}
+
+/// Nivid's own clauses must not bring up a high legal point.
+#[test]
+fn a_draft_of_nivid_has_no_high_legal_point() {
+    let d = Data::load(&dir()).unwrap();
+    let t = Templates::load(&d, &dir()).unwrap();
+    for (channel, value) in [("gem", 0.7), ("gem", 40.0), ("outside_gem", 5.0), ("outside_gem", 40.0)] {
+        let p = project("central", channel, json!({"value_cr": value, "warranty_months": 36, "delivery_days": 90, "modules": ["installation", "om", "manpower", "software"], "document": {"type": "turnkey", "values": {}}}));
+        let text = draft(&d, &t, &p, None).unwrap().text();
+        let f: Vec<_> = run(&d, Some(&p), &text).into_iter().filter(|f| f.severity == "high").map(|f| (f.rule, f.detail)).collect();
+        assert!(f.is_empty(), "{channel} {value}: {f:?}");
+    }
+}
+
+// 25
+#[test]
+fn the_order_on_arbitration_binds_on_gem_and_only_suggests_to_a_state_elsewhere() {
+    let d = Data::load(&dir()).unwrap();
+    let text = "All disputes under this contract shall be referred to arbitration.";
+    let one = |set: &str, channel: &str| run(&d, Some(&project(set, channel, json!({}))), text).into_iter().filter(|f| f.message.contains("arbitration")).map(|f| (f.rule, f.severity)).collect::<Vec<_>>();
+    assert_eq!(one("up", "gem"), [("LEG-17".into(), "medium".into())]);
+    assert_eq!(one("up", "outside_gem"), [("LEG-02".into(), "suggestion".into())]);
+    assert_eq!(one("central", "outside_gem"), [("LEG-02".into(), "medium".into())]);
+}

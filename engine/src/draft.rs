@@ -2076,6 +2076,8 @@ pub fn draft(data: &Data, t: &Templates, p: &Project, profile: Option<&Profile>)
     out.findings.extend(check_text(data, &text));
     out.findings.extend(check_document(data, Some(p), &text)?);
     out.findings.extend(check_clause_types_with(data, kind, p.clause_modules().as_deref(), &text)?);
+    let legal = check_legal(data, &text, &LegalContext { project: Some(p), kind: Some(kind), whole: true, findings: &out.findings })?;
+    out.findings.extend(legal);
     filler.missing.sort_by_key(|m| m.ask);
     out.missing = filler.missing;
     out.filled = filler.filled;

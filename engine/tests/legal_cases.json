@@ -1,1 +1,344 @@
-{}
+{
+ "LEG-02": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "All disputes under this contract shall be referred to arbitration.",
+   "Any dispute shall be finally settled by arbitration in the State capital."
+  ],
+  "safe": [
+   "Disputes with a value of less than Rs. 10 crore shall be referred to arbitration.",
+   "The sides do not agree to arbitration.",
+   "The courts decide all disputes."
+  ]
+ },
+ "LEG-03": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "Liquidated damages of 0.5% of the contract value are deducted per week of delay.",
+   "A penalty of Rs. 5,000 per day applies.",
+   "The contractor pays a penalty as decided by the purchaser."
+  ],
+  "safe": [
+   "Liquidated damages of 0.5% per week apply, subject to a maximum of 10% of the contract value.",
+   "Liquidated damages are 0.5% for each week.\nThe total is not more than 10% of the contract value.",
+   "Payment is made per month."
+  ]
+ },
+ "LEG-04": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   ""
+  ],
+  "safe": [
+   "",
+   "The bidder has done similar work."
+  ],
+  "figures": {
+   "oem_turnover": 1000.0
+  }
+ },
+ "LEG-05": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "If the contractor fails, it shall be blacklisted for three years.",
+   "The bidder will be liable to debarment and the EMD is forfeited.",
+   "The department may blacklist the firm.",
+   "The EMD is forfeited and the firm blacklisted."
+  ],
+  "safe": [
+   "The bidder must not be blacklisted by any department.",
+   "We are not blacklisted or debarred by a department.",
+   "The firm may be blacklisted after a show cause notice and a hearing.",
+   "The firm may be debarred.\nBefore that, it gets a written notice and can reply.",
+   "It is not suspended or debarred on GeM. A suspension or debarment that has ended is not counted.",
+   "Disclosure of earlier transgressions and debarment: the bidder tells the purchaser about them.",
+   "Blacklisting: not blacklisted or debarred by any department."
+  ]
+ },
+ "LEG-06": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "The bidder has one of these:\na) an office in the State; or\n\nThe EMD is given online."
+  ],
+  "safe": [
+   "The bidder supplies chairs.",
+   "The bidder supplies supplies chairs."
+  ]
+ },
+ "LEG-07": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23",
+    "payment_days": 60
+   }
+  },
+  "risky": [
+   "",
+   "Payment is made within 90 days."
+  ],
+  "safe": [
+   "Payment is made within 30 days.",
+   "Payment is made within 45 days of acceptance.",
+   "Payment is made within 60 days. Micro and small enterprises are paid within 45 days.",
+   "The bidder has paid tax. Delivery is within 90 days."
+  ],
+  "safe_project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23",
+    "payment_days": 30
+   }
+  }
+ },
+ "LEG-08": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [
+    "software"
+   ],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2027-06-01"
+   }
+  },
+  "risky": [
+   "The contractor supplies software."
+  ],
+  "safe": [
+   "The contractor supplies software and protects personal data."
+  ]
+ },
+ "LEG-09": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [
+    "manpower"
+   ],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "The contractor supplies ten staff."
+  ],
+  "safe": [
+   "The contractor supplies ten staff and follows the labour codes."
+  ]
+ },
+ "LEG-10": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "Clarifications will be sent to the concerned bidder.",
+   "The reply is given only to the bidder who asked."
+  ],
+  "safe": [
+   "Clarifications are published for all bidders.",
+   "The reply is sent to the bidder who asked, and to all other bidders without the name.",
+   "During evaluation the bidder answers in writing."
+  ]
+ },
+ "LEG-11": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "The department may reject all bids without assigning any reason."
+  ],
+  "safe": [
+   "The department may reject all bids. The reasons are recorded in the file.",
+   "The department may reject all bids without assigning any reason. It records the reasons in the file."
+  ]
+ },
+ "LEG-12": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "The contractor has unlimited liability.",
+   "The contractor supplies chairs."
+  ],
+  "safe": [
+   "The liability of the contractor is limited to the contract value.",
+   "The contractor indemnifies the purchaser against all claims. The amount is limited to the contract value."
+  ]
+ },
+ "LEG-13": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "The contractor supplies chairs."
+  ],
+  "safe": [
+   "The laws of India apply.",
+   "The contract is governed by Indian law."
+  ]
+ },
+ "LEG-14": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "The agreement is signed on stamp paper of Rs. 100.",
+   "Submit it on a Rs. 100/- non-judicial stamp paper."
+  ],
+  "safe": [
+   "Use stamp paper of the value that the law asks for."
+  ]
+ },
+ "LEG-16": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "The Principal Secretary shall be the sole arbitrator.",
+   "The sole arbitrator shall be the Managing Director of the corporation.",
+   "Disputes are referred to the arbitration of the Director."
+  ],
+  "safe": [
+   "The arbitrator has no tie to either side.",
+   "The Director shall be the contact for disputes.",
+   "The sole arbitrator shall be a retired judge."
+  ]
+ },
+ "LEG-17": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "All disputes under this contract shall be referred to arbitration.",
+   "Any dispute shall be finally settled by arbitration in the State capital."
+  ],
+  "safe": [
+   "Disputes with a value of less than Rs. 10 crore shall be referred to arbitration.",
+   "The sides do not agree to arbitration.",
+   "The courts decide all disputes."
+  ]
+ }
+}

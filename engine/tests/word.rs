@@ -381,7 +381,9 @@ fn the_file_copy_has_the_help_page_and_the_summary_but_no_vetting_list() {
     let xml = part(&r.file, "word/document.xml");
     assert!(xml.contains("How to read Nivid comments") && xml.contains("Findings summary"));
     assert!(!xml.contains("Legal vetting"));
-    assert_eq!(xml.matches("PAGEREF ").count(), r.comments.len());
+    // One row for each finding, also where a comment holds more than one.
+    assert_eq!(r.comments.iter().map(|c| c.findings.len()).sum::<usize>(), r.findings.len());
+    assert_eq!(xml.matches("PAGEREF ").count(), r.findings.len());
     assert_eq!(xml.matches("Pending decision").count(), r.findings.len());
     let last = xml.rfind("<w:sectPr>").unwrap();
     assert!(xml.find("Findings summary").unwrap() < last && xml[last..].ends_with("</w:sectPr></w:body></w:document>"));

@@ -21,6 +21,11 @@ fn load_with(name: &str, file: &str, edit: impl Fn(&mut Value)) -> Result<Data, 
     for f in std::fs::read_dir(data_dir()).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
         std::fs::copy(&f, dir.join(f.file_name().unwrap())).unwrap();
     }
+    // The legal rows name rows of the real table, which these tests replace.
+    let legal = dir.join("legal_risks.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&legal).unwrap()).unwrap();
+    v["rows"] = json!([]);
+    std::fs::write(&legal, v.to_string()).unwrap();
     let path = dir.join(file);
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     edit(&mut v);

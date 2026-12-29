@@ -11,5 +11,528 @@
   },
   "suggestion": "Suggestion – for guidance only. It does not bind this buyer.",
   "not_verified": "Not verified yet.",
-  "rows": []
+  "rows": [
+    {
+      "id": "LEG-02",
+      "clause_type": "disputes",
+      "point": "arbitration_routine",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\b(?:shall|will|must|to) be (?:finally )?(?:referred|settled|resolved|submitted|decided|adjudicated)\\b[^.;]{0,40}\\b(?:to|by|through|under) (?:a |the )?(?:sole )?arbitrat|\\ball disputes\\b[^.;]{0,80}\\barbitrat",
+          "except": "(?i)\\b(?:less than|below|not (?:more than|above|exceeding)|up ?to)\\b[^.;]{0,30}\\b(?:rs\\.?|inr|crore|lakh)|\\bno arbitration\\b|\\bdo not agree to arbitration\\b|\\bapproved? by\\b"
+        }
+      ],
+      "category": "dispute_forum",
+      "severity": "medium",
+      "message": "Every dispute goes to arbitration, whatever its value.",
+      "risk": "Central guidelines say that arbitration is not a routine step, above all for large disputes.",
+      "safer_wording": "Arbitration is only for disputes below the value set in the guidelines. Mediation and the courts are for all others.",
+      "source": {
+        "document": "Department of Expenditure OM F.1/2/2024-PPD, Guidelines for Arbitration and Mediation in Contracts of Domestic Public Procurement",
+        "date": "2024-06-03",
+        "para": "para 7(i) to (iii)",
+        "page": 3,
+        "url": "https://doe.gov.in/files/circulars_document/Guidelines_for_Arbitration_and_Mediation_in_Contracts_of_Domestic_Public_Procurement.pdf"
+      },
+      "level": 2,
+      "strength": "binding",
+      "source_status": "in_force",
+      "applies_to": {
+        "channel": "outside_gem"
+      },
+      "effective_from": "2024-06-03",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the date of the order. Para 7(iii) ends on page 4. Confirm that no later amendment exists; none was seen in the first 50 orders of the Department list on 29.12.2026. The same guidelines are in Goods Manual para 9.9.5(4), page 251. For GeM, only terms.json CON-14 and CON-15 (GTC 1.29, para 16(a) page 35, para 16(b) page 36) were used; the GTC was not opened."
+    },
+    {
+      "id": "LEG-03",
+      "clause_type": "ld",
+      "point": "damages_limit",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\b(?:liquidated damages|\\bLDs?\\b|penalty)\\b(?:[^.;]|\\bRs\\.){0,80}\\b(?:\\d+(?:\\.\\d+)?\\s*%|per (?:day|week|month)|for each (?:day|week|month))|\\bpenalty as (?:decided|deemed fit|fixed)\\b",
+          "except": "(?i)\\b(?:maximum|max\\.?|subject to|not (?:be )?(?:more than|exceed(?:ing)?)|up ?to|ceiling|cap(?:ped)?|limit(?:ed)?)\\b"
+        }
+      ],
+      "category": "enforceability",
+      "severity": "medium",
+      "message": "The damages for delay have no upper limit.",
+      "risk": "Without a limit, bidders add the risk to the price, and the deduction is often disputed. A court gives only reasonable compensation.",
+      "safer_wording": "State the rate, what it is counted on, and the most that can be deducted in all.",
+      "source": {
+        "document": "Manual for Procurement of Goods, Second Edition, 2024",
+        "date": "2024-07-22",
+        "para": "para 9.3.9(1)",
+        "page": 222,
+        "url": "https://doe.gov.in/files/manuals_documents/Goods.pdf"
+      },
+      "level": 3,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2024-07-22",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "Was high in the draft. The cap comes from this manual, not from s. 74 of the Contract Act 1872 (PDF page 31), which makes a named sum the ceiling for reasonable compensation. A lawyer should confirm the sentence on what a court gives."
+    },
+    {
+      "id": "LEG-04",
+      "clause_type": "pq_turnover",
+      "point": "restrictive_terms",
+      "triggers": [
+        {
+          "kind": "finding",
+          "rules": [
+            "R001",
+            "R002",
+            "R003",
+            "R008",
+            "ATC-05"
+          ]
+        }
+      ],
+      "category": "challenge",
+      "severity": "high",
+      "message": "A qualification condition may keep out capable bidders.",
+      "risk": "A bidder can say that the condition is arbitrary or made for one firm. A court then looks for the reasons in the file.",
+      "safer_wording": "Ask only for what the work needs. Record in the file why this level was chosen, and who approved it.",
+      "source": {
+        "document": "GFR 2017, updated to 31.01.2026",
+        "date": "2026-01-31",
+        "para": "Rule 144(i) and (viii)",
+        "page": 33,
+        "url": "https://doe.gov.in/files/circulars_document/GFRupdatedupto31012026.pdf"
+      },
+      "level": 2,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2026-01-31",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the date of the edition read, as in terms.json, not the date the rule began. GFR and central manuals are guidance for a State buyer that has not adopted them. Rule 144(viii) runs on to page 34. Article 14 of the Constitution was read (page 37 of the May 2022 edition, files/const.pdf): it guarantees equality but says nothing about tenders, so a judgment is still needed for a high row at level 0. None was chosen or read. NOT READ: any CVC guideline; cvc.gov.in failed its security certificate check twice. Also: Goods Manual, page 78, against requirements that limit participation in a discriminatory way."
+    },
+    {
+      "id": "LEG-05",
+      "clause_type": "fraud_conflict",
+      "point": "blacklisting_hearing",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\b(?:shall|will|may|can|would|liable (?:to|for)|leads? to|results? in|attracts?)\\s+(?:(?:also|be|get|stand|liable|to|for)\\s+)*(?:blacklist(?:ed|ing)?|debar(?:red|ment)?)\\b|\\b(?:forfeit\\w*|terminat\\w*|cancel\\w*)\\b[^.;]{0,60}\\b(?:and|or)\\s+(?:(?:also|be|the|firm|bidder|contractor)\\s+)*(?:blacklist(?:ed|ing)?|debar(?:red|ment)?)\\b",
+          "except": "(?i)\\bshow[- ]cause\\b|\\bnotice\\b|\\bhear(?:d|ing)\\b|\\bopportunity\\b|\\b(?:has|have|is|are|was|were|been|should|must|shall|ever) not (?:be |been |have been )?(?:currently |presently )?(?:blacklisted|debarred)\\b|\\bnot (?:be|been|have been) (?:\\w+ )?(?:blacklisted|debarred)\\b|\\bif (?:it|the bidder) (?:is|was|has been) (?:blacklisted|debarred)|\\b(?:is|are|has been|have been|was|were) (?:blacklisted|debarred) (?:or|by)\\b"
+        }
+      ],
+      "category": "challenge",
+      "severity": "high",
+      "message": "A firm can be blacklisted, with no word on notice and hearing.",
+      "risk": "A court can cancel a blacklisting if the firm was not told that it was planned and could not reply.",
+      "safer_wording": "Before blacklisting, the purchaser sends a written notice. It says that blacklisting is planned, gives the reasons and allows time to reply.",
+      "source": {
+        "document": "Department of Expenditure OM F.2/6/2026-PPD(i), amending GFR 2017, Rule 151",
+        "date": "2026-05-08",
+        "para": "Rule 151(iv), as amended",
+        "page": 3,
+        "url": "https://doe.gov.in/files/circulars_document/OM_262026i_08052026.pdf"
+      },
+      "level": 2,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2026-05-08",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "NOT READ: Gorkha Security Services (2014), because the court search needs a CAPTCHA. So note 3, that the notice must itself say blacklisting is proposed, is not confirmed from the judgment. The Goods Manual show-cause format does say so (Annexure 37, item 2, PDF page 357). GFR and central manuals are guidance for a State buyer that has not adopted them. So a level 0 judgment is needed for State buyers. effective_from is the date of the order; sub-rule (iv) itself was not changed and is older. The file is a scan, and this page was checked by eye. Hearing: OM F.1/20/2018-PPD of 02.11.2021, Annexure para 5, page 6 of files/debar.pdf. NEW: since 08.05.2026 unpaid wages or social security dues are also grounds."
+    },
+    {
+      "id": "LEG-06",
+      "clause_type": "precedence",
+      "point": "unclear_words",
+      "triggers": [
+        {
+          "kind": "finding",
+          "rules": [
+            "R009",
+            "R011",
+            "R013",
+            "R015"
+          ]
+        }
+      ],
+      "category": "drafting",
+      "severity": "medium",
+      "message": "Some words are unclear or not finished.",
+      "risk": "The financial rules ask for terms that are precise. A term with two meanings leads to questions and disputes.",
+      "safer_wording": "Write each condition once, in full, with one meaning.",
+      "source": {
+        "document": "GFR 2017, updated to 31.01.2026",
+        "date": "2026-01-31",
+        "para": "Rule 225(i)",
+        "page": 57,
+        "url": "https://doe.gov.in/files/circulars_document/GFRupdatedupto31012026.pdf"
+      },
+      "level": 2,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2026-01-31",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the date of the edition read, as in terms.json, not the date the rule began. GFR and central manuals are guidance for a State buyer that has not adopted them. Also read: Rule 173(i), page 43, asks for bidding documents without ambiguity; Contract Act s. 29, PDF page 19, makes an agreement void if its meaning is not certain and cannot be made certain. That is a much higher bar than ordinary unclear wording."
+    },
+    {
+      "id": "LEG-07",
+      "clause_type": "payment_conditions",
+      "point": "msme_payment",
+      "triggers": [
+        {
+          "kind": "figure",
+          "figure": "payment_days",
+          "above": 45
+        },
+        {
+          "kind": "text",
+          "pattern": "(?i)\\bpa(?:y|id|yment)\\b[^.;]{0,80}\\b(?:within|in|after)\\s+(?:(?:4[6-9]|[5-9]\\d|[1-9]\\d\\d)(?:\\s*\\([^)]*\\))?\\s*(?:working |calendar )?days|(?:two|three|four|five|six|[2-9])(?:\\s*\\([^)]*\\))?\\s*months)\\b",
+          "except": "(?i)\\bmicro\\b|\\bMSEs?\\b|\\bMSMED\\b"
+        }
+      ],
+      "category": "statutory",
+      "severity": "high",
+      "message": "Payment may come later than 45 days.",
+      "risk": "For a micro or small enterprise the law sets 45 days from acceptance as the outer limit. After that, the purchaser owes compound interest.",
+      "safer_wording": "Micro and small enterprises are paid by the date agreed in writing, and never later than 45 days from acceptance.",
+      "source": {
+        "document": "Micro, Small and Medium Enterprises Development Act 2006, as on 15.10.2026",
+        "date": "2006-06-16",
+        "para": "s. 15 and s. 16",
+        "page": 11,
+        "url": "https://indiacode.gov.in/server/api/core/bitstreams/0a6e666f-ea51-4b64-b92c-74fae64c80b7/content"
+      },
+      "level": 0,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2006-10-02",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the commencement date in the Act footnote and in S.O. 1154(E) of 18.07.2006 (files/so1154.pdf). \"Appointed day\" is s. 2(b), page 5. s. 24, page 13, puts ss. 15 to 23 above other laws. NEW: Amendment Act 16 of 2026, mostly in force from 15.10.2026 by the Act footnotes, left s. 15 and s. 16 as they were. It added s. 15A: central PSEs must settle invoices from micro, small and medium enterprises through TReDS, and governments may notify other bodies. Check whether any buyer in scope is notified. The supplier must have filed a memorandum; check that Udyam registration meets this."
+    },
+    {
+      "id": "LEG-08",
+      "clause_type": "data_protection",
+      "point": "personal_data",
+      "triggers": [
+        {
+          "kind": "missing",
+          "about": "(?i)\\bpersonal data\\b|\\bdata (?:protection|privacy|security)\\b|\\bprivacy\\b|\\bDPDP\\b"
+        }
+      ],
+      "category": "statutory",
+      "severity": "medium",
+      "message": "The document has nothing on personal data.",
+      "risk": "The department stays responsible for personal data, even when a contractor handles it.",
+      "safer_wording": "The contractor uses personal data only for this contract, keeps it safe, reports a leak at once and deletes the data at the end.",
+      "source": {
+        "document": "Digital Personal Data Protection Act 2023",
+        "date": "2023-08-11",
+        "para": "s. 8(1), (2) and (5)",
+        "page": 10,
+        "url": "https://indiacode.gov.in/server/api/core/bitstreams/52f9ecbb-b927-4ba6-ae6f-ca2fac50d4df/content"
+      },
+      "level": 0,
+      "strength": "binding",
+      "source_status": "in_force",
+      "applies_to": {
+        "types": [
+          "software"
+        ],
+        "modules": [
+          "software"
+        ]
+      },
+      "effective_from": "2027-05-13",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is worked out from the commencement footnote on PDF page 5, which cites G.S.R. 843(E) of 13.11.2025. That notification itself was NOT READ (egazette.gov.in failed its certificate check twice). A lawyer should confirm 13 or 14 May 2027: the Rules Gazette is dated 13.11.2025 but was signed and numbered on 14.11.2025. s. 8(5) is on page 11. s. 8(2) speaks of offering goods or services to people; check that it fits a department. DPDP Rules 2025, G.S.R. 846(E), rule 6(1)(f), page 26 of files/rules.pdf, asks for a security provision in the processor contract; rule 1(4), page 24, has the same eighteen months. A corrigendum of 11.12.2025 is listed on India Code and was not opened."
+    },
+    {
+      "id": "LEG-09",
+      "clause_type": "labour_compliance",
+      "point": "labour_law",
+      "triggers": [
+        {
+          "kind": "missing",
+          "about": "(?i)\\blabour (?:laws?|codes?|compliance)\\b|\\bcode on (?:wages|social security)\\b|\\bminimum wages?\\b|\\bEPF\\b|\\bprovident fund\\b"
+        }
+      ],
+      "category": "statutory",
+      "severity": "medium",
+      "message": "Staff are supplied, but the document has nothing on labour law.",
+      "risk": "If the contractor does not pay the wages of its workers, the department may have to pay them.",
+      "safer_wording": "The contractor follows the labour codes in force, pays wages on time and gives proof with each bill.",
+      "source": {
+        "document": "Occupational Safety, Health and Working Conditions Code 2020",
+        "date": "2020-09-28",
+        "para": "s. 55(3)",
+        "page": 44,
+        "url": "https://indiacode.gov.in/server/api/core/bitstreams/3a7333e5-1f94-4f64-aff7-be67c0e63435/content"
+      },
+      "level": 0,
+      "strength": "binding",
+      "source_status": "in_force",
+      "applies_to": {
+        "types": [
+          "facility"
+        ],
+        "modules": [
+          "manpower"
+        ]
+      },
+      "effective_from": "2025-11-21",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is from the footnote on page 8, citing S.O. 5321(E) of 21.11.2025; the Gazette itself was not read. The Part applies from fifty contract workers (s. 45, page 42), a threshold that belongs in the row. EPF: the India Code footnote to s. 1 of the Code on Social Security says S.O. 5319(E) started s. 164(1) items 1, 2 and 4 to 9; item 3, the EPF Act, is left out. Check for a later notification. Minimum Wages Act: Code on Wages s. 69(1) repeals it, but its India Code footnote shows only a 2020 part-start. The Department of Expenditure OM F.2/6/2026-PPD of 08.05.2026 (Annexure I, page 2, files/wages.pdf, OCR) says all four Codes are effective from 21.11.2025. That OM also asks for a penalty clause for late wages in manpower RFPs. The Contract Labour Act 1970 is repealed by s. 143(1)(h), page 74."
+    },
+    {
+      "id": "LEG-10",
+      "clause_type": "prebid",
+      "point": "equal_information",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\b(?:repl(?:y|ies)|answers?|clarifications?|responses?)\\b[^.;]{0,60}\\b(?:only to|sent to|given to|conveyed to|communicated to) (?:the )?(?:(?:concerned|particular|respective|requesting|same) (?:bidder|firm|party)|bidder (?:who|that|which|concerned))|\\bonly the bidder (?:who|that) asked\\b",
+          "except": "(?i)\\ball (?:the )?(?:\\w+ )?bidders\\b|\\bpublished\\b|\\bcorrigend(?:um|a)\\b|\\bevery bidder\\b"
+        }
+      ],
+      "category": "challenge",
+      "severity": "high",
+      "message": "An answer goes to one bidder only.",
+      "risk": "Other bidders can say that they were not treated equally, and challenge the bid.",
+      "safer_wording": "Answers and changes are published for all bidders at the same time. They do not name who asked.",
+      "source": {
+        "document": "GFR 2017, updated to 31.01.2026",
+        "date": "2026-01-31",
+        "para": "Rule 173(iii)(a) and (x)",
+        "page": 44,
+        "url": "https://doe.gov.in/files/circulars_document/GFRupdatedupto31012026.pdf"
+      },
+      "level": 2,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2026-01-31",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the date of the edition read, as in terms.json, not the date the rule began. GFR and central manuals are guidance for a State buyer that has not adopted them. Rule 173(x) is on page 45. Rule 173(iii)(b), page 44, adds more time where bidders need it. Also Goods Manual para 5.1.5, PDF page 148, level 3. No judgment was read, so check that high is right for State buyers."
+    },
+    {
+      "id": "LEG-11",
+      "clause_type": "terminate_process",
+      "point": "rejecting_all_bids",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\bwithout (?:assigning|giving|stating|citing) any reasons?\\b",
+          "except": "(?i)\\breasons? (?:is|are|will be|shall be) recorded\\b|\\brecord(?:s|ed|ing)? (?:the |its )?reasons?\\b"
+        }
+      ],
+      "category": "challenge",
+      "severity": "advisory",
+      "message": "Bids may be rejected without giving a reason.",
+      "risk": "The words do not protect the decision. The rules name the grounds for rejecting all bids, and a bidder may ask for the reasons.",
+      "safer_wording": "The purchaser may reject any or all bids on the grounds in the rules. It records the reasons in the file and tells a bidder who asks.",
+      "source": {
+        "document": "GFR 2017, updated to 31.01.2026",
+        "date": "2026-01-31",
+        "para": "Rule 173(xix)",
+        "page": 45,
+        "url": "https://doe.gov.in/files/circulars_document/GFRupdatedupto31012026.pdf"
+      },
+      "level": 2,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2026-01-31",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the date of the edition read, as in terms.json, not the date the rule began. GFR and central manuals are guidance for a State buyer that has not adopted them. The last ground ends on page 46. Rule 173(iv), page 44: the reasons for rejecting a tender must be disclosed when the bidder asks. Reasons in writing before re-tendering, and telling all bidders: Goods Manual para 7.6.11(3), PDF page 200, level 3."
+    },
+    {
+      "id": "LEG-12",
+      "clause_type": "limitation_of_liability",
+      "point": "liability_limit",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\bunlimited liability\\b|\\bliab(?:le|ility)\\b[^.;]{0,40}\\bwithout (?:any )?limit|\\bindemnif(?:y|ies)\\b[^.;]{0,80}\\b(?:any and all|all (?:losses|claims|damages))\\b",
+          "except": "(?i)\\b(?:liability|amount)\\b[^.;]{0,60}\\b(?:limited to|not (?:more than|exceed)|capped)\\b"
+        },
+        {
+          "kind": "missing",
+          "about": "(?i)\\bliabilit(?:y|ies)\\b|\\bindemn"
+        }
+      ],
+      "category": "enforceability",
+      "severity": "medium",
+      "message": "The liability of the contractor has no limit.",
+      "risk": "Good bidders may stay away or raise the price, and the clause is often fought in court.",
+      "safer_wording": "In all, each side is liable up to the contract value. The limit does not cover wilful misconduct, criminal negligence, warranty repairs and claims on intellectual property.",
+      "source": {
+        "document": "Manual for Procurement of Goods, Second Edition, 2024",
+        "date": "2024-07-22",
+        "para": "para 9.8.5",
+        "page": 245,
+        "url": "https://doe.gov.in/files/manuals_documents/Goods.pdf"
+      },
+      "level": 3,
+      "strength": "binding",
+      "source_status": "in_force",
+      "applies_to": {
+        "channel": "outside_gem"
+      },
+      "effective_from": "2024-07-22",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the date of the foreword; the Department of Expenditure site lists the manual under 16.08.2024. GFR and central manuals are guidance for a State buyer that has not adopted them. For services, Manual for Procurement of Non-Consultancy Services 2025, para 9.8.6, PDF page 212, differs slightly. GFR Rule 225(i), page 57, says terms should not involve uncertain or indefinite liability. On GeM, terms.json CON-18 records GTC 1.29 para 18, page 37; the GTC was not opened."
+    },
+    {
+      "id": "LEG-13",
+      "clause_type": "jurisdiction",
+      "point": "governing_law",
+      "triggers": [
+        {
+          "kind": "missing",
+          "about": "(?i)\\bgoverning law\\b|\\blaws? of (?:the (?:republic|union) of )?india\\b|\\bindian laws?\\b|\\bgoverned by\\b[^.;]{0,30}\\blaws?\\b|\\blaws? (?:in force )?in india\\b"
+        }
+      ],
+      "category": "dispute_forum",
+      "severity": "advisory",
+      "message": "The document does not say which law applies.",
+      "risk": "The sides may argue about the law before they settle the dispute.",
+      "safer_wording": "The laws of India apply to this bid and the contract.",
+      "source": {
+        "document": "GFR 2017, updated to 31.01.2026",
+        "date": "2026-01-31",
+        "para": "Rule 173(vi)",
+        "page": 44,
+        "url": "https://doe.gov.in/files/circulars_document/GFRupdatedupto31012026.pdf"
+      },
+      "level": 2,
+      "strength": "binding",
+      "source_status": "in_force",
+      "applies_to": {
+        "channel": "outside_gem"
+      },
+      "effective_from": "2026-01-31",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the date of the edition read, as in terms.json, not the date the rule began. GFR and central manuals are guidance for a State buyer that has not adopted them. Goods Manual para on evaluating commercial conditions, PDF page 187, treats governing law and jurisdiction as critical provisions by default. On GeM, terms.json CON-16 and CON-17 (GTC 1.29, page 36) already fix both."
+    },
+    {
+      "id": "LEG-14",
+      "clause_type": "signing",
+      "point": "stamp_paper",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\bstamp paper\\b[^.;]{0,30}\\b(?:rs\\.?|inr|\\u20b9)\\s*\\d|\\b(?:rs\\.?|inr|\\u20b9)\\s*\\d[\\d,]*(?:/-)?[^.;]{0,40}\\bstamp paper\\b",
+          "except": "(?i)\\bas (?:per|required by|asked by) (?:the )?(?:law|stamp act|state)"
+        }
+      ],
+      "category": "statutory",
+      "severity": "advisory",
+      "message": "The stamp paper has a fixed value.",
+      "risk": "Stamp duty differs by State and by document. A paper with too little duty may not count as proof until the rest is paid.",
+      "safer_wording": "Use stamp paper of the value that the law of the State asks for on the date of signing.",
+      "source": {
+        "document": "Indian Stamp Act 1899",
+        "date": "1899-01-27",
+        "para": "s. 35",
+        "page": 39,
+        "url": "https://indiacode.gov.in/server/api/core/bitstreams/dc504bf4-89fc-4298-8ce6-edc6da5731d0/content"
+      },
+      "level": 0,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "1899-07-01",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "effective_from is the enforcement date in the India Code record. NOT READ: the State's own duty for agreements, such as Uttar Pradesh. The India Code file carries many State schedules with different amounts; I did not pick one. No duty is payable where the Government would be the one to pay it (s. 3 proviso (1), page 11). Goods Manual Appendix 2, para 2.15, PDF page 370, says agreements only for sale of goods are exempt under Schedule I, entry 5. Check both for the State."
+    },
+    {
+      "id": "LEG-16",
+      "clause_type": "disputes",
+      "point": "arbitrator_ties",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\b(?:purchaser|buyer|department|authority|employer|client|tendering authority|managing director|director|secretary|commissioner|head of (?:the )?department|chairman|competent authority)\\b[^.;]{0,80}\\b(?:shall|will|is to|to) (?:act as|be) (?:the |a )?(?:sole )?arbitrator\\b|\\b(?:sole )?arbitrator (?:shall|will) be (?:the |an? )?(?:officer|purchaser|buyer|department|authority|employer|client|tendering authority|managing director|director|secretary|commissioner|head of (?:the )?department|chairman|competent authority)\\b|\\barbitration (?:of|by) (?:the )?(?:purchaser|buyer|department|authority|employer|client|tendering authority|managing director|director|secretary|commissioner|head of (?:the )?department|chairman|competent authority)\\b",
+          "except": "(?i)\\bwaive[sd]?\\b|\\bnot an? (?:employee|officer)\\b"
+        }
+      ],
+      "category": "dispute_forum",
+      "severity": "high",
+      "message": "An officer of the purchaser is the arbitrator.",
+      "risk": "The law bars a person who works for one side. The decision can be set aside, unless both sides waive this in writing after the dispute has arisen.",
+      "safer_wording": "The arbitrator is independent and has no tie to either side.",
+      "source": {
+        "document": "Arbitration and Conciliation Act 1996",
+        "date": "1996-08-16",
+        "para": "s. 12(5), with the Seventh Schedule, item 1",
+        "page": 15,
+        "url": "https://indiacode.gov.in/server/api/core/bitstreams/c368a901-3738-47f6-acb8-9885147945ec/content"
+      },
+      "level": 0,
+      "strength": "binding",
+      "source_status": "in_force",
+      "effective_from": "2015-10-23",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "New row. The Schedule is on PDF page 51. effective_from is the start of the 2015 amendment that added sub-section (5): confirm it. LEG-01 (one side alone chooses the arbitrator, 2024 INSC 857) is not in the table, because the judgment could not be opened on an official site."
+    },
+    {
+      "id": "LEG-17",
+      "clause_type": "disputes",
+      "point": "arbitration_routine",
+      "triggers": [
+        {
+          "kind": "text",
+          "pattern": "(?i)\\b(?:shall|will|must|to) be (?:finally )?(?:referred|settled|resolved|submitted|decided|adjudicated)\\b[^.;]{0,40}\\b(?:to|by|through|under) (?:a |the )?(?:sole )?arbitrat|\\ball disputes\\b[^.;]{0,80}\\barbitrat",
+          "except": "(?i)\\b(?:less than|below|not (?:more than|above|exceeding)|up ?to)\\b[^.;]{0,30}\\b(?:rs\\.?|inr|crore|lakh)|\\bno arbitration\\b|\\bdo not agree to arbitration\\b|\\bapproved? by\\b"
+        }
+      ],
+      "category": "dispute_forum",
+      "severity": "medium",
+      "message": "Every dispute goes to arbitration, whatever its value.",
+      "risk": "The terms of GeM follow the central guidelines: arbitration is not a routine step, above all for large disputes.",
+      "safer_wording": "Arbitration is only for disputes below the value set in the guidelines. Mediation and the courts are for all others.",
+      "source": {
+        "document": "GeM GTC 4.0, version 1.29",
+        "date": "2026-03-25",
+        "para": "para 16(b)",
+        "page": 36
+      },
+      "level": 1,
+      "strength": "binding",
+      "source_status": "in_force",
+      "applies_to": {
+        "channel": "gem"
+      },
+      "effective_from": "2026-03-25",
+      "effective_to": null,
+      "verified": false,
+      "checked_by_lawyer": false,
+      "to_check": "The place comes from row CON-15 of terms.json. The GTC itself was not opened for this task: check it against the PDF of version 1.29."
+    }
+  ]
 }
