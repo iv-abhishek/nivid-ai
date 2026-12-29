@@ -338,9 +338,9 @@ impl<'a> Lines<'a> {
     }
 
     /// The cities that a pattern names, with their places in the text.
-    fn cities(&self, d: &LegalDefaults, pattern: &Regex) -> Vec<(Range<usize>, &str)> {
-        let all = self.own.iter().flat_map(|(range, line)| pattern.captures_iter(line).filter_map(|c| c.iter().skip(1).flatten().next()).map(|m| (range.start + m.start()..range.start + m.end(), m.as_str())));
-        all.filter(|(_, city)| d.can_be_city(city)).collect()
+    fn cities(&self, d: &LegalDefaults, pattern: &Regex) -> Vec<(Range<usize>, Vec<&str>)> {
+        let all = self.own.iter().flat_map(|(range, line)| pattern.captures_iter(line).filter_map(|c| c.iter().skip(1).flatten().next()).map(|m| (range.start + m.start()..range.start + m.end(), d.cities_in(m.as_str()))));
+        all.filter(|(_, cities)| !cities.is_empty()).collect()
     }
 
     fn find(&self, pattern: &Regex, unless: Option<&Regex>, except: Option<&Regex>) -> Option<Hit> {
@@ -396,14 +396,14 @@ fn hit(d: &LegalDefaults, t: &Trigger, lines: &Lines, on: &LegalContext) -> Opti
         Trigger::Cities { pattern, against } => {
             let named = lines.cities(d, pattern);
             let others = match against {
-                Some(p) => lines.cities(d, p).into_iter().map(|(_, city)| city).collect(),
+                Some(p) => lines.cities(d, p).into_iter().flat_map(|(_, cities)| cities).collect(),
                 None => on.choices()?.main_place.as_deref().map(str::trim).filter(|m| !m.is_empty()).into_iter().collect::<Vec<_>>(),
             };
-            if others.is_empty() || named.iter().any(|(_, a)| others.iter().any(|b| d.same_city(a, b))) {
+            if others.is_empty() || named.iter().flat_map(|(_, cities)| cities).any(|a| others.iter().any(|b| d.same_city(a, b))) {
                 return None;
             }
-            let (at, city) = named.into_iter().next()?;
-            Some((Some(at), format!("{city} and {}.", others[0])))
+            let (at, cities) = named.into_iter().next()?;
+            Some((Some(at), format!("{} and {}.", cities.join(", "), others[0])))
         }
         Trigger::Text { pattern, unless, except } => lines.find(pattern, unless.as_ref(), except.as_ref()),
         Trigger::Missing { about } => (on.whole && !lines.any(about)).then(|| (None, String::new())),

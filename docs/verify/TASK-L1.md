@@ -1,6 +1,6 @@
-# TASK-L1 verification sheet, part 1
+# TASK-L1 verification sheet
 
-15 rows. Each is `verified: false` until you mark it. Write **okay** or **not okay** in the last line of each. Until then, a comment shows "Not verified yet" and names no document.
+17 rows. Each is `verified: false` until you mark it. Write **okay** or **not okay** in the last line of each. Until then, a comment shows "Not verified yet" and names no document.
 
 - Compare each row with the page that it names. Pages are PDF pages.
 - Get a lawyer's view before you mark a `high` row as verified. `checked_by_lawyer` records that view.
@@ -200,5 +200,80 @@ Every dispute goes to arbitration, whatever its value.
 - Level 1, GeM terms. In force from 25.03.2026
 - For: on GeM
 - To check: The place comes from row CON-15 of terms.json. The guidelines are the order of row LEG-02. This para is for bids. Row CON-14 (para 16(a)) applies the same guidelines to the other ways of buying. The GTC itself was not opened for this task: check it against the PDF of version 1.29.
+
+Owner (okay / not okay):
+
+## LEG-15 (medium)
+
+The seat of arbitration and the courts are in different cities.
+
+- What can go wrong: The sides can argue about which court is in charge of the arbitration. That costs time before the dispute itself is heard.
+- Safer wording: The seat of arbitration and the courts with jurisdiction are in one city, the one from which the contract is issued.
+- Source: Manual for Procurement of Goods, Second Edition, 2024, 22.07.2024, para 9.9.10(2), page 255, [file](https://doe.gov.in/files/manuals_documents/Goods.pdf)
+- Level 3, central manual. In force from 22.07.2024
+- For: all bids
+- To check: The para puts the seat, and the venue, at the place from which the letter of award or the contract is issued. It does not say that the courts must be there, and no text was read that forbids two cities. So the row is medium, not high as in the first plan. That the courts of the seat are in charge of the arbitration is case law that was not read: a lawyer should name the judgment. Arbitration and Conciliation Act 1996, s. 20: the sides are free to agree on the place. The usual city of Nivid is the owner's choice and can differ from the place of issue.
+
+Owner (okay / not okay):
+
+## LEG-18 (medium)
+
+The document names other courts than those at the buyer's main place of business.
+
+- What can go wrong: The terms of GeM already say which courts have jurisdiction. A clause that names others may have no effect, and the sides can argue about it.
+- Safer wording: The courts at the buyer's principal place of business have jurisdiction, as in the terms of GeM.
+- Source: GeM GTC 4.0, version 1.29, 25.03.2026, para 16(c), page 36
+- Level 1, GeM terms. In force from 25.03.2026
+- For: on GeM
+- To check: The place comes from row CON-17 of terms.json. Para 17(ii) and (iii), on the same page, point to the buyer's registered address instead. The owner chose para 16(c) on 23.12.2026. The GTC itself was not opened for this task: check it against the PDF of version 1.29.
+
+Owner (okay / not okay):
+
+## The usual city for the seat and the courts
+
+The order of cities is your decision of 23.12.2026. The capitals below are general knowledge and were not compared with a source. They decide only whether a city is filled in as usual or as a suggestion to confirm.
+
+| State or Union Territory | Capital |
+| --- | --- |
+| Andhra Pradesh | Amaravati |
+| Arunachal Pradesh | Itanagar |
+| Assam | Dispur |
+| Bihar | Patna |
+| Chhattisgarh | Raipur |
+| Goa | Panaji |
+| Gujarat | Gandhinagar |
+| Haryana | Chandigarh |
+| Himachal Pradesh | Shimla |
+| Jharkhand | Ranchi |
+| Karnataka | Bengaluru |
+| Kerala | Thiruvananthapuram |
+| Madhya Pradesh | Bhopal |
+| Maharashtra | Mumbai |
+| Manipur | Imphal |
+| Meghalaya | Shillong |
+| Mizoram | Aizawl |
+| Nagaland | Kohima |
+| Odisha | Bhubaneswar |
+| Punjab | Chandigarh |
+| Rajasthan | Jaipur |
+| Sikkim | Gangtok |
+| Tamil Nadu | Chennai |
+| Telangana | Hyderabad |
+| Tripura | Agartala |
+| Uttar Pradesh | Lucknow |
+| Uttarakhand | Dehradun |
+| West Bengal | Kolkata |
+| Andaman and Nicobar Islands | Sri Vijaya Puram |
+| Chandigarh | Chandigarh |
+| Dadra and Nagar Haveli and Daman and Diu | Daman |
+| Delhi | New Delhi |
+| Jammu and Kashmir | Srinagar or Jammu |
+| Ladakh | Leh |
+| Lakshadweep | Kavaratti |
+| Puducherry | Puducherry |
+
+Other names of one city: New Delhi = Delhi; Bengaluru = Bangalore; Mumbai = Bombay; Kolkata = Calcutta; Chennai = Madras; Thiruvananthapuram = Trivandrum; Prayagraj = Allahabad; Gurugram = Gurgaon; Panaji = Panjim; Sri Vijaya Puram = Port Blair; Varanasi = Banaras; Vadodara = Baroda; Mysuru = Mysore; Puducherry = Pondicherry; Kochi = Cochin; Visakhapatnam = Vizag; Pune = Poona; Guwahati = Gauhati; Shimla = Simla; Mangaluru = Mangalore; Belagavi = Belgaum; Kozhikode = Calicut; Tiruchirappalli = Trichy.
+
+To check: the capital of Andhra Pradesh, and the new names Sri Vijaya Puram and Prayagraj.
 
 Owner (okay / not okay):

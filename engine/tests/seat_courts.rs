@@ -224,8 +224,12 @@ fn a_wrong_place_is_refused_and_not_quoted() {
 fn the_usual_courts_of_the_department_count_on_both_routes() {
     let (d, usual) = (data(), json!({"usual_answers": {"court_place": "Kanpur", "seat": "Kanpur"}, "issuing_level": "district", "district": "Lucknow"}));
     let t = Templates::load(&d, &dir()).unwrap();
-    let make = |who: &Profile, p: &Value| draft(&d, &t, &serde_json::from_value(p.clone()).unwrap(), Some(who)).unwrap();
+    let make = |who: &Profile, p: &Value| draft(&d, &t, &apply(who, p).project, Some(who)).unwrap();
     both(&make(&profile(usual), &project("central", "outside_gem", Value::Null, Value::Null)), "Kanpur");
+    // It can be the main place of business of a bid on GeM, so a draft says where it is from.
+    let who = profile(json!({"usual_answers": {"court_place": "Kanpur"}, "issuing_level": "district", "district": "Lucknow"}));
+    let x = make(&who, &project("central", "outside_gem", Value::Null, Value::Null));
+    assert!(to_confirm(&x, "Kanpur") && legal(&x).contains(&"LEG-15"), "{:?}", x.notes);
     // The office is not asked for, because its answer would change nothing.
     let who = profile(json!({"usual_answers": {"court_place": "Kanpur", "seat": "Kanpur"}}));
     both(&make(&who, &project("central", "outside_gem", Value::Null, Value::Null)), "Kanpur");
@@ -264,7 +268,7 @@ fn a_state_buyer_in_the_capital_gets_it_in_both_clauses() {
 fn an_entered_city_is_checked_and_compared_without_capitals() {
     let d = data();
     let t = Templates::load(&d, &dir()).unwrap();
-    for bad in [json!({"seat": "[Missing: x]"}), json!({"court_place": "A | B"})] {
+    for bad in [json!({"seat": "[Missing: x]"}), json!({"court_place": "A | B"}), json!({"court_place": 5}), json!({"seat": "12345"})] {
         let p = project("central", "outside_gem", json!({"issuing_level": "district", "district": "Town D"}), bad);
         assert!(draft(&d, &t, &serde_json::from_value(p).unwrap(), None).is_err());
     }
@@ -322,6 +326,18 @@ fn cities_are_compared_by_name_and_not_by_spelling() {
         format!("Seat of arbitration – Lucknow\n{courts}"),
         format!("The seat of arbitration shall be “Lucknow”.\n{courts}"),
         format!("Arbitration venue: Lucknow\n{courts}"),
+        format!("{seat}Lucknow.\n| Jurisdiction | Kanpur |"),
+        format!("{seat}Lucknow.\nJurisdiction: Kanpur"),
+        format!("{seat}Lucknow.\n| Jurisdiction of Courts | Kanpur |"),
+        format!("{seat}Lucknow.\nLegal jurisdiction shall be Kanpur."),
+        format!("{seat}Lucknow.\nAny suit about this contract shall be filed only in the competent court at Kanpur."),
+        format!("{seat}Lucknow.\nThis contract is subject to the exclusive jurisdiction of the courts at Kanpur."),
+        format!("The venue for arbitration shall be Lucknow.\n{courts}"),
+        format!("The place for arbitration shall be at Lucknow.\n{courts}"),
+        format!("The arbitral proceedings shall be held at Lucknow.\n{courts}"),
+        format!("The arbitration shall be conducted in English at Lucknow.\n{courts}"),
+        format!("The arbitration shall be held in the office of the Director at Lucknow.\n{courts}"),
+        format!("{seat}Gomti Nagar, Lucknow, Uttar Pradesh.\n{courts}"),
         format!("The arbitration proceedings shall be conducted in English. {seat}Lucknow.\n{courts}"),
     ] {
         assert_eq!(found(&p, &t), ["LEG-15"], "{t}");
@@ -339,6 +355,29 @@ fn cities_are_compared_by_name_and_not_by_spelling() {
         format!("The arbitration proceedings shall be conducted in English.\n{courts}"),
         format!("The arbitration shall be held in Hindi or English.\n{courts}"),
         format!("Seat of arbitration: As per GCC\n{courts}"),
+        format!("Seat of arbitration: Not Applicable\n{courts}"),
+        format!("Seat of arbitration: NA\n{courts}"),
+        format!("Seat of arbitration: NIL\n{courts}"),
+        format!("Seat of arbitration: Same as above\n{courts}"),
+        format!("Seat of arbitration: Refer Clause 12\n{courts}"),
+        format!("| Seat of arbitration | To be decided |\n{courts}"),
+        format!("{seat}Mutually agreed.\n{courts}"),
+        format!("{seat}Lucknow.\nThe courts at Kanpur or Lucknow shall have exclusive jurisdiction."),
+        format!("{seat}Lucknow.\nThe courts at Gomti Nagar, Lucknow shall have jurisdiction."),
+        format!("{seat}Kanpur or Lucknow.\nThe courts at Lucknow shall have jurisdiction."),
+        format!("{seat}Gomti Nagar, Lucknow.\nThe District Court, Gomti Nagar, Lucknow shall have jurisdiction."),
+        format!("{seat}Lucknow.\nThe Labour Court has jurisdiction over wages."),
+        format!("{seat}Lucknow.\nThe Principal Civil Court of original jurisdiction decides."),
+        format!("{seat}Lucknow.\nThe Fast Track Court has jurisdiction."),
+        format!("{seat}Lucknow.\nThe Family Courts have jurisdiction."),
+        format!("{seat}Lucknow.\nA Metropolitan Court has jurisdiction."),
+        format!("{seat}Lucknow.\nSaid Courts have jurisdiction."),
+        format!("{seat}Lucknow.\nNotwithstanding Court orders, jurisdiction is unchanged."),
+        format!("{seat}Lucknow.\nCourts, Tribunals and Forums at Lucknow have jurisdiction."),
+        format!("{seat}Lucknow.\nThe Bidder must not be debarred by any Court in Mumbai or any other jurisdiction."),
+        format!("{seat}Lucknow.\nThe supplier delivers to the High Court, Allahabad, within the jurisdiction of the Registrar."),
+        format!("{seat}Lucknow.\nJurisdiction: Disputes are settled as below."),
+        format!("The arbitrator is named later. The members take its seat at Table No. 4 and the seat is Fixed to the floor.\n{courts}"),
         format!("{seat}The City of Kanpur.\n{courts}"),
         format!("{seat}The Office of the Director, Kanpur.\n{courts}"),
         format!("{seat}District Kanpur.\n{courts}"),
@@ -361,6 +400,7 @@ fn on_gem_other_courts_than_those_of_the_main_place_are_pointed_out() {
     p["terms"]["main_place"] = json!("Lucknow");
     assert_eq!(found(&p, t), ["LEG-18"]);
     assert_eq!(found(&p, "Kanpur courts have jurisdiction."), ["LEG-18"]);
+    assert_eq!(found(&p, "| Jurisdiction | Kanpur |"), ["LEG-18"]);
     for t in [
         "The bidder has a case in the High Court of Delhi.",
         "This follows an order of the High Court of Bombay.",
@@ -370,6 +410,10 @@ fn on_gem_other_courts_than_those_of_the_main_place_are_pointed_out() {
         "The Court of Arbitration and the Court of Directors have jurisdiction.",
         "No Court shall have jurisdiction over this.",
         "The District Courts have jurisdiction.",
+        "Courts at Kanpur or Lucknow have jurisdiction.",
+        "The Labour Court has jurisdiction.",
+        "The bidder shall have no case in the High Court of Bombay, or any court of competent jurisdiction.",
+        "The Bidder is not debarred by the High Court of Delhi or any authority with jurisdiction.",
     ] {
         assert!(found(&p, t).is_empty(), "{t}");
     }
@@ -378,4 +422,52 @@ fn on_gem_other_courts_than_those_of_the_main_place_are_pointed_out() {
     p["terms"]["main_place"] = json!("Lucknow");
     p["terms"]["channel"] = json!("outside_gem");
     assert!(found(&p, t).is_empty());
+}
+
+/// Sentences that were written after the patterns, to try them.
+#[test]
+fn other_sentences_on_the_seat_and_the_courts() {
+    let p = project("central", "outside_gem", Value::Null, Value::Null);
+    let two_cities = [
+        "Seat/Venue of arbitration: Lucknow\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The seat and the venue of the arbitration proceedings will be at Lucknow, India.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The venue of arbitration will be Lucknow only.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "| 14 | Venue of Arbitration | Lucknow |\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "Place of Arbitration - Lucknow (U.P.)\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The arbitration shall take place in Lucknow.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The seat of arbitration shall be Lucknow.\nCourts in Kanpur alone will have the jurisdiction to try any matter.",
+        "The seat of arbitration shall be Lucknow.\nThe contract shall be subject to the jurisdiction of Kanpur Courts.",
+        "The seat of arbitration shall be Lucknow.\nThe Hon'ble High Court at Allahabad shall have sole jurisdiction.",
+        "The seat of arbitration shall be Lucknow.\nLegal Jurisdiction | Kanpur, Uttar Pradesh",
+        "The seat of arbitration shall be Lucknow.\nAll matters are subject to the exclusive jurisdiction of competent courts at Kanpur.",
+        "The seat of arbitration shall be Lucknow.\nThe courts situated at Noida shall have jurisdiction.",
+        "The seat of arbitration shall be Lucknow.\nDisputes are subject to New Delhi jurisdiction.",
+    ];
+    let fine = [
+        "Venue of pre-bid meeting: Agra\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "Place of delivery: Agra\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "Venue of arbitration: As decided by the Purchaser\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The seat of arbitration shall be India.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The place of arbitration shall be Uttar Pradesh.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The seat of arbitration shall be at the Headquarters of the Purchaser.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The venue of arbitration shall be the Conference Hall of the Purchaser.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "Venue of arbitration: Through Video Conferencing\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "Arbitration shall be held in accordance with the Arbitration and Conciliation Act, 1996.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "Arbitration shall be conducted in Accordance with Rules.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The seat of arbitration shall be Kanpur Nagar.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "Seat of arbitration: Kanpur / Lucknow\nThe courts at Kanpur shall have exclusive jurisdiction.",
+        "The seat of arbitration shall be Lucknow.\nThe bidder has offices in Agra and Kanpur. Indian courts have jurisdiction.",
+        "The seat of arbitration shall be Lucknow.\nInstallation at District Court, Agra, and at the High Court, Allahabad.",
+        "The seat of arbitration shall be Lucknow.\nThe courts having territorial jurisdiction over Lucknow decide.",
+        "The seat of arbitration shall be Lucknow.\nThe Commercial Courts Act, 2015 gives jurisdiction.",
+        "The seat of arbitration shall be Lucknow.\nJurisdiction: As per the GTC of GeM",
+        "The seat of arbitration shall be Lucknow.\nJurisdiction | Exclusive",
+        "The seat of arbitration shall be Lucknow.\nThe Supreme Court of India has held that courts at the seat have jurisdiction.",
+        "The seat of arbitration shall be Lucknow.\nThe Civil Courts at Lucknow shall have jurisdiction, and not the courts at Kanpur.",
+        "The seat of arbitration shall be Lucknow.\nThe Registrar of Companies, Kanpur has jurisdiction.",
+        "The seat of arbitration shall be Lucknow.\nThe Lokayukta and the Courts have jurisdiction.",
+    ];
+    let silent: Vec<&str> = two_cities.into_iter().filter(|t| found(&p, t) != ["LEG-15"]).collect();
+    let wrong: Vec<&str> = fine.into_iter().filter(|t| !found(&p, t).is_empty()).collect();
+    assert!(silent.is_empty() && wrong.is_empty(), "silent on: {silent:#?}\nfires on: {wrong:#?}");
 }

@@ -4,7 +4,9 @@
 
 use crate::terms::{Channel, Choices, is_date};
 use serde::{Deserialize, Serialize};
+use regex::Regex;
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 /// Which office issues the bid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -69,7 +71,8 @@ pub(crate) fn same_place(a: &Option<String>, b: &Option<String>) -> bool {
 
 /// These signs would break a table or look like a mark of the draft.
 pub(crate) fn place_error(name: &Option<String>) -> Option<String> {
-    name.as_ref().filter(|n| n.contains(['|', '[', ']', '\n', '\r'])).map(|_| "The name of a place must be one line without the signs | [ ]".into())
+    let wrong = |n: &&String| n.contains(['|', '[', ']', '\n', '\r']) || !n.trim().is_empty() && !n.contains(char::is_alphabetic);
+    name.as_ref().filter(wrong).map(|_| "The name of a place must be words on one line, without the signs | [ ]".into())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,10 +220,17 @@ impl LegalDefaults {
     }
 
     /// Whether words that stand where a city is expected can be one. "Courts in India" names none.
-    pub(crate) fn can_be_city(&self, words: &str) -> bool {
+    fn can_be_city(&self, words: &str) -> bool {
         let capital = self.states.iter().flat_map(|s| &s.capitals).any(|c| same(c, words)) || self.same_city.iter().flatten().any(|c| same(c, words));
         let first = words.split(' ').next().unwrap_or("");
         capital || !(self.state(words).is_some() || self.not_cities.iter().any(|x| same(x, first)))
+    }
+
+    /// The cities in words such as "Kanpur or Lucknow" and "Gomti Nagar, Lucknow".
+    pub(crate) fn cities_in<'a>(&self, words: &'a str) -> Vec<&'a str> {
+        static BETWEEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*[,/&]\s*|\s+(?:and|or|at|in)\s+").expect("valid pattern"));
+        let between = BETWEEN.split(words).map(|w| w.trim().trim_start_matches("and ").trim_start_matches("or "));
+        between.filter(|w| !w.is_empty() && self.can_be_city(w)).collect()
     }
 
     /// The note on a city that the user should confirm.

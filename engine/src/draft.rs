@@ -999,7 +999,7 @@ pub(crate) fn entered(slot: &Slot, values: &BTreeMap<String, serde_json::Value>)
     use serde_json::Value;
     let Some(v) = values.get(&slot.id) else { return Ok(None) };
     if matches!(slot.from, From::MainPlace | From::Seat)
-        && let Some(e) = crate::legal_place::place_error(&v.as_str().map(String::from))
+        && let Some(e) = crate::legal_place::place_error(&Some(v.as_str().map_or_else(|| if v.is_null() { String::new() } else { "0".into() }, String::from)))
     {
         return Err(format!("{}: {e}", slot.id));
     }
@@ -1282,6 +1282,14 @@ impl<'a> Filler<'a> {
         if let Some(city) = usual.city.filter(|_| usual.confirm && !labels.is_empty()) {
             let note = self.data.legal_defaults.note(&labels.join(" and "), &one_line(&city), &usual.rests_on);
             self.notes.push(note);
+        }
+        // On GeM, the same usual answer is the main place of business, which decides nothing here.
+        let courts = self.filled.iter().find(|f| f.origin == Origin::Profile && self.templates.slot(&f.slot).from == From::MainPlace);
+        if let Some(f) = courts.filter(|_| self.choices.channel != Channel::Gem) {
+            let city = legal_city(self.data, self.choices).city;
+            if !city.is_some_and(|c| self.data.legal_defaults.same_city(&c, &f.value)) {
+                self.notes.push(format!("{}: {} is the usual answer in the profile. On GeM, that answer is the main place of business. Confirm that the courts of this bid are there.", f.label, f.value));
+            }
         }
     }
 
