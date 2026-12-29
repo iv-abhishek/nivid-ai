@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 /// The form of the record. A record of another form is refused.
-const VERSION: u32 = 1;
+pub const RECORD_VERSION: u32 = 1;
 
 /// What the officer decided on a point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,7 +91,7 @@ impl Record {
     pub fn parse(json: &str) -> Result<Record, String> {
         let bad = |e: serde_json::Error| format!("The record cannot be read: {e}");
         let v: serde_json::Value = serde_json::from_str(json).map_err(bad)?;
-        if v["version"] != VERSION {
+        if v["version"] != RECORD_VERSION {
             return Err("The record was made by another version of Nivid.".into());
         }
         serde_json::from_value(v).map_err(bad)
@@ -386,7 +386,7 @@ impl Round {
     }
 
     fn record(&self, doc: &Document, file: String, points: Vec<Point>, pages: Vec<String>) -> Record {
-        Record { version: VERSION, file, kind: self.kind.clone(), project: self.project.clone(), usual: self.usual.clone(), points, pages, text: Some(doc.print()) }
+        Record { version: RECORD_VERSION, file, kind: self.kind.clone(), project: self.project.clone(), usual: self.usual.clone(), points, pages, text: Some(doc.print()) }
     }
 
     /// The record for a file that has no comments of Nivid any more.

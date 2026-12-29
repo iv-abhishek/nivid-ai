@@ -1,0 +1,142 @@
+//! TASK-016: the storage from the command line, and reviews that keep their record in it.
+use serde_json::json;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+struct Desk {
+    dir: PathBuf,
+    code: String,
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn project() -> String {
+    json!({"value_cr": 48.7531, "quantity": 120, "items": {"item a": 120}, "warranty_months": 36, "modules": ["installation"],
+        "terms": {"rule_set": "central", "channel": "gem", "method": "bid", "bid_date": "2026-12-30"},
+        "document": {"type": "goods", "values": {"bid_title": "Secret laboratory"}}}).to_string()
+}
+
+impl Desk {
+    /// A folder with a storage and a project file.
+    fn new(name: &str) -> Desk {
+        let dir = std::env::temp_dir().join(format!("nivid-storage-cli-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("p.json"), project()).unwrap();
+        let mut desk = Desk { dir, code: String::new() };
+        let out = desk.ok(&["--store", "s", "store", "new"], &[]);
+        desk.code = out.lines().map(str::trim).find(|l| l.split('-').count() == 8).expect("the recovery code").to_string();
+        desk
+    }
+
+    /// The program. On Windows the account opens the storage; elsewhere the code is asked for first.
+    fn run(&self, args: &[&str], typed: &[&str]) -> (i32, String) {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data");
+        let mut p = Command::new(env!("CARGO_BIN_EXE_nivid-engine")).current_dir(&self.dir).arg("--data").arg(data).args(args)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let code = if cfg!(windows) || args.contains(&"new") || args.contains(&"recover") { vec![] } else { vec![self.code.as_str()] };
+        // A program that asks for less has closed its input already.
+        let _ = p.stdin.take().unwrap().write_all(code.iter().chain(typed).map(|l| format!("{l}\n")).collect::<String>().as_bytes());
+        let out = p.wait_with_output().unwrap();
+        (out.status.code().unwrap(), String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr))
+    }
+
+    fn ok(&self, args: &[&str], typed: &[&str]) -> String {
+        let (code, text) = self.run(args, typed);
+        assert_eq!(code, 0, "{args:?}: {text}");
+        text
+    }
+
+    fn save(&self) -> String {
+        let text = self.ok(&["--store", "s", "store", "save", "p.json"], &[]);
+        text.strip_prefix("Saved as ").unwrap().split('.').next().unwrap().to_string()
+    }
+}
+
+/// The lines that say what was found and decided, without names of files.
+fn findings(text: &str) -> Vec<String> {
+    text.lines().filter(|l| !l.contains("Written to") && !l.contains("record of this review")).map(str::to_string).collect()
+}
+
+#[test]
+fn projects_can_be_saved_listed_opened_and_deleted() {
+    let d = Desk::new("crud");
+    let id = d.save();
+    let list = d.ok(&["--store", "s", "store", "list"], &[]);
+    assert!(list.contains(&id) && list.contains("Secret laboratory"), "{list}");
+    assert!(d.ok(&["--store", "s", "store", "open", &id], &[]).contains("48.7531"));
+    d.ok(&["--store", "s", "store", "open", &id, "--out", "out.json"], &[]);
+    let back: serde_json::Value = serde_json::from_slice(&std::fs::read(d.dir.join("out.json")).unwrap()).unwrap();
+    assert_eq!(back, serde_json::from_str::<serde_json::Value>(&project()).unwrap());
+    // Never over a file that is there.
+    assert_eq!(d.run(&["--store", "s", "store", "open", &id, "--out", "out.json"], &[]).0, 2);
+    d.ok(&["--store", "s", "store", "delete", &id], &[]);
+    assert_eq!(d.run(&["--store", "s", "store", "open", &id], &[]).0, 2);
+    std::fs::write(d.dir.join("bad.json"), r#"{"budget": Secret laboratory}"#).unwrap();
+    let (code, text) = d.run(&["--store", "s", "store", "save", "bad.json"], &[]);
+    assert!(code == 2 && !text.contains("Secret"), "{text}");
+}
+
+#[test]
+fn backup_restore_and_recovery_ask_for_the_secret() {
+    let d = Desk::new("backup");
+    let id = d.save();
+    let words = "a long password here";
+    let (code, text) = d.run(&["--store", "s", "store", "backup", "b"], &[words, "another password"]);
+    assert!(code == 2 && !d.dir.join("b").exists() && !text.contains(words), "{text}");
+    let text = d.ok(&["--store", "s", "store", "backup", "b", "--only", &id], &[words, words]);
+    assert!(!text.contains(words) && !text.contains(&d.code), "{text}");
+    d.ok(&["--store", "s", "store", "delete", &id], &[]);
+    let (code, text) = d.run(&["--store", "s", "store", "restore", "b"], &["not the password"]);
+    assert!(code == 2 && !text.contains("not the password"), "{text}");
+    assert!(d.ok(&["--store", "s", "store", "restore", "b"], &[words]).contains("1 project(s)"));
+    let (code, text) = d.run(&["--store", "s", "store", "recover"], &["AAAA-BBBB"]);
+    assert!(code == 2 && !text.contains("AAAA"), "{text}");
+    d.ok(&["--store", "s", "store", "recover"], &[&d.code.to_lowercase()]);
+    // They are never an argument.
+    for command in ["new", "backup", "restore", "recover"] {
+        let help = d.run(&["store", command, "--help"], &[]).1;
+        assert!(!help.contains("--password") && !help.contains("--code"), "{help}");
+    }
+}
+
+#[test]
+fn t17_t18_a_review_keeps_its_record_in_the_storage() {
+    let d = Desk::new("review");
+    let id = d.save();
+    let inside = ["--store", "s", "--store-project", id.as_str()];
+    let with = |args: &[&'static str]| -> Vec<&str> { inside.iter().copied().chain(args.iter().copied()).collect() };
+    // The same steps with the record beside the file, and in the storage.
+    let plain = d.ok(&["draft", "p.json", "--word", "a.docx"], &[]);
+    let kept = d.ok(&with(&["draft", "p.json", "--word", "b.docx"]), &[]);
+    assert_eq!(findings(&plain), findings(&kept));
+    assert!(d.dir.join("a.nivid.json").exists() && !d.dir.join("b.nivid.json").exists());
+    let plain = d.ok(&["summary", "a.docx"], &[]);
+    let kept = d.ok(&["--store", "s", "summary", "b.docx"], &[]);
+    assert_eq!(findings(&plain), findings(&kept));
+    assert!(!kept.contains("record of the review is missing"), "{kept}");
+    // The file copy finds its record under another name too.
+    std::fs::rename(d.dir.join("b.docx"), d.dir.join("c.docx")).unwrap();
+    d.ok(&["--store", "s", "review", "c.docx", "--out", "c2.docx"], &[]);
+    // A final draft has no id of Nivid. Its place finds the record.
+    let plain = d.ok(&["publish", "a.docx", "--final-draft", "--out", "af.docx"], &[]);
+    let kept = d.ok(&["--store", "s", "publish", "c2.docx", "--final-draft", "--out", "bf.docx"], &[]);
+    assert_eq!(findings(&plain), findings(&kept));
+    assert_eq!(findings(&d.ok(&["summary", "af.docx"], &[])), findings(&d.ok(&["--store", "s", "summary", "bf.docx"], &[])));
+    let beside: Vec<String> = std::fs::read_dir(&d.dir).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).filter(|n| n.ends_with(".nivid.json")).collect();
+    assert_eq!(beside.len(), 2, "only those of the plain steps: {beside:?}");
+    // Another storage does not have the record, and says so.
+    let other = Desk::new("review-other");
+    std::fs::copy(d.dir.join("c2.docx"), other.dir.join("c2.docx")).unwrap();
+    let text = other.ok(&["--store", "s", "summary", "c2.docx"], &[]);
+    assert!(text.contains("record of the review is missing"), "{text}");
+    // The records go with the project.
+    d.ok(&["--store", "s", "store", "delete", &id], &[]);
+    let text = d.ok(&["--store", "s", "summary", "c2.docx", "--out", "later.docx"], &[]);
+    assert!(text.contains("record of the review is missing"), "{text}");
+}

@@ -24,6 +24,7 @@ mod legal_place;
 mod local;
 mod precedence;
 mod profile;
+pub mod storage;
 mod strength;
 mod terms;
 pub mod word;

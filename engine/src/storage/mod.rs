@@ -1,0 +1,520 @@
+//! The encrypted storage of one person: projects, department profiles and records of reviews.
+//!
+//! It is a folder with three files. The storage itself is a SQLite file that SQLCipher encrypts as
+//! a whole. The key file holds the key, protected by the account of the person. The recovery file
+//! holds the key again, in an encrypted file that the recovery code opens.
+//!
+//! No error message holds a value, a password, a code or a key.
+
+mod keys;
+#[cfg(test)]
+mod tests;
+
+use crate::word::Record;
+use crate::Profile;
+use keys::{KEY_BYTES, Secret, hex, new_code, random, read_code, write_whole};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use zeroize::Zeroizing;
+
+pub use keys::{CodeOnly, Guard};
+#[cfg(windows)]
+pub use keys::WindowsAccount;
+
+pub const STORAGE_FILE: &str = "nivid.storage";
+pub const KEY_FILE: &str = "nivid.key";
+pub const RECOVERY_FILE: &str = "nivid.recovery";
+/// The fewest characters of the password of a backup.
+pub const PASSWORD_LETTERS: usize = 12;
+
+/// Marks a file as one of ours: "Nivd".
+const OURS: i32 = 0x4e69_7664;
+
+/// The layout of the file, step by step. A step is never changed once it is in use; a new layout
+/// is a new step at the end.
+const LAYOUT: &[&str] = &["
+    CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL, changed TEXT NOT NULL);
+    CREATE TABLE versions (project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, number INTEGER NOT NULL, saved TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (project, number));
+    CREATE TABLE profiles (id TEXT PRIMARY KEY, title TEXT NOT NULL, changed TEXT NOT NULL, body TEXT NOT NULL, logo BLOB);
+    CREATE TABLE records (file TEXT PRIMARY KEY, project TEXT REFERENCES projects(id) ON DELETE CASCADE, changed TEXT NOT NULL, body TEXT NOT NULL);
+"];
+
+const DAMAGED: &str = "The storage cannot be opened. The file is damaged, or it belongs to another key. Nothing was changed.";
+const BAD_BACKUP: &str = "The backup cannot be opened. The password is wrong, or the file is damaged. Nothing was changed.";
+const WRONG_CODE: &str = "This recovery code does not open the storage. Nothing was changed.";
+
+/// A project or a profile in a list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    pub id: String,
+    pub title: String,
+    /// In UTC.
+    pub changed: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Version {
+    pub number: u32,
+    pub saved: String,
+}
+
+/// What came out of a backup.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Restored {
+    pub projects: usize,
+    pub profiles: usize,
+    pub records: usize,
+    /// Those that were changed here since. They stand beside the present ones, under a new id.
+    pub copies: usize,
+}
+
+pub struct Storage {
+    db: Connection,
+    folder: PathBuf,
+}
+
+/// The words for an error. SQLite's own message is not passed on.
+fn say(e: rusqlite::Error) -> String {
+    match e.sqlite_error_code() {
+        Some(ErrorCode::DiskFull) => "The disk is full. Nothing was saved, and the last saved state is still there.",
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => "The storage is in use by another window of Nivid. Try again in a moment. Nothing was saved.",
+        Some(ErrorCode::ReadOnly | ErrorCode::PermissionDenied | ErrorCode::CannotOpen) => "The storage cannot be written. Check the folder and your rights to it.",
+        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => DAMAGED,
+        _ => "The storage gave an error. Nothing was saved.",
+    }
+    .into()
+}
+
+fn say_file(e: &std::io::Error, what: &str) -> String {
+    format!("{what}: {}.", e.kind())
+}
+
+fn no_such() -> String {
+    "The storage has nothing with this id.".into()
+}
+
+/// An empty or a present file, with its key. Whether the key is right shows at the first reading.
+fn connect(file: &Path, secret: &Secret, new: bool) -> Result<Connection, rusqlite::Error> {
+    let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    if new {
+        flags |= OpenFlags::SQLITE_OPEN_CREATE;
+    }
+    // Paths of more than 260 letters need this on Windows.
+    #[cfg(windows)]
+    let db = Connection::open_with_flags_and_vfs(file, flags, "win32-longpath")?;
+    #[cfg(not(windows))]
+    let db = Connection::open_with_flags(file, flags)?;
+    db.busy_timeout(Duration::from_secs(10))?;
+    db.pragma_update(None, "key", secret.pragma().as_str())?;
+    // A later SQLCipher with other defaults still reads the file.
+    db.pragma_update(None, "cipher_compatibility", 4)?;
+    db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA synchronous = EXTRA; PRAGMA temp_store = MEMORY;")?;
+    Ok(db)
+}
+
+fn number(db: &Connection, pragma: &str) -> Result<i64, rusqlite::Error> {
+    db.query_row(&format!("PRAGMA {pragma}"), [], |r| r.get(0))
+}
+
+/// Whether the key is right, no page of the file was changed, and the file is ours. Gives its layout.
+fn check(db: &Connection, wrong: &str) -> Result<usize, String> {
+    let bad = |_| wrong.to_string();
+    // The first reading keeps other windows from writing until the end. A page that is half
+    // written would look damaged.
+    let db = db.unchecked_transaction().map_err(say)?;
+    let tables: i64 = db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0)).map_err(|e| match e.sqlite_error_code() {
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => say(e),
+        _ => wrong.into(),
+    })?;
+    let mut pages = db.prepare("PRAGMA cipher_integrity_check").map_err(bad)?;
+    let faults = pages.query_map([], |_| Ok(())).map_err(bad)?.count();
+    if tables == 0 || faults > 0 || number(&db, "application_id").map_err(bad)? != i64::from(OURS) {
+        return Err(wrong.into());
+    }
+    usize::try_from(number(&db, "user_version").map_err(bad)?).map_err(|_| wrong.to_string())
+}
+
+/// Brings the layout up to date in one step. If that fails, the file is as it was.
+fn update(db: &mut Connection, layout: &[&str]) -> Result<(), rusqlite::Error> {
+    let t = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    // Another window can have done it meanwhile.
+    let has = usize::try_from(number(&t, "user_version")?).unwrap_or(0);
+    for step in layout.iter().skip(has) {
+        t.execute_batch(step)?;
+    }
+    t.pragma_update(None, "application_id", OURS)?;
+    t.pragma_update(None, "user_version", layout.len() as i64)?;
+    t.commit()
+}
+
+/// Opens a file of ours and updates its layout. A copy is kept until that has worked.
+fn open_file(file: &Path, secret: &Secret, layout: &[&str], wrong: &str) -> Result<Connection, String> {
+    let mut db = connect(file, secret, false).map_err(|_| wrong.to_string())?;
+    let has = check(&db, wrong)?;
+    if has > layout.len() {
+        return Err("This file was made by a newer version of Nivid. Update Nivid to open it. Nothing was changed.".into());
+    }
+    if has < layout.len() {
+        let before = file.with_extension(format!("before-update-{has}"));
+        std::fs::copy(file, &before).map_err(|e| say_file(&e, "No copy could be made before the update of the storage, so it was not updated"))?;
+        update(&mut db, layout).map_err(say)?;
+        check(&db, wrong)?;
+        let _ = std::fs::remove_file(before);
+    }
+    Ok(db)
+}
+
+fn new_file(file: &Path, secret: &Secret, layout: &[&str]) -> Result<Connection, String> {
+    let mut db = connect(file, secret, true).map_err(say)?;
+    update(&mut db, layout).map_err(say)?;
+    Ok(db)
+}
+
+/// The folder in the form that also works for long paths on Windows.
+fn whole_path(folder: &Path) -> Result<PathBuf, String> {
+    folder.canonicalize().map_err(|e| say_file(&e, "The folder cannot be opened"))
+}
+
+fn new_id() -> Result<String, String> {
+    Ok(hex(random::<8>()?.as_slice()).to_string())
+}
+
+/// The title that the project itself has. A list shows it.
+fn title_of(p: &Value) -> String {
+    p["document"]["values"]["bid_title"].as_str().unwrap_or_default().trim().to_string()
+}
+
+fn text(v: &Value) -> Result<String, String> {
+    serde_json::to_string(v).map_err(|_| "The project cannot be saved.".into())
+}
+
+fn parse(body: &str) -> Result<Value, String> {
+    serde_json::from_str(body).map_err(|_| DAMAGED.into())
+}
+
+/// The files that a step made. They are removed again if the step does not come to its end.
+struct Made(Vec<PathBuf>);
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        for f in &self.0 {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+
+impl Storage {
+    /// A new storage in this folder, and its recovery code. The code is shown once and not kept.
+    pub fn create(folder: &Path, guard: &dyn Guard) -> Result<(Storage, Zeroizing<String>), String> {
+        std::fs::create_dir_all(folder).map_err(|e| say_file(&e, "The folder of the storage cannot be made"))?;
+        let folder = whole_path(folder)?;
+        let [file, key_file, recovery] = [STORAGE_FILE, KEY_FILE, RECOVERY_FILE].map(|n| folder.join(n));
+        if [&file, &key_file, &recovery].into_iter().any(|f| f.exists()) {
+            return Err("This folder already has a storage. It was not changed.".into());
+        }
+        let key = random::<KEY_BYTES>()?;
+        let code = new_code()?;
+        let kept = guard.protect(key.as_slice())?;
+        let mut made = Made(vec![file.clone(), recovery.clone(), key_file.clone()]);
+        let db = new_file(&file, &Secret::Key(Zeroizing::new(key.to_vec())), LAYOUT)?;
+        let typed = read_code(&code).ok_or("The recovery code could not be made.")?;
+        let second = connect(&recovery, &Secret::Words(typed), true).map_err(say)?;
+        second.execute_batch("CREATE TABLE recovery (key BLOB NOT NULL);").map_err(say)?;
+        second.execute("INSERT INTO recovery VALUES (?1)", [key.as_slice()]).map_err(say)?;
+        second.close().map_err(|(_, e)| say(e))?;
+        write_whole(&key_file, &kept).map_err(|e| say_file(&e, "The key file cannot be written"))?;
+        made.0.clear();
+        Ok((Storage { db, folder }, code))
+    }
+
+    pub fn open(folder: &Path, guard: &dyn Guard) -> Result<Storage, String> {
+        if !folder.join(STORAGE_FILE).exists() {
+            return Err("This folder has no storage yet.".into());
+        }
+        let folder = whole_path(folder)?;
+        let ask = |why: &str| format!("{why} Open it with the recovery code.");
+        let kept = std::fs::read(folder.join(KEY_FILE)).map_err(|_| ask("The key file of the storage is missing or cannot be read."))?;
+        let key = Zeroizing::new(guard.open(&kept).map_err(|_| ask("This account cannot open the storage."))?);
+        Storage::with_key(folder, key)
+    }
+
+    fn with_key(folder: PathBuf, key: Zeroizing<Vec<u8>>) -> Result<Storage, String> {
+        if key.len() != KEY_BYTES {
+            return Err(DAMAGED.into());
+        }
+        let db = open_file(&folder.join(STORAGE_FILE), &Secret::Key(key), LAYOUT, DAMAGED)?;
+        Ok(Storage { db, folder })
+    }
+
+    /// Opens the storage with the recovery code. From then on, this account opens it.
+    pub fn recover(folder: &Path, guard: &dyn Guard, code: &str) -> Result<Storage, String> {
+        let s = Storage::open_with_code(folder, code)?;
+        let kept = guard.protect(&s.1)?;
+        write_whole(&s.0.folder.join(KEY_FILE), &kept).map_err(|e| say_file(&e, "The key file cannot be written"))?;
+        Ok(s.0)
+    }
+
+    /// Opens the storage with the recovery code, and changes nothing.
+    pub fn open_once(folder: &Path, code: &str) -> Result<Storage, String> {
+        Ok(Storage::open_with_code(folder, code)?.0)
+    }
+
+    fn open_with_code(folder: &Path, code: &str) -> Result<(Storage, Zeroizing<Vec<u8>>), String> {
+        if !folder.join(STORAGE_FILE).exists() {
+            return Err("This folder has no storage yet.".into());
+        }
+        let folder = whole_path(folder)?;
+        let file = folder.join(RECOVERY_FILE);
+        if !file.exists() {
+            return Err("The recovery file of the storage is missing.".into());
+        }
+        let words = read_code(code).ok_or(WRONG_CODE)?;
+        let key = connect(&file, &Secret::Words(words), false).and_then(|c| c.query_row("SELECT key FROM recovery", [], |r| r.get::<_, Vec<u8>>(0)));
+        let key = Zeroizing::new(key.map_err(|_| WRONG_CODE)?);
+        Ok((Storage::with_key(folder, key.clone())?, key))
+    }
+
+    // ---------- projects ----------
+
+    /// Saves a project: a new one, or a new version of the one with this id. Gives its id.
+    pub fn save_project(&mut self, id: Option<&str>, project: &Value) -> Result<String, String> {
+        self.change(|t| put_project(t, id, project))
+    }
+
+    /// Saves several new projects, all or none.
+    pub fn save_projects(&mut self, all: &[Value]) -> Result<Vec<String>, String> {
+        self.change(|t| all.iter().map(|p| put_project(t, None, p)).collect())
+    }
+
+    /// The last version of a project.
+    pub fn project(&self, id: &str) -> Result<Value, String> {
+        let body: Option<String> = self.db.query_row("SELECT body FROM versions WHERE project = ?1 ORDER BY number DESC LIMIT 1", [id], |r| r.get(0)).optional().map_err(say)?;
+        parse(&body.ok_or_else(no_such)?)
+    }
+
+    pub fn project_version(&self, id: &str, number: u32) -> Result<Value, String> {
+        let body: Option<String> = self.db.query_row("SELECT body FROM versions WHERE project = ?1 AND number = ?2", params![id, number], |r| r.get(0)).optional().map_err(say)?;
+        parse(&body.ok_or_else(no_such)?)
+    }
+
+    pub fn versions(&self, id: &str) -> Result<Vec<Version>, String> {
+        rows(&self.db, "SELECT number, saved FROM versions WHERE project = ?1 ORDER BY number", [id], |r| Ok(Version { number: r.get(0)?, saved: r.get(1)? }))
+    }
+
+    /// The projects, the last changed one first.
+    pub fn projects(&self) -> Result<Vec<Entry>, String> {
+        self.list("SELECT id, title, changed FROM projects ORDER BY changed DESC, title, id")
+    }
+
+    // ---------- profiles ----------
+
+    pub fn save_profile(&mut self, id: Option<&str>, profile: &Profile, logo: Option<&[u8]>) -> Result<String, String> {
+        let body = serde_json::to_string(profile).map_err(|_| "The profile cannot be saved.")?;
+        self.change(|t| {
+            let title = profile.name.trim();
+            if let Some(id) = id {
+                let n = t.execute("UPDATE profiles SET title = ?2, body = ?3, logo = ?4, changed = datetime('now') WHERE id = ?1", params![id, title, body, logo]).map_err(say)?;
+                return if n == 1 { Ok(id.into()) } else { Err(no_such()) };
+            }
+            let id = new_id()?;
+            t.execute("INSERT INTO profiles VALUES (?1, ?2, datetime('now'), ?3, ?4)", params![id, title, body, logo]).map_err(say)?;
+            Ok(id)
+        })
+    }
+
+    pub fn profile(&self, id: &str) -> Result<(Profile, Option<Vec<u8>>), String> {
+        let found: Option<(String, Option<Vec<u8>>)> = self.db.query_row("SELECT body, logo FROM profiles WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(say)?;
+        let (body, logo) = found.ok_or_else(no_such)?;
+        Ok((serde_json::from_str(&body).map_err(|_| DAMAGED)?, logo))
+    }
+
+    pub fn profiles(&self) -> Result<Vec<Entry>, String> {
+        self.list("SELECT id, title, changed FROM profiles ORDER BY title, id")
+    }
+
+    // ---------- records of reviews ----------
+
+    /// Keeps the record of a review under the name that finds it again. It goes with its project,
+    /// if that is known: then it is deleted and moved together with it.
+    pub fn save_record(&mut self, file: &str, record: &Record, project: Option<&str>) -> Result<(), String> {
+        let body = serde_json::to_string(record).map_err(|_| "The record cannot be saved.")?;
+        self.change(|t| {
+            if let Some(p) = project {
+                t.query_row("SELECT 1 FROM projects WHERE id = ?1", [p], |_| Ok(())).optional().map_err(say)?.ok_or_else(no_such)?;
+            }
+            let put = "INSERT INTO records VALUES (?1, ?2, datetime('now'), ?3)
+                ON CONFLICT (file) DO UPDATE SET project = coalesce(excluded.project, project), changed = excluded.changed, body = excluded.body";
+            t.execute(put, params![file, project, body]).map_err(say).map(|_| ())
+        })
+    }
+
+    /// None: this storage has no record of the file.
+    pub fn record(&self, file: &str) -> Result<Option<Record>, String> {
+        let body: Option<String> = self.db.query_row("SELECT body FROM records WHERE file = ?1", [file], |r| r.get(0)).optional().map_err(say)?;
+        body.map(|b| Record::parse(&b)).transpose()
+    }
+
+    /// The project that a record belongs to.
+    pub fn record_project(&self, file: &str) -> Result<Option<String>, String> {
+        let found: Option<Option<String>> = self.db.query_row("SELECT project FROM records WHERE file = ?1", [file], |r| r.get(0)).optional().map_err(say)?;
+        Ok(found.flatten())
+    }
+
+    // ---------- the whole storage ----------
+
+    /// Deletes a project with its versions and records, or a profile. Its place in the file is overwritten.
+    pub fn delete(&mut self, id: &str) -> Result<(), String> {
+        self.change(|t| {
+            let n = t.execute("DELETE FROM projects WHERE id = ?1", [id]).map_err(say)? + t.execute("DELETE FROM profiles WHERE id = ?1", [id]).map_err(say)?;
+            if n == 1 { Ok(()) } else { Err(no_such()) }
+        })?;
+        // The pages that are free now leave the file. If another window reads, they stay in it, overwritten.
+        let _ = self.db.execute_batch("VACUUM");
+        Ok(())
+    }
+
+    /// Writes everything, or one project with its records, to a new file that this password opens.
+    pub fn backup(&self, to: &Path, password: &str, only: Option<&str>) -> Result<(), String> {
+        if password.chars().count() < PASSWORD_LETTERS {
+            return Err(format!("The password needs at least {PASSWORD_LETTERS} characters."));
+        }
+        let name = to.file_name().ok_or("The backup needs a file name.")?;
+        let folder = whole_path(to.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")))?;
+        let to = folder.join(name);
+        // The name is taken at once, so that no other program can put a file there.
+        std::fs::File::create_new(&to).map_err(|e| say_file(&e, "The backup cannot be written"))?;
+        let mut made = Made(vec![to.clone()]);
+        let mut target = new_file(&to, &Secret::Words(Zeroizing::new(password.into())), LAYOUT)?;
+        let from = self.db.unchecked_transaction().map_err(say)?;
+        if only.is_some() && !exists(&from, "projects", only.unwrap_or_default())? {
+            return Err(no_such());
+        }
+        let t = target.transaction().map_err(say)?;
+        bring(&from, &t, only)?;
+        t.commit().map_err(say)?;
+        check(&target, BAD_BACKUP)?;
+        target.close().map_err(|(_, e)| say(e))?;
+        made.0.clear();
+        Ok(())
+    }
+
+    /// Adds what a backup holds. Nothing that is here is changed or removed.
+    pub fn restore(&mut self, from: &Path, password: &str) -> Result<Restored, String> {
+        // The copy can be brought to the present layout. The backup itself is only read.
+        let copy = self.folder.join(format!("restore-{}", *hex(random::<4>()?.as_slice())));
+        let _made = Made(vec![copy.clone()]);
+        std::fs::copy(from, &copy).map_err(|e| say_file(&e, "The backup cannot be read"))?;
+        let db = open_file(&copy, &Secret::Words(Zeroizing::new(password.into())), LAYOUT, BAD_BACKUP)?;
+        let out = self.change(|t| bring(&db, t, None));
+        // An open file cannot be removed on Windows.
+        drop(db);
+        out
+    }
+
+    /// Does all of it or nothing.
+    fn change<T>(&mut self, make: impl FnOnce(&Transaction) -> Result<T, String>) -> Result<T, String> {
+        let t = self.db.transaction_with_behavior(TransactionBehavior::Immediate).map_err(say)?;
+        let out = make(&t)?;
+        t.commit().map_err(say)?;
+        Ok(out)
+    }
+
+    fn list(&self, sql: &str) -> Result<Vec<Entry>, String> {
+        rows(&self.db, sql, [], |r| Ok(Entry { id: r.get(0)?, title: r.get(1)?, changed: r.get(2)? }))
+    }
+}
+
+fn rows<T>(db: &Connection, sql: &str, with: impl rusqlite::Params, one: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>) -> Result<Vec<T>, String> {
+    let mut q = db.prepare(sql).map_err(say)?;
+    let all = q.query_map(with, one).map_err(say)?;
+    all.collect::<Result<_, _>>().map_err(say)
+}
+
+fn exists(db: &Connection, table: &str, id: &str) -> Result<bool, String> {
+    let sql = format!("SELECT 1 FROM {table} WHERE id = ?1");
+    Ok(db.query_row(&sql, [id], |_| Ok(())).optional().map_err(say)?.is_some())
+}
+
+fn put_project(t: &Transaction, id: Option<&str>, project: &Value) -> Result<String, String> {
+    if !project.is_object() {
+        return Err("This is not a project.".into());
+    }
+    let (body, title) = (text(project)?, title_of(project));
+    let id = match id {
+        Some(id) if !exists(t, "projects", id)? => return Err(no_such()),
+        Some(id) => id.to_string(),
+        None => {
+            let id = new_id()?;
+            t.execute("INSERT INTO projects VALUES (?1, ?2, datetime('now'))", params![id, title]).map_err(say)?;
+            id
+        }
+    };
+    let last: Option<(i64, String)> = t.query_row("SELECT number, body FROM versions WHERE project = ?1 ORDER BY number DESC LIMIT 1", [&id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(say)?;
+    if last.as_ref().is_some_and(|(_, b)| *b == body) {
+        return Ok(id);
+    }
+    let next = last.map_or(1, |(n, _)| n + 1);
+    t.execute("INSERT INTO versions VALUES (?1, ?2, datetime('now'), ?3)", params![id, next, body]).map_err(say)?;
+    t.execute("UPDATE projects SET title = ?2, changed = datetime('now') WHERE id = ?1", params![id, title]).map_err(say)?;
+    Ok(id)
+}
+
+/// Copies what is new from one storage file to another. What is there stays as it is.
+fn bring(from: &Connection, to: &Transaction, only: Option<&str>) -> Result<Restored, String> {
+    let mut out = Restored::default();
+    // The id that each project of the backup has here.
+    let mut now: HashMap<String, String> = HashMap::new();
+    let versions = |db: &Connection, id: &str| {
+        rows(db, "SELECT number, saved, body FROM versions WHERE project = ?1 ORDER BY number", [id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
+    };
+    let entry = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?));
+    for (id, title, changed) in rows(from, "SELECT id, title, changed FROM projects WHERE ?1 IS NULL OR id = ?1", [only], entry)? {
+        let theirs = versions(from, &id)?;
+        let Some((_, _, first)) = theirs.first() else { continue };
+        // All of it can be here already, perhaps with later versions, or as a copy of an earlier restore.
+        let mut here = None;
+        for other in rows(to, "SELECT project FROM versions WHERE number = 1 AND body = ?1 ORDER BY project <> ?2", params![first, id], |r| r.get::<_, String>(0))? {
+            let mine = versions(to, &other)?;
+            if mine.len() >= theirs.len() && theirs.iter().zip(&mine).all(|(a, b)| a.2 == b.2) {
+                here = Some(other);
+                break;
+            }
+        }
+        if let Some(other) = here {
+            now.insert(id, other);
+        } else {
+            let known = exists(to, "projects", &id)?;
+            let new = if known { new_id()? } else { id.clone() };
+            to.execute("INSERT INTO projects VALUES (?1, ?2, ?3)", params![new, title, changed]).map_err(say)?;
+            for (number, saved, body) in theirs {
+                to.execute("INSERT INTO versions VALUES (?1, ?2, ?3, ?4)", params![new, number, saved, body]).map_err(say)?;
+            }
+            out.projects += 1;
+            out.copies += usize::from(known);
+            now.insert(id, new);
+        }
+    }
+    if only.is_none() {
+        for (id, title, changed) in rows(from, "SELECT id, title, changed FROM profiles", [], entry)? {
+            let (body, logo): (String, Option<Vec<u8>>) = from.query_row("SELECT body, logo FROM profiles WHERE id = ?1", [&id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(say)?;
+            let same = to.query_row("SELECT 1 FROM profiles WHERE body = ?1 AND logo IS ?2", params![body, logo], |_| Ok(())).optional().map_err(say)?;
+            if same.is_some() {
+                continue;
+            }
+            let known = exists(to, "profiles", &id)?;
+            let new = if known { new_id()? } else { id.clone() };
+            to.execute("INSERT INTO profiles VALUES (?1, ?2, ?3, ?4, ?5)", params![new, title, changed, body, logo]).map_err(say)?;
+            out.profiles += 1;
+            out.copies += usize::from(known);
+        }
+    }
+    let record = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?));
+    for (file, project, changed, body) in rows(from, "SELECT file, project, changed, body FROM records WHERE ?1 IS NULL OR project = ?1", [only], record)? {
+        let project = project.and_then(|p| now.get(&p));
+        out.records += to.execute("INSERT OR IGNORE INTO records VALUES (?1, ?2, ?3, ?4)", params![file, project, changed, body]).map_err(say)?;
+    }
+    Ok(out)
+}

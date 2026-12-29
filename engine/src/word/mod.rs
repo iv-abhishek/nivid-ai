@@ -13,8 +13,8 @@ mod xml;
 pub use build::from_draft;
 pub use comments::{Comment, CommentTable, comments_for};
 pub use outputs::{Made, decisions, final_draft, publish, summary};
-pub use read::{Document, Existing, Line};
-pub use round::{Change, ChangeKind, Decisions, Point, Record, Status};
+pub use read::{Document, Existing, Line, file_id};
+pub use round::{Change, ChangeKind, Decisions, Point, RECORD_VERSION, Record, Status};
 
 use crate::document::check_outside;
 use crate::{Data, Finding, LegalContext, Project, check_legal, check_clause_types_with, check_document, check_figures, check_marks, check_terms, check_text, compute, figures_map};
