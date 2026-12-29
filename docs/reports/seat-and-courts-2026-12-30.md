@@ -52,7 +52,7 @@ All okay: LEG-03 stays advisory, LEG-16 stays high, and the lawyer is asked for 
 
 ## Checks
 
-- **Tests:** all pass on this Mac (@N@), with tests 17 to 24 of the task. Clippy is clean. Windows and Linux are checked on the pull request.
+- **Tests:** all pass on this Mac (785 passed, 0 failed), with tests 17 to 24 of the task. Clippy is clean. Windows and Linux are checked on the pull request.
 - **Source:** the para and page of the Goods Manual were read again in the original. LEG-18 was compared only with our own row on the GTC, because the PDF is not held here.
 - **Trial run:** the 12 reference RFPs and 6 drafts get no comment from the two new rows. One of the RFPs names a seat and courts, both in the same city.
 - **Two independent reviews.** The first found 4 points to fix, the second 3 more, and both had smaller ones. All were fixed, except the limits below. The fixes after the second review were checked by tests only.
