@@ -1,0 +1,273 @@
+//! TASK-L1 part 2: the seat of arbitration and the courts. The numbers are those of the task's test table.
+use nivid_engine::*;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data")
+}
+
+fn data() -> Data {
+    Data::load(&dir()).unwrap()
+}
+
+/// `location` goes into the terms, `values` into the answers for the document.
+fn project(set: &str, channel: &str, location: Value, values: Value) -> Value {
+    let mut p = json!({"value_cr": 40.0, "quantity": 120, "items": {"Item A": 120}, "warranty_months": 24, "delivery_days": 45, "modules": [],
+        "terms": {"rule_set": set, "channel": channel, "method": "bid", "bid_date": "2026-12-23", "bid_validity_days": 60,
+                  "emd_pct": 2, "pbg_pct": 4, "payment_days": 9, "ra": false},
+        "document": {"type": "goods", "values": {"bid_title": "Supply of Item A", "arbitration": "yes"}}});
+    if !location.is_null() {
+        p["terms"]["location"] = location;
+    }
+    for (k, v) in values.as_object().into_iter().flatten() {
+        p["document"]["values"][k] = v.clone();
+    }
+    p
+}
+
+fn make(p: &Value) -> Draft {
+    let d = data();
+    let t = Templates::load(&d, &dir()).unwrap();
+    draft(&d, &t, &serde_json::from_value(p.clone()).unwrap(), None).unwrap()
+}
+
+fn body(x: &Draft, id: &str) -> String {
+    x.sections().find(|s| s.id == id).unwrap_or_else(|| panic!("no section {id}")).body.join("\n")
+}
+
+fn seat_and_courts(x: &Draft) -> (String, String) {
+    (body(x, "disputes"), body(x, "jurisdiction"))
+}
+
+fn asked(x: &Draft) -> Vec<&str> {
+    let ours = ["issuing_level", "state", "district", "head_office_city", "seat", "court_place"];
+    x.missing.iter().map(|m| m.slot.as_str()).filter(|s| ours.contains(s)).collect()
+}
+
+fn legal(x: &Draft) -> Vec<&str> {
+    x.findings.iter().filter(|f| f.kind == Kind::Legal).map(|f| f.rule.as_str()).collect()
+}
+
+fn to_confirm(x: &Draft, city: &str) -> bool {
+    x.notes.iter().any(|n| n.contains(city) && n.contains("Confirm"))
+}
+
+fn both(x: &Draft, city: &str) {
+    let (disputes, courts) = seat_and_courts(x);
+    assert!(disputes.contains(&format!("The seat is {city},")), "{disputes}");
+    assert!(courts.contains(&format!("Only the courts at {city} have jurisdiction.")), "{courts}");
+    assert!(asked(x).is_empty(), "{:?}", asked(x));
+    assert!(!legal(x).contains(&"LEG-15"));
+}
+
+#[test]
+fn t17_a_district_buyer_gets_its_district_headquarters() {
+    let x = make(&project("up", "outside_gem", json!({"issuing_level": "district", "district": "Town D"}), Value::Null));
+    both(&x, "Town D");
+    assert!(!to_confirm(&x, "Town D"));
+    let f = x.filled.iter().find(|f| f.slot == "seat").unwrap();
+    assert!(f.origin == Origin::WorkedOut && f.detail.as_ref().is_some_and(|d| d.contains("district headquarters")), "{f:?}");
+}
+
+#[test]
+fn t18_t19_a_buyer_based_in_the_capital_gets_the_capital() {
+    let d = data();
+    for s in &d.legal_defaults.states {
+        for capital in &s.capitals {
+            let x = json!({"issuing_level": "state", "state": s.name, "head_office_city": format!(" {} ", capital.to_uppercase())});
+            let c: Choices = serde_json::from_value(json!({"rule_set": "central", "channel": "outside_gem", "method": "bid", "bid_date": "2026-12-23", "location": x})).unwrap();
+            let city = legal_city(&d, &c);
+            assert_eq!((city.city.as_deref(), city.confirm), (Some(capital.as_str()), false), "{}", s.name);
+        }
+    }
+    let x = make(&project("central", "outside_gem", json!({"issuing_level": "central", "head_office_city": "Delhi"}), Value::Null));
+    both(&x, "New Delhi");
+    assert!(!to_confirm(&x, "New Delhi"));
+}
+
+#[test]
+fn t20_a_body_based_elsewhere_gets_its_head_office_as_a_suggestion() {
+    for location in [json!({"issuing_level": "state", "state": data().legal_defaults.states[0].name, "head_office_city": "Town H"}), json!({"issuing_level": "central", "head_office_city": "Town H"})] {
+        let x = make(&project("central", "outside_gem", location, Value::Null));
+        both(&x, "Town H");
+        assert!(to_confirm(&x, "Town H"), "{:?}", x.notes);
+        let said: Vec<_> = x.notes.iter().filter(|n| n.contains("Town H")).collect();
+        assert!(said.len() == 1 && said[0].contains("Seat of arbitration") && said[0].contains("Place of the courts"), "said once: {said:?}");
+    }
+}
+
+#[test]
+fn t21_a_seat_and_courts_in_different_cities_are_pointed_out() {
+    let base = json!({"issuing_level": "district", "district": "Lucknow"});
+    // The officer can change each of them.
+    let x = make(&project("central", "outside_gem", base.clone(), json!({"court_place": "Kanpur"})));
+    let (disputes, courts) = seat_and_courts(&x);
+    assert!(disputes.contains("The seat is Lucknow,") && courts.contains("courts at Kanpur have"));
+    assert!(legal(&x).contains(&"LEG-15"), "{:?}", legal(&x));
+    let x = make(&project("central", "outside_gem", base.clone(), json!({"seat": "Kanpur"})));
+    assert!(legal(&x).contains(&"LEG-15"));
+    let x = make(&project("central", "outside_gem", base, json!({"seat": "Kanpur", "court_place": "Kanpur"})));
+    both(&x, "Kanpur");
+    assert_eq!(x.filled.iter().find(|f| f.slot == "seat").unwrap().origin, Origin::Field);
+}
+
+#[test]
+fn t22_without_arbitration_only_the_courts_are_filled_in() {
+    let x = make(&project("central", "outside_gem", json!({"issuing_level": "district", "district": "Town D"}), json!({"arbitration": "no"})));
+    let (disputes, courts) = seat_and_courts(&x);
+    assert!(courts.contains("courts at Town D") && !disputes.contains("Town D") && !disputes.to_lowercase().contains("seat"));
+    assert!(!x.filled.iter().any(|f| f.slot == "seat"));
+}
+
+#[test]
+fn t23_what_is_missing_is_asked_for_and_no_city_is_guessed() {
+    let state = data().legal_defaults.states[0].clone();
+    for (location, want) in [
+        (Value::Null, vec!["issuing_level"]),
+        (json!({"head_office_city": "Town H"}), vec!["issuing_level"]),
+        (json!({"issuing_level": "district", "head_office_city": "Town H"}), vec!["district"]),
+        (json!({"issuing_level": "district", "district": "  "}), vec!["district"]),
+        (json!({"issuing_level": "state"}), vec!["state", "head_office_city"]),
+        (json!({"issuing_level": "state", "state": state.name}), vec!["head_office_city"]),
+        (json!({"issuing_level": "state", "head_office_city": "Town H"}), vec!["state"]),
+        (json!({"issuing_level": "central"}), vec!["head_office_city"]),
+    ] {
+        let mut p = project("up", "outside_gem", location.clone(), Value::Null);
+        // These are no answer to the question on the courts.
+        p["terms"]["main_place"] = json!("Town M");
+        let x = make(&p);
+        assert_eq!(asked(&x), want, "{location}");
+        let (disputes, courts) = seat_and_courts(&x);
+        assert!(disputes.contains("[Missing: ") && courts.contains("[Missing: "), "{disputes} {courts}");
+        for city in ["Town H", "Town M", state.capitals[0].as_str()] {
+            assert!(!disputes.contains(city) && !courts.contains(city), "{location}: {city}");
+        }
+        assert!(x.missing.iter().filter(|m| want.contains(&m.slot.as_str())).all(|m| m.from_project && m.sections.len() == 2 && m.question.ends_with('?')));
+    }
+}
+
+#[test]
+fn t24_on_gem_the_courts_are_at_the_main_place_of_business() {
+    let location = json!({"issuing_level": "central", "head_office_city": "New Delhi"});
+    let mut p = project("central", "gem", location, Value::Null);
+    p["document"]["own_clauses"] = json!(["disputes"]);
+    let x = make(&p);
+    assert!(asked(&x).contains(&"court_place") && !asked(&x).contains(&"issuing_level"));
+    let (disputes, courts) = seat_and_courts(&x);
+    assert!(courts.contains("[Missing: ") && disputes.contains("[Missing: ") && !courts.contains("New Delhi") && !disputes.contains("New Delhi"));
+    p["terms"]["main_place"] = json!("Town M");
+    let x = make(&p);
+    let (disputes, courts) = seat_and_courts(&x);
+    assert!(courts.contains("Town M") && disputes.contains("The seat is Town M,"), "{disputes}\n{courts}");
+    let note = x.notes.iter().find(|n| n.contains("Confirm")).unwrap();
+    assert!(note.starts_with("Seat of arbitration: Town M"), "only the seat is a suggestion: {note}");
+    // On GeM, no other place of the courts can be entered.
+    p["document"]["values"]["court_place"] = json!("Town X");
+    let d = data();
+    let t = Templates::load(&d, &dir()).unwrap();
+    assert!(draft(&d, &t, &serde_json::from_value(p).unwrap(), None).is_err());
+}
+
+// ---------- the profile ----------
+
+fn profile(edit: Value) -> Profile {
+    let mut p = json!({"name": "Department A", "rule_set": "central"});
+    edit.as_object().unwrap().iter().for_each(|(k, v)| p[k] = v.clone());
+    serde_json::from_value(p).unwrap()
+}
+
+fn apply(who: &Profile, p: &Value) -> Applied {
+    who.apply(&data(), &serde_json::from_value(p.clone()).unwrap()).unwrap()
+}
+
+#[test]
+fn the_profile_gives_the_places_of_the_department() {
+    let who = profile(json!({"issuing_level": "district", "district": "Town D", "principal_place": "Town M"}));
+    let c = apply(&who, &project("central", "outside_gem", Value::Null, Value::Null)).project.terms.unwrap();
+    assert_eq!((c.location.district.as_deref(), c.main_place.as_deref()), (Some("Town D"), Some("Town M")));
+    // Two answers are not mixed: the project is about another office.
+    let own = apply(&who, &project("central", "outside_gem", json!({"issuing_level": "central"}), Value::Null));
+    let c = own.project.terms.unwrap();
+    assert!(c.location.district.is_none());
+    assert!(own.notes.iter().any(|n| n.contains("The project's own")), "{:?}", own.notes);
+    let mut p = project("central", "gem", Value::Null, Value::Null);
+    p["terms"]["main_place"] = json!("Town P");
+    let own = apply(&who, &p);
+    assert_eq!(own.project.terms.unwrap().main_place.as_deref(), Some("Town P"));
+    assert!(own.notes.iter().any(|n| n.contains("The project's own")));
+}
+
+#[test]
+fn the_profile_lists_only_the_places_that_its_level_needs() {
+    let missing = |edit: Value| profile(edit).review(&data()).missing.join("; ").to_lowercase();
+    let m = missing(json!({}));
+    assert!(m.contains("level of the office") && m.contains("main place of business") && !m.contains("head office") && !m.contains("district"), "{m}");
+    let m = missing(json!({"issuing_level": "state", "principal_place": "Town M"}));
+    assert!(m.contains("state") && m.contains("head office") && !m.contains("main place") && !m.contains("level of the office"), "{m}");
+    assert!(missing(json!({"issuing_level": "district"})).contains("district"));
+}
+
+#[test]
+fn a_wrong_place_is_refused_and_not_quoted() {
+    let d = data();
+    for edit in [json!({"state": "Atlantis"}), json!({"district": "Atlantis | B"}), json!({"principal_place": "[Atlantis]"})] {
+        let e = profile(edit.clone()).apply(&d, &Project::default()).err().unwrap_or_else(|| panic!("{edit}"));
+        assert!(!e.contains("Atlantis"), "{e}");
+    }
+    let p: Project = serde_json::from_value(project("central", "outside_gem", json!({"state": "Atlantis"}), Value::Null)).unwrap();
+    assert!(check_terms(&d, &p).is_err());
+    assert!(serde_json::from_value::<Project>(project("central", "outside_gem", json!({"issuing_level": "village"}), Value::Null)).is_err());
+}
+
+// ---------- the comments on a text ----------
+
+fn found(p: &Value, text: &str) -> Vec<String> {
+    let d = data();
+    let p: Project = serde_json::from_value(p.clone()).unwrap();
+    let on = LegalContext { project: Some(&p), kind: None, whole: false, findings: &[] };
+    check_legal(&d, text, &on).unwrap().into_iter().map(|f| f.rule).filter(|r| r == "LEG-15" || r == "LEG-18").collect()
+}
+
+#[test]
+fn cities_are_compared_by_name_and_not_by_spelling() {
+    let p = project("central", "outside_gem", Value::Null, Value::Null);
+    let seat = "The seat and venue of arbitration shall be ";
+    let courts = "Courts at Kanpur shall have exclusive jurisdiction.";
+    for t in [
+        format!("{seat}Lucknow, and the language shall be English.\n{courts}"),
+        format!("Seat of arbitration | Lucknow\n{courts}"),
+        format!("Arbitration shall be held at LUCKNOW.\n{courts}"),
+        "The seat is Lucknow.\nThe courts of Kanpur shall have jurisdiction.".to_string(),
+    ] {
+        assert_eq!(found(&p, &t), ["LEG-15"], "{t}");
+    }
+    for t in [
+        format!("{seat}Kanpur.\n{courts}"),
+        format!("{seat}KANPUR.\n{courts}"),
+        format!("{seat}New Delhi.\nCourts at Delhi shall have jurisdiction."),
+        format!("{seat}Lucknow.\nCourts at Lucknow Bench shall have jurisdiction."),
+        format!("{seat}Lucknow.\nThe courts in India have jurisdiction."),
+        format!("{seat}Lucknow.\nThe courts of competent jurisdiction decide."),
+        format!("{seat}Lucknow.\nThe Courts of Law decide."),
+        "Seat Height | 450 mm\nCourts at Kanpur shall have jurisdiction.".to_string(),
+        courts.to_string(),
+        format!("{seat}Lucknow."),
+    ] {
+        assert!(found(&p, &t).is_empty(), "{t}");
+    }
+}
+
+#[test]
+fn on_gem_other_courts_than_those_of_the_main_place_are_pointed_out() {
+    let mut p = project("up", "gem", Value::Null, Value::Null);
+    let t = "Courts at Kanpur shall have jurisdiction.";
+    assert!(found(&p, t).is_empty(), "the main place is not known");
+    p["terms"]["main_place"] = json!("Lucknow");
+    assert_eq!(found(&p, t), ["LEG-18"]);
+    p["terms"]["main_place"] = json!("kanpur");
+    assert!(found(&p, t).is_empty());
+    p["terms"]["main_place"] = json!("Lucknow");
+    p["terms"]["channel"] = json!("outside_gem");
+    assert!(found(&p, t).is_empty());
+}

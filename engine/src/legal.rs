@@ -3,6 +3,7 @@
 //! changes the text and never blocks the publish copy.
 
 use crate::document::{Filler, layout};
+use crate::legal_place::LegalDefaults;
 use crate::precedence::Government;
 use crate::terms::{self, Channel, Choices, EPS, TermTable, is_date};
 use crate::{Data, Finding, Kind, Project, SourceStatus, Strength, check_clause_types_with, place_in, snippet, strength};
@@ -53,6 +54,14 @@ pub enum Trigger {
     Finding { rules: Vec<String> },
     /// A figure of the project is above the limit of the row.
     Figure { figure: LegalFigure, above: f64 },
+    /// The first pattern names a city, and the second one names only others. Without a second
+    /// pattern, the other city is the buyer's main place of business.
+    Cities {
+        #[serde(deserialize_with = "pattern")]
+        pattern: Regex,
+        #[serde(default, deserialize_with = "some_pattern")]
+        against: Option<Regex>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -220,6 +229,9 @@ impl LegalTable {
                     Trigger::Finding { rules: named } if named.is_empty() || named.iter().any(|x| !rules.contains(x.as_str()) && !terms.rows.iter().any(|r| r.id == *x)) => {
                         return bad("a trigger names an unknown rule");
                     }
+                    Trigger::Cities { pattern, against } if [Some(pattern), against.as_ref()].into_iter().flatten().any(|p| p.captures_len() != 2) => {
+                        return bad("a pattern for a city needs one group, with its name");
+                    }
                     Trigger::Figure { above, .. } if !above.is_finite() || *above < 0.0 => return bad("the limit is not a number"),
                     _ => {}
                 }
@@ -325,6 +337,12 @@ impl<'a> Lines<'a> {
         self.own.iter().any(|(_, l)| pattern.is_match(l) && pattern.is_match(&self.denial.replace_all(l, " ")))
     }
 
+    /// The cities that a pattern names, with their places in the text.
+    fn cities(&self, d: &LegalDefaults, pattern: &Regex) -> Vec<(Range<usize>, &str)> {
+        let all = self.own.iter().flat_map(|(range, line)| pattern.captures_iter(line).filter_map(|c| c.get(1)).map(|m| (range.start + m.start()..range.start + m.end(), m.as_str())));
+        all.filter(|(_, city)| d.can_be_city(city)).collect()
+    }
+
     fn find(&self, pattern: &Regex, unless: Option<&Regex>, except: Option<&Regex>) -> Option<Hit> {
         let near = |n: usize| {
             let lines: Vec<&str> = self.own[n.saturating_sub(LINES_BEFORE)..(n + LINES_AFTER + 1).min(self.own.len())].iter().map(|(_, l)| l.as_str()).collect();
@@ -373,8 +391,20 @@ fn sentences(line: &str) -> Vec<Range<usize>> {
     out
 }
 
-fn hit(t: &Trigger, lines: &Lines, on: &LegalContext) -> Option<Hit> {
+fn hit(d: &LegalDefaults, t: &Trigger, lines: &Lines, on: &LegalContext) -> Option<Hit> {
     match t {
+        Trigger::Cities { pattern, against } => {
+            let named = lines.cities(d, pattern);
+            let others = match against {
+                Some(p) => lines.cities(d, p).into_iter().map(|(_, city)| city).collect(),
+                None => on.choices()?.main_place.as_deref().map(str::trim).filter(|m| !m.is_empty()).into_iter().collect::<Vec<_>>(),
+            };
+            if others.is_empty() || named.iter().any(|(_, a)| others.iter().any(|b| d.same_city(a, b))) {
+                return None;
+            }
+            let (at, city) = named.into_iter().next()?;
+            Some((Some(at), format!("{city} and {}.", others[0])))
+        }
         Trigger::Text { pattern, unless, except } => lines.find(pattern, unless.as_ref(), except.as_ref()),
         Trigger::Missing { about } => (on.whole && !lines.any(about)).then(|| (None, String::new())),
         Trigger::Finding { rules } => {
@@ -404,7 +434,7 @@ pub fn check_legal(data: &Data, text: &str, on: &LegalContext) -> Result<Vec<Fin
     let covered = |r: &LegalRow| rows.iter().any(|(b, binds)| *binds && b.point == r.point);
     let shown = rows.iter().filter(|(r, binds)| (*binds || !covered(r)) && !r.settled_by.as_ref().is_some_and(|s| lines.has(s)));
     let known = on.choices().is_some();
-    Ok(shown.filter_map(|(r, binds)| Some(finding(data, r, *binds, known, r.triggers.iter().find_map(|t| hit(t, &lines, on))?))).collect())
+    Ok(shown.filter_map(|(r, binds)| Some(finding(data, r, *binds, known, r.triggers.iter().find_map(|t| hit(&data.legal_defaults, t, &lines, on))?))).collect())
 }
 
 fn finding(data: &Data, r: &LegalRow, binds: bool, known: bool, (at, detail): Hit) -> Finding {

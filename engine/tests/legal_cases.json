@@ -496,5 +496,47 @@
    "Disputes are referred to arbitration.\nThis holds only for disputes below Rs. 10 crore.",
    "Disputes of value less than ten crore rupees shall be referred to arbitration."
   ]
+ },
+ "LEG-15": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "outside_gem",
+    "method": "bid",
+    "bid_date": "2026-12-23"
+   }
+  },
+  "risky": [
+   "The seat of arbitration shall be Lucknow.\nThe courts at Kanpur shall have exclusive jurisdiction.",
+   "The venue of the arbitration shall be at Pune. Only the courts at Mumbai have jurisdiction."
+  ],
+  "safe": [
+   "The seat of arbitration shall be Lucknow.\nThe courts at Lucknow shall have exclusive jurisdiction.",
+   "The seat of arbitration and the courts with jurisdiction are in one city, the one from which the contract is issued."
+  ]
+ },
+ "LEG-18": {
+  "project": {
+   "value_cr": 5.0,
+   "quantity": 10,
+   "modules": [],
+   "terms": {
+    "rule_set": "central",
+    "channel": "gem",
+    "method": "bid",
+    "bid_date": "2026-12-23",
+    "main_place": "Lucknow"
+   }
+  },
+  "risky": [
+   "The courts at Kanpur shall have exclusive jurisdiction."
+  ],
+  "safe": [
+   "The courts at Lucknow shall have exclusive jurisdiction.",
+   "The courts at the buyer's principal place of business have jurisdiction, as in the terms of GeM."
+  ]
  }
 }
