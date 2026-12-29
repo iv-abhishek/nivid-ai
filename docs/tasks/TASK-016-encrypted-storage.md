@@ -1,12 +1,12 @@
 # TASK-016 — Encrypted storage
 
-**Status: draft, 30.12.2026. Nothing is built. It waits for the owner's decisions below.**
+**Status: building, 30.12.2026.**
 
 **Goal:** real projects can be saved on the computer, and a copied or stolen file tells nobody anything. TASK-005 and TASK-006 put this before any real project.
 
 **Read first:** `docs/SPEC.md`, "Confidentiality", "Core modules and data model" and "Hardware tiers and licensing"; `CLAUDE.md`, product rule 4.
 
-## Decisions for the owner
+## The owner's decisions, 30.12.2026: all five as recommended
 
 1. **How is the storage opened?** Recommended: with the officer's Windows account, so there is no extra password. Anyone who is signed in to that account can then open it. An extra password can be added later as a choice.
 2. **What if the computer or the Windows account is lost?** Recommended: Nivid shows a recovery code once, at the first start. The office prints it and locks it away. Without the account and without the code, nobody can open the projects, and neither can we.
