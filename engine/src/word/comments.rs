@@ -348,7 +348,7 @@ impl Document {
     pub(super) fn place_of(&self, data: &Data, f: &Finding) -> (Option<Range<usize>>, bool) {
         let words = f.at.as_ref().and_then(|at| self.on_words(at));
         let own = words.is_some();
-        (words.or_else(|| self.heading_for(&data.comments.topic(data, &f.rule).place)), own)
+        (words.or_else(|| self.heading_for(data.legal.place(&f.rule).unwrap_or_else(|| &data.comments.topic(data, &f.rule).place))), own)
     }
 
     /// The part of a range that is text of the file: without spaces, cell marks, automatic

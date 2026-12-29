@@ -259,17 +259,18 @@ fn summary(data: &Data, rows: &[Row]) -> String {
 
 /// The page for the legal cell. It is there only if a legal point of high severity is not settled.
 fn vetting(data: &Data, rows: &[Row]) -> String {
-    const LONGEST: usize = 260;
+    const LONGEST: usize = 400;
     const WIDTHS: [usize; 5] = [1000, 2000, 700, 3000, 2300];
     let t = &data.comments;
     let settled = |s: Status| matches!(s, Status::Changed | Status::Deleted | Status::RuleChanged);
-    let points: Vec<&Row> = rows.iter().filter(|r| data.legal.has(&r.point.rule) && r.point.severity == "high" && !settled(r.point.status)).collect();
+    let points: Vec<&Row> = rows.iter().filter(|r| data.legal.row(&r.point.rule).is_some() && r.point.severity == "high" && !settled(r.point.status)).collect();
     if points.is_empty() {
         return String::new();
     }
     let cells = |r: &&Row| {
         let text = |s: &str| run(s, false);
-        [text(&r.point.rule), text(&r.point.clause), page(r.mark), text(&shorten(&r.point.message, LONGEST)), text("")]
+        let risk = data.legal.row(&r.point.rule).map_or("", |l| &l.risk);
+        [text(&r.point.rule), text(&r.point.clause), page(r.mark), text(&shorten(&format!("{} {risk}", r.point.message), LONGEST)), text("")]
     };
     let lines: String = t.legal.lines.iter().map(|l| line(l)).collect();
     title(&t.legal.title, true) + &lines + &table(WIDTHS, &t.legal.columns, points.iter().map(cells))

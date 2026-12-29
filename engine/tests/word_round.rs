@@ -1234,3 +1234,32 @@ fn a_legal_point_never_stops_the_publish_copy_and_never_goes_into_it() {
         assert!(!part(&f, "word/document.xml").contains(LEGAL_PAGE));
     }
 }
+
+#[test]
+fn a_legal_point_about_no_words_stands_at_its_section() {
+    let row = serde_json::json!({
+        "id": "LEG-90", "clause_type": "payment_conditions", "point": "x", "triggers": [{"kind": "missing", "about": "blue"}],
+        "category": "statutory", "severity": "high", "message": "Late.", "risk": "Interest is due.", "safer_wording": "Pay on time.",
+        "source": {"document": "Act X", "date": "2001-02-03", "para": "s. 7", "page": 4},
+        "level": 0, "strength": "binding", "source_status": "in_force", "effective_from": "2020-01-01", "effective_to": null,
+        "verified": false, "checked_by_lawyer": false
+    });
+    let d = data_with("legal-place", "legal_risks.json", |v| v["rows"] = serde_json::json!([row]));
+    let r = word::review(&d, &docx(&(clean_body() + &p("2.1 Payment terms") + &p("Bills are sent to the office."))), &Options::default()).unwrap();
+    let list = part(&r.file, "word/document.xml").split(LEGAL_PAGE).nth(1).unwrap().to_string();
+    assert!(list.contains("2.1 Payment terms") && !list.contains("1.1 Scope"), "{list}");
+    assert!(list.contains("Interest is due."), "the page says what can go wrong");
+}
+
+/// Task test 14: a large RFP with only a medium legal point has no page.
+#[test]
+fn a_large_rfp_without_a_high_legal_point_has_no_page() {
+    let d = legal_data("legal-t5");
+    let project: Project = serde_json::from_value(serde_json::json!({
+        "value_cr": 200.0, "quantity": 5000, "modules": ["installation"], "terms": {"rule_set": "central", "channel": "outside_gem", "method": "bid", "bid_date": "2026-12-23"}
+    })).unwrap();
+    let options = || Options { project: Some(&project), kind: Some("turnkey"), ..Options::default() };
+    let page = |text: &str| part(&word::review(&d, &docx(&(clean_body() + &p(text))), &options()).unwrap().file, "word/document.xml").contains(LEGAL_PAGE);
+    assert!(!page("A pink clause stands here."));
+    assert!(page("A red clause stands here."));
+}

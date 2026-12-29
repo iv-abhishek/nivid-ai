@@ -61,6 +61,7 @@ fn each_row_fires_once_on_risky_words_and_never_on_safe_ones() {
     let cases: Value = serde_json::from_str(include_str!("legal_cases.json")).unwrap();
     let cases = cases.as_object().unwrap();
     let ids: Vec<&str> = d.legal.rows.iter().map(|r| r.id.as_str()).collect();
+    let mut wrong = Vec::new();
     assert!(!ids.is_empty() && cases.keys().all(|k| ids.contains(&k.as_str())), "{ids:?}");
     for id in ids {
         let c = cases.get(id).unwrap_or_else(|| panic!("no case for {id}"));
@@ -74,14 +75,19 @@ fn each_row_fires_once_on_risky_words_and_never_on_safe_ones() {
         };
         for t in c["risky"].as_array().unwrap() {
             let f = hits(t, &p, &c["figures"]);
-            assert_eq!(f.len(), 1, "{id} on: {t}");
-            assert!(f[0].kind == Kind::Legal && !f[0].blocks_publish);
+            if f.len() != 1 {
+                wrong.push(format!("{id} is silent on: {t}"));
+            }
+            assert!(f.iter().all(|f| f.kind == Kind::Legal && !f.blocks_publish));
         }
         let safe: Project = serde_json::from_value(c.get("safe_project").unwrap_or(&c["project"]).clone()).unwrap();
         for t in c["safe"].as_array().unwrap() {
-            assert!(hits(t, &safe, &Value::Null).is_empty(), "{id} on: {t}");
+            if !hits(t, &safe, &Value::Null).is_empty() {
+                wrong.push(format!("{id} fires on: {t}"));
+            }
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
@@ -141,6 +147,9 @@ fn a_row_counts_only_while_it_is_in_force() {
     assert_eq!(hits("later", json!({"effective_from": "2027-05-01"})), 0);
     assert_eq!(hits("ended", json!({"effective_to": "2026-12-22"})), 0);
     assert_eq!(hits("last-day", json!({"effective_to": "2026-12-23"})), 1);
+    // Without a project there is no bid date. A row of the future is not used.
+    let d = load("future", json!([row(json!({"effective_from": "2099-01-01"}))])).unwrap();
+    assert!(run(&d, None, "A red clause.").is_empty());
 }
 
 // 7
@@ -150,6 +159,7 @@ fn the_source_of_an_unverified_row_is_not_shown() {
     let of = |name: &str, e: Value| run(&load(name, json!([row(e)])).unwrap(), Some(&p), "A red clause.").remove(0);
     let open = serde_json::to_string(&of("open", json!({}))).unwrap();
     assert!(!open.contains("Act X") && !open.contains("s. 7") && !open.contains("2001"), "{open}");
+    assert!(of("open-level", json!({"level": 3})).level_label.is_none(), "the name of the level names documents");
     let seen = of("seen", json!({"verified": true}));
     assert_eq!(seen.reference.as_deref(), Some("Act X (2001-02-03), s. 7, page 4"));
     // A suggestion does not name it either.
@@ -168,7 +178,9 @@ fn a_central_order_only_suggests_to_a_state_that_has_not_adopted_it() {
     assert!(central.severity == "high" && central.label.is_none());
     let state = one(Some(&project("up", "outside_gem", json!({}))));
     assert!(state.severity == "suggestion" && state.label.is_some() && state.kind == Kind::Legal);
-    assert_eq!(one(None).severity, "suggestion", "the buyer is not known");
+    let open = one(None);
+    assert_eq!(open.severity, "suggestion");
+    assert!(open.label.as_ref().is_some_and(|l| l.contains("does not know the buyer")) && state.label != open.label, "{:?}", open.label);
     // The law and the terms of GeM bind every buyer.
     let d = load("force-law", json!([row(json!({}))])).unwrap();
     assert_eq!(run(&d, Some(&project("up", "outside_gem", json!({}))), "A red clause.")[0].severity, "high");
@@ -255,6 +267,7 @@ fn other_checks_do_not_change() {
     assert_eq!(check_text(&with, text), check_text(&without, text));
     assert_eq!(check_document(&with, Some(&p), text).unwrap(), check_document(&without, Some(&p), text).unwrap());
     assert_eq!(check_terms(&with, &p).unwrap(), check_terms(&without, &p).unwrap());
+    assert_eq!(serde_json::to_string(&compute(&with, &p)).unwrap(), serde_json::to_string(&compute(&without, &p)).unwrap());
     assert!(run(&without, Some(&p), text).is_empty());
 }
 
@@ -286,11 +299,11 @@ fn each_row_names_a_known_section() {
 fn a_draft_of_nivid_has_no_high_legal_point() {
     let d = Data::load(&dir()).unwrap();
     let t = Templates::load(&d, &dir()).unwrap();
-    for (channel, value) in [("gem", 0.7), ("gem", 40.0), ("outside_gem", 5.0), ("outside_gem", 40.0)] {
-        let p = project("central", channel, json!({"value_cr": value, "warranty_months": 36, "delivery_days": 90, "modules": ["installation", "om", "manpower", "software"], "document": {"type": "turnkey", "values": {}}}));
-        let text = draft(&d, &t, &p, None).unwrap().text();
-        let f: Vec<_> = run(&d, Some(&p), &text).into_iter().filter(|f| f.severity == "high").map(|f| (f.rule, f.detail)).collect();
-        assert!(f.is_empty(), "{channel} {value}: {f:?}");
+    for (set, channel, value) in [("central", "gem", 0.7), ("central", "gem", 40.0), ("central", "outside_gem", 5.0), ("up", "outside_gem", 40.0), ("up", "gem", 5.0)] {
+        let p = project(set, channel, json!({"value_cr": value, "warranty_months": 36, "delivery_days": 90, "modules": ["installation", "om", "manpower", "software"], "document": {"type": "turnkey", "values": {}}}));
+        // The draft runs the legal check itself, with what its other checks found.
+        let f: Vec<_> = draft(&d, &t, &p, None).unwrap().findings.into_iter().filter(|f| f.kind == Kind::Legal && f.severity == "high").map(|f| (f.rule, f.detail)).collect();
+        assert!(f.is_empty(), "{set} {channel} {value}: {f:?}");
     }
 }
 
@@ -303,4 +316,70 @@ fn the_order_on_arbitration_binds_on_gem_and_only_suggests_to_a_state_elsewhere(
     assert_eq!(one("up", "gem"), [("LEG-17".into(), "medium".into())]);
     assert_eq!(one("up", "outside_gem"), [("LEG-02".into(), "suggestion".into())]);
     assert_eq!(one("central", "outside_gem"), [("LEG-02".into(), "medium".into())]);
+}
+
+// ---------- what makes words safe ----------
+
+fn sample(name: &str, trigger: Value, more: Value) -> Data {
+    let mut r = row(json!({"triggers": [trigger]}));
+    more.as_object().unwrap().iter().for_each(|(k, v)| r[k] = v.clone());
+    load(name, json!([r])).unwrap()
+}
+
+#[test]
+fn words_that_change_the_meaning_count_only_in_the_same_sentence() {
+    let d = sample("unless", json!({"kind": "text", "pattern": "red clause", "unless": "(?i)\\bno\\b"}), json!({}));
+    let n = |t: &str| run(&d, None, t).len();
+    assert_eq!(n("There is no red clause."), 0);
+    assert_eq!(n("There is a red clause. There is no fee."), 1);
+    assert_eq!(n("There is a red clause.\nThere is no fee."), 1);
+    assert_eq!(n("There is no red clause. There is a red clause."), 1, "each sentence is read on its own");
+    // The full stop of "Rs." does not end the sentence.
+    assert_eq!(n("With no fee of Rs. 5 for a red clause."), 0);
+}
+
+#[test]
+fn a_safeguard_after_without_does_not_count() {
+    let d = sample("denial", json!({"kind": "text", "pattern": "red clause", "except": "(?i)\\bnotice\\b"}), json!({}));
+    let n = |t: &str| run(&d, None, t).len();
+    assert_eq!(n("A red clause after a notice."), 0);
+    assert_eq!(n("A red clause without any notice."), 1);
+    assert_eq!(n("Without delay, a notice is sent before the red clause."), 0, "the denial ends at the comma");
+    assert_eq!(n("A red clause.\n1\n2\n3\nA notice."), 1, "it stands too far away");
+}
+
+#[test]
+fn a_clause_that_settles_the_point_can_stand_anywhere() {
+    let figure = json!({"kind": "figure", "figure": "payment_days", "above": 45});
+    let d = sample("settled", figure, json!({"settled_by": "small firms are paid in 45 days"}));
+    let mut p = project("central", "gem", json!({}));
+    p.terms.as_mut().unwrap().payment_days = Some(60);
+    assert_eq!(run(&d, Some(&p), "Scope.").len(), 1);
+    assert!(run(&d, Some(&p), "Scope.\n1\n2\n3\n4\nAll small firms are paid in 45 days.").is_empty());
+}
+
+#[test]
+fn a_sentence_over_two_lines_is_read_as_one() {
+    let d = sample("lines", json!({"kind": "text", "pattern": "red clause"}), json!({}));
+    let text = "This is a red\nclause of the bid.\nEnd.";
+    let f = run(&d, None, text);
+    assert_eq!(f.len(), 1);
+    assert_eq!(&text[f[0].at.clone().unwrap()], "red\nclause");
+    assert_eq!(run(&d, None, "Colour: red\r\n\r\nclause of the bid").len(), 0, "an empty line ends it");
+    assert!(run(&d, None, "Colour is red.\nclause of the bid").is_empty());
+    assert!(run(&d, None, "Red | red\nclause | none").is_empty(), "rows of a table stay apart");
+}
+
+#[test]
+fn an_unknown_type_is_told() {
+    let d = Data::load(&dir()).unwrap();
+    assert!(check_legal(&d, "", &LegalContext { project: None, kind: Some("no_such_type"), whole: true, findings: &[] }).is_err());
+}
+
+#[test]
+fn odd_text_does_not_stop_the_check() {
+    let d = Data::load(&dir()).unwrap();
+    for t in ["", "\n\n", ".", ";;;. . .", "\u{0939}\u{093f}\u{0928}\u{094d}\u{0926}\u{0940} blacklisted.\u{0964} \u{1f600} shall be\r\nblacklisted", "a\u{a0}b.\u{a0}\u{20b9}"] {
+        run(&d, None, t);
+    }
 }

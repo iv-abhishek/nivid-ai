@@ -5,13 +5,13 @@
 use crate::document::{Filler, layout};
 use crate::precedence::Government;
 use crate::terms::{self, Channel, Choices, EPS, TermTable, is_date};
-use crate::{Data, Finding, Kind, Project, SourceStatus, Strength, place_in, snippet, strength};
+use crate::{Data, Finding, Kind, Project, SourceStatus, Strength, check_clause_types_with, place_in, snippet, strength};
 use regex::Regex;
 use serde::{Deserialize, Deserializer};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-/// An exception can stand in the lines next to the words that it belongs to.
+/// A safeguard can stand in the lines next to the words that it belongs to.
 const LINES_BEFORE: usize = 1;
 const LINES_AFTER: usize = 2;
 const SEVERITIES: [&str; 3] = ["high", "medium", "advisory"];
@@ -24,14 +24,23 @@ fn some_pattern<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Regex>, D::Err
     pattern(d).map(Some)
 }
 
+fn patterns<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, Regex>, D::Error> {
+    let texts = BTreeMap::<String, String>::deserialize(d)?;
+    texts.into_iter().map(|(k, v)| Ok((k, Regex::new(&v).map_err(serde::de::Error::custom)?))).collect()
+}
+
 /// What brings a row up.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Trigger {
-    /// The words are there, and the exception is not near them.
+    /// The words are there, and nothing makes them safe.
     Text {
         #[serde(deserialize_with = "pattern")]
         pattern: Regex,
+        /// Words in the same sentence that change its meaning, such as "shall not be".
+        #[serde(default, deserialize_with = "some_pattern")]
+        unless: Option<Regex>,
+        /// A safeguard in the same line or the lines next to it. Not after "without".
         #[serde(default, deserialize_with = "some_pattern")]
         except: Option<Regex>,
     },
@@ -109,6 +118,9 @@ pub struct LegalRow {
     /// Rows on one point: a binding one hides guidance.
     pub point: String,
     pub triggers: Vec<Trigger>,
+    /// A clause that settles the point, wherever it stands in the text.
+    #[serde(default, deserialize_with = "some_pattern")]
+    pub settled_by: Option<Regex>,
     pub category: String,
     pub severity: String,
     pub message: String,
@@ -139,8 +151,16 @@ pub struct LegalTable {
     pub version: String,
     /// Category id -> how the comment says it.
     pub categories: BTreeMap<String, String>,
+    /// Section of the master skeleton -> its heading. A comment about no words stands there.
+    #[serde(deserialize_with = "patterns")]
+    pub places: BTreeMap<String, Regex>,
+    /// Words that deny what follows, up to the end of the part of the sentence: "without notice".
+    #[serde(deserialize_with = "pattern")]
+    pub denial: Regex,
     /// Shown with a row that does not bind this buyer.
     pub suggestion: String,
+    /// Shown instead of it if the buyer is not known.
+    pub unknown_buyer: String,
     /// Added to it until the owner has verified the row.
     pub not_verified: String,
     pub rows: Vec<LegalRow>,
@@ -151,6 +171,9 @@ impl LegalTable {
     pub(crate) fn parse(json: &str, terms: &TermTable, rules: &BTreeSet<&str>, types: &BTreeSet<&str>, modules: &BTreeSet<&str>) -> Result<LegalTable, String> {
         let t: LegalTable = serde_json::from_str(json).map_err(|e| format!("legal_risks.json: {e}"))?;
         let mut ids: BTreeSet<&str> = rules.iter().copied().chain(terms.rows.iter().map(|r| r.id.as_str())).collect();
+        if !is_date(&t.version) {
+            return Err("legal_risks.json: the version must be a date".into());
+        }
         for r in &t.rows {
             let bad = |what: &str| Err(format!("legal_risks.json {}: {what}", r.id));
             if !ids.insert(&r.id) {
@@ -205,8 +228,13 @@ impl LegalTable {
         Ok(t)
     }
 
-    pub(crate) fn has(&self, id: &str) -> bool {
-        self.rows.iter().any(|r| r.id == id)
+    pub(crate) fn row(&self, id: &str) -> Option<&LegalRow> {
+        self.rows.iter().find(|r| r.id == id)
+    }
+
+    /// The heading that a row belongs to.
+    pub(crate) fn place(&self, id: &str) -> Option<&Regex> {
+        self.places.get(&self.row(id)?.clause_type)
     }
 }
 
@@ -237,7 +265,8 @@ impl LegalContext<'_> {
         let modules = self.project.and_then(Project::clause_modules).unwrap_or_default();
         let in_force = match c {
             Some(c) => r.effective_from <= c.bid_date && r.effective_to.as_ref().is_none_or(|to| c.bid_date <= *to),
-            None => r.effective_to.is_none(),
+            // Without a bid date, the rows of the day of the table count.
+            None => r.effective_from <= data.legal.version && r.effective_to.is_none(),
         };
         in_force
             && a.channel.is_none_or(|x| c.is_some_and(|c| c.channel == x))
@@ -261,29 +290,91 @@ impl LegalContext<'_> {
 type Hit = (Option<Range<usize>>, String);
 
 struct Lines<'a> {
-    text: &'a str,
-    /// Lines of the buyer. The contents list and the forms for the bidder are left out.
-    own: Vec<&'a str>,
+    denial: &'a Regex,
+    /// Lines of the buyer. The contents list and the forms for the bidder are left out. A
+    /// sentence that goes on in the next line is one line here, as long as in the text.
+    own: Vec<(Range<usize>, String)>,
 }
 
-impl Lines<'_> {
-    fn find(&self, pattern: &Regex, except: Option<&Regex>) -> Option<Hit> {
-        let near = |n: usize| self.own[n.saturating_sub(LINES_BEFORE)..(n + LINES_AFTER + 1).min(self.own.len())].join("\n");
-        let hits: Vec<(&str, Range<usize>)> = self.own.iter().enumerate()
-            .filter_map(|(n, l)| Some((n, *l, pattern.find(l)?.range())))
-            .filter(|(n, ..)| !except.is_some_and(|e| e.is_match(&near(*n))))
-            .map(|(_, l, at)| (l, at))
-            .collect();
-        let (line, at) = hits.first()?;
-        let more = if hits.len() > 1 { format!(" It is there {} times.", hits.len()) } else { String::new() };
-        Some((Some(place_in(self.text, line, at.clone())), format!("\"{}\".{more}", snippet(line, at.start))))
+impl<'a> Lines<'a> {
+    fn new(data: &'a Data, text: &'a str) -> Lines<'a> {
+        let lines: Vec<&str> = text.lines().collect();
+        let places = layout(data, &lines);
+        let mut own: Vec<(Range<usize>, String)> = Vec::new();
+        let mut last = None;
+        for (n, (line, _)) in lines.iter().zip(&places).enumerate().filter(|(_, (_, p))| !p.contents && p.filler != Filler::Bidder) {
+            let at = place_in(text, line, 0..line.len());
+            match own.last_mut().filter(|(_, before)| last.is_some_and(|l| l + 1 == n) && goes_on(before, line)) {
+                Some((range, joined)) => {
+                    range.end = at.end;
+                    *joined = text[range.clone()].replace(['\n', '\r'], " ");
+                }
+                None => own.push((at, line.to_string())),
+            }
+            last = Some(n);
+        }
+        Lines { denial: &data.legal.denial, own }
     }
+
+    fn any(&self, pattern: &Regex) -> bool {
+        self.own.iter().any(|(_, l)| pattern.is_match(l))
+    }
+
+    /// Whether the clause stands somewhere. "Without notice" is not a clause on notice.
+    fn has(&self, pattern: &Regex) -> bool {
+        self.own.iter().any(|(_, l)| pattern.is_match(l) && pattern.is_match(&self.denial.replace_all(l, " ")))
+    }
+
+    fn find(&self, pattern: &Regex, unless: Option<&Regex>, except: Option<&Regex>) -> Option<Hit> {
+        let near = |n: usize| {
+            let lines: Vec<&str> = self.own[n.saturating_sub(LINES_BEFORE)..(n + LINES_AFTER + 1).min(self.own.len())].iter().map(|(_, l)| l.as_str()).collect();
+            self.denial.replace_all(&lines.join("\n"), " ").into_owned()
+        };
+        let mut hits = Vec::new();
+        for (n, (range, line)) in self.own.iter().enumerate().filter(|(_, (_, l))| pattern.is_match(l)) {
+            let found = sentences(line).into_iter().filter(|s| !unless.is_some_and(|u| u.is_match(&line[s.clone()])));
+            let mut found = found.filter_map(|s| pattern.find(&line[s.clone()]).map(|m| s.start + m.start()..s.start + m.end()));
+            if let Some(at) = found.next().filter(|_| !except.is_some_and(|e| e.is_match(&near(n)))) {
+                hits.push((range.start, line, at));
+            }
+        }
+        let (start, line, at) = hits.first()?;
+        let more = if hits.len() > 1 { format!(" It is there {} times.", hits.len()) } else { String::new() };
+        let words = snippet(line, at.start);
+        Some((Some(start + at.start..start + at.end), format!("\"{}\".{more}", words.trim_end_matches('.'))))
+    }
+}
+
+/// Whether a sentence of a file with short lines goes on in the next line.
+fn goes_on(line: &str, next: &str) -> bool {
+    const LONGEST: usize = 2000;
+    let (line, next) = (line.trim_end(), next.trim_start());
+    let marker = next.find([')', '.']).is_some_and(|n| n <= 4 && !next[..n].contains(' '));
+    let ended = line.is_empty() || line.ends_with(['.', ';', ':', '|', '!', '?']);
+    line.len() < LONGEST && !ended && !marker && !next.contains('|') && next.starts_with(char::is_lowercase)
+}
+
+/// The sentences of a line. The full stop of "Rs. 5" or "No. 7" does not end one.
+fn sentences(line: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (at, c) in line.char_indices().filter(|(_, c)| matches!(c, '.' | ';')) {
+        let rest = &line[at + 1..];
+        let word = line[start..at].rsplit(|c: char| !c.is_alphanumeric()).next().unwrap_or("");
+        let short = c == '.' && word.chars().count() <= 3 && word.starts_with(char::is_uppercase) && word.chars().skip(1).all(char::is_lowercase);
+        if rest.starts_with(char::is_whitespace) && !short {
+            out.push(start..at + 1);
+            start = at + 1;
+        }
+    }
+    out.push(start..line.len());
+    out
 }
 
 fn hit(t: &Trigger, lines: &Lines, on: &LegalContext) -> Option<Hit> {
     match t {
-        Trigger::Text { pattern, except } => lines.find(pattern, except.as_ref()),
-        Trigger::Missing { about } => (on.whole && !lines.own.iter().any(|l| about.is_match(l))).then(|| (None, String::new())),
+        Trigger::Text { pattern, unless, except } => lines.find(pattern, unless.as_ref(), except.as_ref()),
+        Trigger::Missing { about } => (on.whole && !lines.any(about)).then(|| (None, String::new())),
         Trigger::Finding { rules } => {
             let found: Vec<&Finding> = on.findings.iter().filter(|f| rules.contains(&f.rule)).collect();
             let ids: BTreeSet<&str> = found.iter().map(|f| f.rule.as_str()).collect();
@@ -302,19 +393,22 @@ pub fn check_legal(data: &Data, text: &str, on: &LegalContext) -> Result<Vec<Fin
     if let Some(p) = on.project.filter(|p| p.terms.is_some()) {
         terms::applicable(data, p)?;
     }
-    let lines: Vec<&str> = text.lines().collect();
-    let places = layout(data, &lines);
-    let own = lines.iter().zip(&places).filter(|(_, p)| !p.contents && p.filler != Filler::Bidder).map(|(l, _)| *l).collect();
-    let lines = Lines { text, own };
+    if let Some(k) = on.kind {
+        // An unknown type is an error, as in the other checks.
+        check_clause_types_with(data, k, None, "")?;
+    }
+    let lines = Lines::new(data, text);
     let rows: Vec<(&LegalRow, bool)> = data.legal.rows.iter().filter(|r| on.fits(data, r)).filter_map(|r| Some((r, on.binds(data, r)?))).collect();
     let covered = |r: &LegalRow| rows.iter().any(|(b, binds)| *binds && b.point == r.point);
-    let shown = rows.iter().filter(|(r, binds)| *binds || !covered(r));
-    Ok(shown.filter_map(|(r, binds)| Some(finding(data, r, *binds, r.triggers.iter().find_map(|t| hit(t, &lines, on))?))).collect())
+    let shown = rows.iter().filter(|(r, binds)| (*binds || !covered(r)) && !r.settled_by.as_ref().is_some_and(|s| lines.has(s)));
+    let known = on.choices().is_some();
+    Ok(shown.filter_map(|(r, binds)| Some(finding(data, r, *binds, known, r.triggers.iter().find_map(|t| hit(t, &lines, on))?))).collect())
 }
 
-fn finding(data: &Data, r: &LegalRow, binds: bool, (at, detail): Hit) -> Finding {
+fn finding(data: &Data, r: &LegalRow, binds: bool, known: bool, (at, detail): Hit) -> Finding {
     let t = &data.legal;
     let s = &r.source;
+    let guidance = if known { &t.suggestion } else { &t.unknown_buyer };
     Finding {
         rule: r.id.clone(),
         severity: if binds { r.severity.clone() } else { strength::SUGGESTION.into() },
@@ -325,9 +419,9 @@ fn finding(data: &Data, r: &LegalRow, binds: bool, (at, detail): Hit) -> Finding
         blocks_publish: false,
         decision: false,
         verified: Some(r.verified),
-        label: (!binds).then(|| if r.verified { t.suggestion.clone() } else { format!("{} {}", t.suggestion, t.not_verified) }),
+        label: (!binds).then(|| if r.verified { guidance.clone() } else { format!("{guidance} {}", t.not_verified) }),
         level: Some(r.level),
-        level_label: data.terms.level(r.level).map(|l| l.label.clone()),
+        level_label: data.terms.level(r.level).filter(|_| r.verified).map(|l| l.label.clone()),
         source: r.verified.then(|| s.document.clone()),
         kind: Kind::Legal,
         why: Some(r.risk.clone()),
