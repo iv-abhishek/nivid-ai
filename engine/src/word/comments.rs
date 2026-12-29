@@ -43,6 +43,19 @@ struct Labels {
     source: String,
 }
 
+/// The words around a legal comment, and the page for the legal cell.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Legal {
+    why: String,
+    advice: String,
+    note: String,
+    high: String,
+    pub title: String,
+    pub lines: Vec<String>,
+    pub columns: [String; 5],
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Authors {
@@ -119,6 +132,7 @@ pub struct CommentTable {
     /// The most serious first.
     severities: Vec<Severity>,
     labels: Labels,
+    pub(super) legal: Legal,
     no_rule: String,
     suggestion_advice: String,
     not_verified: String,
@@ -225,6 +239,8 @@ impl CommentTable {
     fn section(&self, data: &Data, doc: &Document, f: &Finding, again: Option<&str>, own_words: bool) -> Vec<String> {
         let (why, mut advice) = self.words(data, &f.rule);
         let mut own_advice = f.advice.as_deref();
+        let legal = f.kind == Kind::Legal;
+        let (why_label, advice_label) = if legal { (&self.legal.why, &self.legal.advice) } else { (&self.labels.why, &self.labels.advice) };
         if f.kind == Kind::Suggestion {
             // A suggestion never tells the user to correct something.
             (advice, own_advice) = (&self.suggestion_advice, None);
@@ -232,10 +248,14 @@ impl CommentTable {
         let mut out = vec![
             self.title(&f.rule, &f.severity),
             f.message.clone(),
-            format!("{}{}", self.labels.why, f.why.as_deref().unwrap_or(why)),
-            format!("{}{}", self.labels.advice, own_advice.unwrap_or(advice)),
+            format!("{}{}", why_label, f.why.as_deref().unwrap_or(why)),
+            format!("{}{}", advice_label, own_advice.unwrap_or(advice)),
             format!("{}{}", self.labels.source, self.source(f)),
         ];
+        if legal {
+            let high = f.severity == "high";
+            out.push(if high { format!("{} {}", self.legal.note, self.legal.high) } else { self.legal.note.clone() });
+        }
         if !f.detail.is_empty() && !(own_words && shown_already(doc, f)) {
             let used: usize = out.iter().map(|s| s.chars().count() + 1).sum();
             out[1] = format!("{} {}", out[1], shorten(&f.detail, self.max_chars.saturating_sub(used)));

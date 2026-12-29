@@ -1,0 +1,15 @@
+{
+  "_about": "Legal risks of a clause (TASK-L1). Each row says what can go wrong, safer wording and the source. A row only points to a risk: it never decides, never changes the text and never blocks the publish copy. triggers: text (the words are there and the exception is not near), missing (the whole document has nothing about it), finding (a check found something), figure (a project figure is above the limit). Rows on one point: a binding one hides guidance. level: as in terms.json; Acts and judgments are level 0. Only the owner sets verified. checked_by_lawyer records a lawyer's review and does not make a row verified.",
+  "version": "2026-12-29",
+  "categories": {
+    "challenge": "A bidder can challenge this",
+    "vigilance": "This can be questioned in a vigilance enquiry or audit",
+    "enforceability": "This may not hold in court",
+    "dispute_forum": "The place or way to settle disputes",
+    "statutory": "A law asks for something else",
+    "drafting": "Unclear wording"
+  },
+  "suggestion": "Suggestion – for guidance only. It does not bind this buyer.",
+  "not_verified": "Not verified yet.",
+  "rows": []
+}

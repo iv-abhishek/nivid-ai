@@ -17,7 +17,7 @@ pub use read::{Document, Existing, Line};
 pub use round::{Change, ChangeKind, Decisions, Point, Record, Status};
 
 use crate::document::check_outside;
-use crate::{Data, Finding, Project, check_clause_types_with, check_document, check_figures, check_marks, check_terms, check_text, compute, figures_map};
+use crate::{Data, Finding, LegalContext, Project, check_legal, check_clause_types_with, check_document, check_figures, check_marks, check_terms, check_text, compute, figures_map};
 
 /// What is known about the bid, besides its document.
 #[derive(Debug, Clone, Copy, Default)]
@@ -63,6 +63,9 @@ fn findings(data: &Data, doc: &Document, options: &Options) -> Result<Vec<Findin
     if let Some(p) = options.project.filter(|p| p.terms.is_some()) {
         out.extend(check_terms(data, p)?);
     }
+    let context = LegalContext { project: options.project, kind: options.kind, whole: true, findings: &out };
+    let legal = check_legal(data, text, &context)?;
+    out.extend(legal);
     // Comments cannot stand in these places in every version of Word.
     let mut seen = std::collections::HashSet::new();
     let whole = check_outside(data, &doc.outside)?.into_iter().chain(check_marks(data, &doc.outside)).filter(|f| data.comments.outside_checks.contains(&f.rule));

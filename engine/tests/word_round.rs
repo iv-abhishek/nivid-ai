@@ -1167,3 +1167,70 @@ fn a_reply_that_quotes_nivid_is_still_a_reason() {
     let of = now.iter().find(|x| x.rule == "R010").unwrap();
     assert!(of.status == Status::Kept && of.reason.is_some(), "{of:?}");
 }
+
+// ---------- legal comments ----------
+
+/// The real data with two made-up legal rows, one high and one medium.
+fn legal_data(name: &str) -> Data {
+    let row = |id: &str, severity: &str, word: &str| {
+        serde_json::json!({
+            "id": id, "clause_type": "disputes", "point": id, "triggers": [{"kind": "text", "pattern": word}],
+            "category": "challenge", "severity": severity, "message": format!("The {word} is risky."),
+            "risk": "A court can strike it down.", "safer_wording": "Use other words.",
+            "source": {"document": "Act X", "date": "2001-02-03", "para": "s. 7", "page": 4},
+            "level": 0, "strength": "binding", "source_status": "in_force", "effective_from": "2020-01-01", "effective_to": null,
+            "verified": false, "checked_by_lawyer": false
+        })
+    };
+    data_with(name, "legal_risks.json", |v| v["rows"] = serde_json::json!([row("LEG-90", "high", "red clause"), row("LEG-91", "medium", "pink clause")]))
+}
+
+const LEGAL_PAGE: &str = "Points for the legal cell";
+
+#[test]
+fn a_legal_comment_says_what_can_go_wrong_and_that_it_is_not_advice() {
+    let d = legal_data("legal-words");
+    let r = word::review(&d, &docx(&(clean_body() + &p("A red clause and a pink clause stand here."))), &Options::default()).unwrap();
+    let of = |id: &str| r.comments.iter().find(|c| c.findings[0].rule == id).unwrap_or_else(|| panic!("no comment {id}"));
+    let high = of("LEG-90");
+    assert_eq!(high.author, "Nivid \u{2013} Legal");
+    let text = high.paragraphs.join("\n");
+    for s in ["LEG-90 \u{b7} High", "What can go wrong: A court", "Safer wording: Use", "Source: Not verified yet", "Not legal advice. Ask your legal cell to vet this clause."] {
+        assert!(text.contains(s), "'{s}' in: {text}");
+    }
+    assert!(!text.contains("Act X"));
+    let medium = of("LEG-91").paragraphs.join("\n");
+    assert!(medium.contains("Not legal advice.") && !medium.contains("legal cell"));
+}
+
+#[test]
+fn the_page_for_the_legal_cell_needs_an_open_high_point() {
+    let d = legal_data("legal-page");
+    let page = |body: &str| part(&word::review(&d, &docx(&(clean_body() + &p(body))), &Options::default()).unwrap().file, "word/document.xml");
+    let shown = page("A red clause and a pink clause stand here.");
+    let list = shown.split(LEGAL_PAGE).nth(1).expect("the page is there");
+    assert!(list.contains("LEG-90") && !list.contains("LEG-91"));
+    assert!(!page("Only a pink clause stands here.").contains(LEGAL_PAGE));
+    // Settled in the next round: the page goes.
+    let r = word::review(&d, &docx(&(clean_body() + &p("A red clause stands here."))), &Options::default()).unwrap();
+    let kept = word::review(&d, &r.file, &with(&r.record)).unwrap();
+    assert_eq!(part(&kept.file, "word/document.xml").matches(LEGAL_PAGE).count(), 1, "it is written once");
+    let changed = word::review(&d, &replace(&r.file, "red clause", "blue clause"), &with(&r.record)).unwrap();
+    assert!(!part(&changed.file, "word/document.xml").contains(LEGAL_PAGE));
+}
+
+#[test]
+fn a_legal_point_never_stops_the_publish_copy_and_never_goes_into_it() {
+    let d = legal_data("legal-publish");
+    let r = word::review(&d, &docx(&(clean_body() + &p("A red clause stands here."))), &Options::default()).unwrap();
+    assert!(r.findings.iter().any(|f| f.rule == "LEG-90"));
+    let out = word::publish(&d, &r.file, &with(&r.record), false).unwrap().file;
+    let xml = part(&out, "word/document.xml");
+    assert!(xml.contains("red clause") && !xml.contains(LEGAL_PAGE) && !xml.contains("LEG-90"));
+    assert!(!has(&out, "word/comments.xml") || !part(&out, "word/comments.xml").contains("LEG-90"));
+    // The final draft and the file without its record lose the page too.
+    for options in [with(&r.record), Options::default()] {
+        let f = word::final_draft(&d, &r.file, &options).unwrap().file;
+        assert!(!part(&f, "word/document.xml").contains(LEGAL_PAGE));
+    }
+}

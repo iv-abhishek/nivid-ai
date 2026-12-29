@@ -11,6 +11,12 @@
     {"id": "suggestion", "label": "Suggestion"}
   ],
   "labels": {"why": "Why it matters: ", "advice": "What you can do: ", "source": "Source: "},
+  "legal": {
+    "why": "What can go wrong: ", "advice": "Safer wording: ", "note": "Not legal advice.", "high": "Ask your legal cell to vet this clause.",
+    "title": "Points for the legal cell",
+    "lines": ["This page lists the legal points of high severity. It is only in the file copy, and it is not legal advice.", "Print this page for the legal cell. Record its view as a reply to the comment. Words typed on this page are not kept when Nivid makes the next file."],
+    "columns": ["Id", "Clause", "Page", "Risk", "View of the legal cell"]
+  },
   "no_rule": "Advisory – no specific rule",
   "suggestion_advice": "Follow it if it suits this purchase. Otherwise leave your text as it is.",
   "not_verified": "Not verified yet",
