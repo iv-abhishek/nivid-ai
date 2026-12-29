@@ -898,14 +898,17 @@ fn service_level_caps_need_a_service_module() {
 fn an_arbitrator_is_asked_for_only_with_arbitration() {
     let mut p = project("goods", 40.0, &[]);
     p["terms"]["channel"] = json!("outside_gem");
-    let asked = |p: &Value| make(p.clone()).missing.iter().map(|m| m.slot.clone()).filter(|s| ["arbitration", "arbitrator_method", "seat"].contains(&s.as_str())).collect::<Vec<_>>();
-    assert_eq!(asked(&p), ["arbitration"]);
+    let asked = |p: &Value| make(p.clone()).missing.iter().map(|m| m.slot.clone()).filter(|s| ["arbitration", "arbitrator_method", "seat", "issuing_level"].contains(&s.as_str())).collect::<Vec<_>>();
+    // The courts need to know which office it is, with or without arbitration.
+    assert_eq!(asked(&p), ["issuing_level", "arbitration"]);
     assert_eq!(body(&make(p.clone()), "disputes").matches("[Missing: Arbitration]").count(), 1);
     p["document"]["values"]["arbitration"] = json!("no");
     assert!(body(&make(p.clone()), "disputes").contains("do not agree to arbitration"));
-    assert!(asked(&p).is_empty());
+    assert_eq!(asked(&p), ["issuing_level"]);
     p["document"]["values"]["arbitration"] = json!("yes");
-    assert_eq!(asked(&p), ["arbitrator_method", "seat"]);
+    // The usual seat follows from the office, so it is not asked for by itself.
+    assert_eq!(asked(&p), ["issuing_level", "arbitrator_method"]);
+    assert!(body(&make(p.clone()), "disputes").contains("[Missing: Seat of arbitration]"));
 }
 
 #[test]

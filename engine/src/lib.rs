@@ -20,6 +20,7 @@ mod draft;
 mod intake;
 mod items;
 mod legal;
+mod legal_place;
 mod local;
 mod precedence;
 mod profile;
@@ -32,6 +33,7 @@ pub use document::check_document;
 pub use draft::*;
 pub use intake::*;
 pub use items::*;
+pub use legal_place::{IssuingLevel, LegalCity, LegalDefaults, Location, LocationField, legal_city};
 pub use legal::*;
 pub use local::{Binds, FromRow, LocalContent, LocalPolicy, Notified, SupplierClass, local_policy};
 pub use precedence::{Adoption, Conflict, EntitySetting, EntitySource, EntityType, Force, GemMandatory, Government, Layer, Level, Precedence, RuleSet};
@@ -276,6 +278,8 @@ pub struct Data {
     pub terms: TermTable,
     /// The largest logo a department profile may use, in units of 1024 bytes.
     pub logo_max_kb: u64,
+    /// The usual city for the seat of arbitration and the courts.
+    pub legal_defaults: LegalDefaults,
     /// Questions, type rules, routes and document lists for the intake.
     pub(crate) intake: IntakeTable,
     types: Vec<TypeEntry>,
@@ -398,7 +402,7 @@ impl Data {
             LegalTable::parse(&read("legal_risks.json")?, &terms, &rules, &kinds, &modules)?
         };
         let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
-        Ok(Data { prints, legal, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, excluded, module_ids, document, comments, questions })
+        Ok(Data { prints, legal, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, legal_defaults: LegalDefaults::parse(&read("legal_defaults.json")?)?, excluded, module_ids, document, comments, questions })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {

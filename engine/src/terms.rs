@@ -3,6 +3,7 @@
 
 use crate::precedence::{self, Adoption, Conflict, EntityType, Layer, Level, Precedence, Resolved, RuleSet};
 use crate::contract::{self, ContractPoint, ContractTerm};
+use crate::legal_place::{Location, place_error};
 use crate::local::{self, Binds, LocalContent, SupplierClass};
 use crate::{Data, Finding, Project, SourceStatus, Strength, strength};
 use serde::{Deserialize, Serialize};
@@ -393,6 +394,9 @@ pub struct Choices {
     pub main_place: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registered_place: Option<String>,
+    /// Where the office is that issues the bid.
+    #[serde(default, skip_serializing_if = "Location::is_empty")]
+    pub location: Location,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_content: Option<LocalContent>,
     /// Whether a bidder could depend on a transfer of technology that needs a registration. None: not decided yet.
@@ -448,6 +452,7 @@ impl Choices {
             contract: Default::default(),
             main_place: None,
             registered_place: None,
+            location: Location::default(),
             local_content: None,
             technology_transfer: None,
         }
@@ -482,6 +487,9 @@ pub(crate) fn applicable<'a>(data: &'a Data, p: &'a Project) -> Result<Resolved<
     }
     if let Some(e) = state_department_error(c.under_state_department, c.state_department.as_deref()) {
         return Err(e.into());
+    }
+    if let Some(e) = c.location.error(&data.legal_defaults).or_else(|| place_error(&c.main_place)) {
+        return Err(e);
     }
     let advance = c.advance.iter().flat_map(|a| [a.pct, a.months]).flatten();
     let entered = [c.emd_pct, c.pbg_pct].into_iter().flatten().chain(c.milestones.iter().copied()).chain(advance);
