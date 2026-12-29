@@ -3,7 +3,7 @@
 //! because any of them could be an officer's name. Officers are named by their position.
 
 use crate::precedence::Adoption;
-use crate::legal_place::{IssuingLevel, Location, place_error};
+use crate::legal_place::{IssuingLevel, Location, place_error, same_place};
 use crate::terms::{is_date, state_department_error};
 use crate::{Channel, Choices, Data, Finding, Intake, Method, Project, finding, is_foreign};
 use regex::{Captures, Regex};
@@ -285,12 +285,12 @@ impl Profile {
             let mine = self.location();
             if c.location.is_empty() {
                 c.location = mine;
-            } else if !mine.is_empty() && c.location != mine {
+            } else if !mine.is_empty() && !c.location.same(&mine) {
                 notes.push("The project's own level, State, district and head office are used, not those of the profile.".into());
             }
             if blank(&c.main_place) {
                 c.main_place = self.principal_place.clone();
-            } else if !blank(&self.principal_place) && c.main_place != self.principal_place {
+            } else if !blank(&self.principal_place) && !same_place(&c.main_place, &self.principal_place) {
                 notes.push("The project's own main place of business is used, not that of the profile.".into());
             }
         }

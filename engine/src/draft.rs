@@ -687,10 +687,6 @@ impl Templates {
     /// Whether a draft can show this blank. On GeM, a contract figure is not shown where the
     /// draft points to GeM's own terms.
     pub(crate) fn shows(&self, slot: &Slot, p: &Project) -> bool {
-        // It answers the question on the main place of business, which decides only on GeM.
-        if slot.from == From::MainPlace {
-            return p.terms.as_ref().is_none_or(|c| c.channel == Channel::Gem);
-        }
         let From::Contract(_) = slot.from else { return true };
         if p.terms.as_ref().is_none_or(|c| c.channel != Channel::Gem) {
             return true;
@@ -1002,6 +998,11 @@ fn with_unit(x: f64, unit: Option<SlotUnit>) -> String {
 pub(crate) fn entered(slot: &Slot, values: &BTreeMap<String, serde_json::Value>) -> Result<Option<String>, String> {
     use serde_json::Value;
     let Some(v) = values.get(&slot.id) else { return Ok(None) };
+    if matches!(slot.from, From::MainPlace | From::Seat)
+        && let Some(e) = crate::legal_place::place_error(&v.as_str().map(String::from))
+    {
+        return Err(format!("{}: {e}", slot.id));
+    }
     let wrong = |need: &str| Err(format!("The answer for '{}' must be {need}", slot.id));
     if !slot.choices.is_empty() {
         let keys = || slot.choices.keys().cloned().collect::<Vec<_>>().join(" or ");

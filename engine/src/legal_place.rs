@@ -33,13 +33,19 @@ pub struct Location {
 
 impl Location {
     pub fn is_empty(&self) -> bool {
-        *self == Location::default()
+        self.issuing_level.is_none() && [&self.state, &self.district, &self.head_office_city].into_iter().all(|x| given(x).is_none())
+    }
+
+    /// Whether two offices are in the same place. Capital letters and spaces do not matter.
+    pub(crate) fn same(&self, o: &Location) -> bool {
+        self.issuing_level == o.issuing_level && same_place(&self.state, &o.state) && same_place(&self.district, &o.district) && same_place(&self.head_office_city, &o.head_office_city)
     }
 
     /// What is wrong with it. The answers are not quoted, because they can come from a profile.
     pub(crate) fn error(&self, d: &LegalDefaults) -> Option<String> {
         if given(&self.state).is_some_and(|s| d.state(s).is_none()) {
-            return Some("The State is not known. Write its full name".into());
+            let known: Vec<&str> = d.states.iter().map(|s| s.name.as_str()).collect();
+            return Some(format!("The State is not known. Write one of these names: {}", known.join(", ")));
         }
         [&self.state, &self.district, &self.head_office_city].into_iter().find_map(place_error)
     }
@@ -57,9 +63,13 @@ impl Location {
     }
 }
 
+pub(crate) fn same_place(a: &Option<String>, b: &Option<String>) -> bool {
+    same(given(a).unwrap_or_default(), given(b).unwrap_or_default())
+}
+
 /// These signs would break a table or look like a mark of the draft.
 pub(crate) fn place_error(name: &Option<String>) -> Option<String> {
-    name.as_ref().filter(|n| n.contains(['|', '[', ']'])).map(|_| "The name of a place cannot hold one of the signs | [ ]".into())
+    name.as_ref().filter(|n| n.contains(['|', '[', ']', '\n', '\r'])).map(|_| "The name of a place must be one line without the signs | [ ]".into())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,6 +147,8 @@ pub struct LegalDefaults {
     words: Words,
     pub central_capital: String,
     pub states: Vec<StateCapital>,
+    /// Older or shorter names of a State, with its usual name.
+    other_names: BTreeMap<String, String>,
     /// Names of one city, the usual one first.
     same_city: Vec<Vec<String>>,
     not_cities: Vec<String>,
@@ -167,6 +179,9 @@ impl LegalDefaults {
         if texts.into_iter().any(|t| t.trim().is_empty()) || d.same_city.iter().any(|g| g.len() < 2) {
             return bad("a name is empty, or a city has no other name");
         }
+        if d.other_names.values().any(|n| !d.states.iter().any(|s| s.name == *n)) {
+            return bad("another name belongs to no State");
+        }
         if ["{label}", "{city}", "{rests_on}"].iter().any(|x| !d.words.confirm.contains(x)) {
             return bad("the note on a suggestion needs {label}, {city} and {rests_on}");
         }
@@ -174,6 +189,8 @@ impl LegalDefaults {
     }
 
     fn state(&self, name: &str) -> Option<&StateCapital> {
+        let name = name.replace('&', "and");
+        let name = self.other_names.iter().find(|(other, _)| same(other, &name)).map_or(name.as_str(), |(_, usual)| usual);
         self.states.iter().find(|s| same(&s.name, name))
     }
 
@@ -188,8 +205,14 @@ impl LegalDefaults {
 
     /// Whether two names mean one city. "Lucknow Bench" is in Lucknow.
     pub(crate) fn same_city(&self, a: &str, b: &str) -> bool {
-        let (a, b) = (self.usual(a).to_lowercase(), self.usual(b).to_lowercase());
         let within = |long: &str, short: &str| long.strip_prefix(short).is_some_and(|rest| rest.starts_with(' '));
+        // Another name can stand in a longer one, as in "Delhi Cantonment".
+        let usual = |city: &str| {
+            let city = city.trim().to_lowercase();
+            let group = self.same_city.iter().find(|g| g.iter().map(|x| x.to_lowercase()).any(|x| city == x || within(&city, &x)));
+            group.map_or(city, |g| g[0].to_lowercase())
+        };
+        let (a, b) = (usual(a), usual(b));
         a == b || within(&a, &b) || within(&b, &a)
     }
 

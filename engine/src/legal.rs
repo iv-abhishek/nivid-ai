@@ -229,8 +229,8 @@ impl LegalTable {
                     Trigger::Finding { rules: named } if named.is_empty() || named.iter().any(|x| !rules.contains(x.as_str()) && !terms.rows.iter().any(|r| r.id == *x)) => {
                         return bad("a trigger names an unknown rule");
                     }
-                    Trigger::Cities { pattern, against } if [Some(pattern), against.as_ref()].into_iter().flatten().any(|p| p.captures_len() != 2) => {
-                        return bad("a pattern for a city needs one group, with its name");
+                    Trigger::Cities { pattern, against } if [Some(pattern), against.as_ref()].into_iter().flatten().any(|p| p.captures_len() < 2) => {
+                        return bad("a pattern for a city needs a group with its name");
                     }
                     Trigger::Figure { above, .. } if !above.is_finite() || *above < 0.0 => return bad("the limit is not a number"),
                     _ => {}
@@ -339,7 +339,7 @@ impl<'a> Lines<'a> {
 
     /// The cities that a pattern names, with their places in the text.
     fn cities(&self, d: &LegalDefaults, pattern: &Regex) -> Vec<(Range<usize>, &str)> {
-        let all = self.own.iter().flat_map(|(range, line)| pattern.captures_iter(line).filter_map(|c| c.get(1)).map(|m| (range.start + m.start()..range.start + m.end(), m.as_str())));
+        let all = self.own.iter().flat_map(|(range, line)| pattern.captures_iter(line).filter_map(|c| c.iter().skip(1).flatten().next()).map(|m| (range.start + m.start()..range.start + m.end(), m.as_str())));
         all.filter(|(_, city)| d.can_be_city(city)).collect()
     }
 

@@ -2,6 +2,7 @@
 //! the places of the project, the usual answers of the department, and what must be known to begin.
 
 use crate::draft::{From, SlotUnit, entered, one_line, plain};
+use crate::legal_place::same_place;
 use crate::*;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -252,6 +253,13 @@ impl Profile {
         }
         let value = given(p, slot).ok_or_else(|| format!("The project has no answer for '{id}'"))?;
         put(&mut blank_project(), slot, &value)?;
+        // On GeM, this usual answer is the main place of business. Other courts must not turn into it.
+        if slot.from == From::MainPlace
+            && let Some(c) = p.terms.as_ref().filter(|c| c.channel != Channel::Gem)
+            && !same_place(&c.main_place, &value.as_str().map(String::from))
+        {
+            return Err(format!("'{id}' is also the main place of business of a bid on GeM, and the project does not say that they are the same. Give the project its main place of business, or leave this answer with the project"));
+        }
         Ok(self.usual_answers.insert(id.into(), value).is_some())
     }
 }
@@ -268,7 +276,8 @@ fn given(p: &Project, slot: &Slot) -> Option<Value> {
         From::PaymentDays => c?.payment_days.map(|x| json!(x)),
         From::BidValidity => c?.bid_validity_days.map(|x| json!(x)),
         From::Milestones => Some(json!(c?.milestones)),
-        From::MainPlace => c?.main_place.as_ref().map(|x| json!(x)),
+        // Outside GeM, the department can choose the courts.
+        From::MainPlace if c?.channel == Channel::Gem => c?.main_place.as_ref().map(|x| json!(x)),
         From::FollowsLocalPolicy => local::follows(c?).map(|x| json!(x.to_string())),
         _ => p.document.as_ref()?.values.get(&slot.id).cloned(),
     };
@@ -333,7 +342,8 @@ fn put(p: &mut Project, slot: &Slot, value: &Value) -> Result<(), String> {
     let wrong = |need: &str| format!("The answer for '{}' must be {need}", slot.id);
     let days = || value.as_u64().and_then(|x| u32::try_from(x).ok()).filter(|x| *x > 0).ok_or_else(|| wrong("a whole number above zero"));
     let share = |v: &Value| v.as_f64().filter(|x| (0.0..=100.0).contains(x));
-    if slot.from.asked() {
+    let outside = p.terms.as_ref().is_some_and(|c| c.channel != Channel::Gem);
+    if slot.from.asked() || slot.from == From::MainPlace && outside {
         let one = BTreeMap::from([(slot.id.clone(), value.clone())]);
         entered(slot, &one)?;
         p.document.get_or_insert_default().values.extend(one);

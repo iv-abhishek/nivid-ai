@@ -220,6 +220,75 @@ fn a_wrong_place_is_refused_and_not_quoted() {
     assert!(serde_json::from_value::<Project>(project("central", "outside_gem", json!({"issuing_level": "village"}), Value::Null)).is_err());
 }
 
+#[test]
+fn the_usual_courts_of_the_department_count_on_both_routes() {
+    let (d, usual) = (data(), json!({"usual_answers": {"court_place": "Kanpur", "seat": "Kanpur"}, "issuing_level": "district", "district": "Lucknow"}));
+    let t = Templates::load(&d, &dir()).unwrap();
+    let make = |who: &Profile, p: &Value| draft(&d, &t, &serde_json::from_value(p.clone()).unwrap(), Some(who)).unwrap();
+    both(&make(&profile(usual), &project("central", "outside_gem", Value::Null, Value::Null)), "Kanpur");
+    // The office is not asked for, because its answer would change nothing.
+    let who = profile(json!({"usual_answers": {"court_place": "Kanpur", "seat": "Kanpur"}}));
+    both(&make(&who, &project("central", "outside_gem", Value::Null, Value::Null)), "Kanpur");
+    let x = make(&who, &project("central", "gem", Value::Null, Value::Null));
+    assert!(body(&x, "jurisdiction").contains("Kanpur"));
+}
+
+#[test]
+fn only_the_real_answer_on_the_courts_is_saved() {
+    let d = data();
+    let t = Templates::load(&d, &dir()).unwrap();
+    let mut p = project("central", "outside_gem", Value::Null, json!({"court_place": "Kanpur"}));
+    p["terms"]["main_place"] = json!("Town M");
+    let save = |p: &Value| {
+        let mut who = profile(json!({}));
+        who.remember(&t, &serde_json::from_value(p.clone()).unwrap(), "court_place").map(|_| who.usual_answers["court_place"].clone())
+    };
+    // On GeM, it would be taken for the main place of business.
+    assert!(save(&p).unwrap_err().contains("main place of business"));
+    p["terms"]["main_place"] = json!("Kanpur");
+    assert_eq!(save(&p).unwrap(), "Kanpur");
+    p["terms"]["channel"] = json!("gem");
+    p["terms"]["main_place"] = json!("Town M");
+    assert_eq!(save(&p).unwrap(), "Town M");
+}
+
+#[test]
+fn a_state_buyer_in_the_capital_gets_it_in_both_clauses() {
+    let s = &data().legal_defaults.states[0].clone();
+    let x = make(&project("central", "outside_gem", json!({"issuing_level": "state", "state": s.name, "head_office_city": s.capitals[0]}), Value::Null));
+    both(&x, &s.capitals[0]);
+    assert!(!to_confirm(&x, &s.capitals[0]));
+}
+
+#[test]
+fn an_entered_city_is_checked_and_compared_without_capitals() {
+    let d = data();
+    let t = Templates::load(&d, &dir()).unwrap();
+    for bad in [json!({"seat": "[Missing: x]"}), json!({"court_place": "A | B"})] {
+        let p = project("central", "outside_gem", json!({"issuing_level": "district", "district": "Town D"}), bad);
+        assert!(draft(&d, &t, &serde_json::from_value(p).unwrap(), None).is_err());
+    }
+    let x = make(&project("central", "outside_gem", json!({"issuing_level": "district", "district": "lucknow"}), json!({"court_place": "kanpur"})));
+    assert!(legal(&x).contains(&"LEG-15"), "{:?}", legal(&x));
+}
+
+#[test]
+fn other_names_of_a_state_and_blank_answers_are_understood() {
+    let d = data();
+    for (name, capital) in [("Orissa", "Bhubaneswar"), ("nct of delhi", "New Delhi"), ("Jammu & Kashmir", "Jammu")] {
+        let p: Project = serde_json::from_value(project("central", "outside_gem", json!({"issuing_level": "state", "state": name, "head_office_city": capital}), Value::Null)).unwrap();
+        check_terms(&d, &p).unwrap();
+        let c = legal_city(&d, p.terms.as_ref().unwrap());
+        assert!(c.city.as_deref() == Some(capital) && !c.confirm, "{name}: {c:?}");
+    }
+    // Blank answers are no answers, so those of the profile are used.
+    let who = profile(json!({"issuing_level": "district", "district": "Town D"}));
+    let c = apply(&who, &project("central", "outside_gem", json!({"district": " "}), Value::Null)).project.terms.unwrap();
+    assert_eq!(c.location.district.as_deref(), Some("Town D"));
+    let same = apply(&who, &project("central", "outside_gem", json!({"issuing_level": "district", "district": " town d"}), Value::Null));
+    assert!(!same.notes.iter().any(|n| n.contains("The project's own")), "{:?}", same.notes);
+}
+
 // ---------- the comments on a text ----------
 
 fn found(p: &Value, text: &str) -> Vec<String> {
@@ -238,7 +307,22 @@ fn cities_are_compared_by_name_and_not_by_spelling() {
         format!("{seat}Lucknow, and the language shall be English.\n{courts}"),
         format!("Seat of arbitration | Lucknow\n{courts}"),
         format!("Arbitration shall be held at LUCKNOW.\n{courts}"),
-        "The seat is Lucknow.\nThe courts of Kanpur shall have jurisdiction.".to_string(),
+        "Arbitration follows the Act. The seat is Lucknow.\nThe courts of Kanpur shall have jurisdiction.".to_string(),
+        "| Seat of arbitration | Lucknow |\n| Place of the courts | Kanpur |".to_string(),
+        format!("{seat}Lucknow.\nAll disputes are subject to Kanpur jurisdiction only."),
+        format!("{seat}Lucknow.\nJurisdiction shall be of Kanpur courts only."),
+        format!("{seat}Lucknow.\nThe District Court, Kanpur shall have jurisdiction."),
+        format!("{seat}Lucknow.\nThe High Court of Judicature at Allahabad shall have jurisdiction."),
+        format!("{seat}Lucknow.\nThe courts at Kanpur (U.P.) alone shall have jurisdiction."),
+        format!("{seat}Lucknow.\nOnly Kanpur courts shall have jurisdiction."),
+        format!("Lucknow shall be the seat of arbitration.\n{courts}"),
+        format!("The arbitration shall have its seat at Lucknow.\n{courts}"),
+        format!("The seat of the arbitral tribunal shall be Lucknow.\n{courts}"),
+        format!("The place of arbitration shall be the city of Lucknow.\n{courts}"),
+        format!("Seat of arbitration – Lucknow\n{courts}"),
+        format!("The seat of arbitration shall be “Lucknow”.\n{courts}"),
+        format!("Arbitration venue: Lucknow\n{courts}"),
+        format!("The arbitration proceedings shall be conducted in English. {seat}Lucknow.\n{courts}"),
     ] {
         assert_eq!(found(&p, &t), ["LEG-15"], "{t}");
     }
@@ -252,6 +336,17 @@ fn cities_are_compared_by_name_and_not_by_spelling() {
         format!("{seat}Lucknow.\nThe Courts of Law decide."),
         "Seat Height | 450 mm\nCourts at Kanpur shall have jurisdiction.".to_string(),
         courts.to_string(),
+        format!("The arbitration proceedings shall be conducted in English.\n{courts}"),
+        format!("The arbitration shall be held in Hindi or English.\n{courts}"),
+        format!("Seat of arbitration: As per GCC\n{courts}"),
+        format!("{seat}The City of Kanpur.\n{courts}"),
+        format!("{seat}The Office of the Director, Kanpur.\n{courts}"),
+        format!("{seat}District Kanpur.\n{courts}"),
+        format!("The seat is Ergonomic, height adjustable.\n{courts}"),
+        format!("{seat}Delhi NCR.\nThe courts at New Delhi shall have jurisdiction."),
+        format!("{seat}Bengaluru.\nThe courts at Bangalore Urban shall have jurisdiction."),
+        format!("{seat}Lucknow.\nThe bidder is not insolvent by a Court of Law or the High Court of Delhi."),
+        format!("{seat}Lucknow.\nThe Courts of Small Causes, the Court of Session and the court of First Instance have jurisdiction."),
         format!("{seat}Lucknow."),
     ] {
         assert!(found(&p, &t).is_empty(), "{t}");
@@ -265,6 +360,19 @@ fn on_gem_other_courts_than_those_of_the_main_place_are_pointed_out() {
     assert!(found(&p, t).is_empty(), "the main place is not known");
     p["terms"]["main_place"] = json!("Lucknow");
     assert_eq!(found(&p, t), ["LEG-18"]);
+    assert_eq!(found(&p, "Kanpur courts have jurisdiction."), ["LEG-18"]);
+    for t in [
+        "The bidder has a case in the High Court of Delhi.",
+        "This follows an order of the High Court of Bombay.",
+        "Supply to the District Court at Kanpur.",
+        "Furniture for Court at Agra: 20 chairs",
+        "The Court of Session, the Court of Wards and Courts of Civil Jurisdiction are meant.",
+        "The Court of Arbitration and the Court of Directors have jurisdiction.",
+        "No Court shall have jurisdiction over this.",
+        "The District Courts have jurisdiction.",
+    ] {
+        assert!(found(&p, t).is_empty(), "{t}");
+    }
     p["terms"]["main_place"] = json!("kanpur");
     assert!(found(&p, t).is_empty());
     p["terms"]["main_place"] = json!("Lucknow");

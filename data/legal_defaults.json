@@ -1,5 +1,5 @@
 {
-  "_about": "The usual city for the seat of arbitration and for the courts. It is a product choice, not a rule, and it never replaces what the GeM terms name. District office: its district headquarters. State office based in the capital: the capital. Central office based in the capital: the capital. Any other: the city of the head office, to be confirmed. fields: the questions, if the profile and the project do not say it. same_city: other names of one city, the usual one first. not_cities: words that can stand after 'courts of' or 'courts in' and are no city; the names of the States count as well. words: what a filled-in value rests on. {city} is the city.",
+  "_about": "The usual city for the seat of arbitration and for the courts. It is a product choice, not a rule, and it never replaces what the GeM terms name. District office: its district headquarters. State office based in the capital: the capital. Central office based in the capital: the capital. Any other: the city of the head office, to be confirmed. fields: the questions, if the profile and the project do not say it. same_city: other names of one city, the usual one first. other_names: older or shorter names of a State. The capitals are general knowledge and were not compared with a source. not_cities: words that can stand where a city is expected and are none; the names of the States count as well. words: what a filled-in value rests on. {city} is the city.",
   "version": "2026-12-30",
   "source": {"document": "Owner's decision", "date": "2026-12-23"},
   "fields": {
@@ -54,6 +54,7 @@
     {"name": "Lakshadweep", "capitals": ["Kavaratti"]},
     {"name": "Puducherry", "capitals": ["Puducherry"]}
   ],
+  "other_names": {"Orissa": "Odisha", "Uttaranchal": "Uttarakhand", "NCT of Delhi": "Delhi", "National Capital Territory of Delhi": "Delhi", "Pondicherry": "Puducherry"},
   "same_city": [
     ["New Delhi", "Delhi"],
     ["Bengaluru", "Bangalore"],
@@ -68,7 +69,16 @@
     ["Varanasi", "Banaras"],
     ["Vadodara", "Baroda"],
     ["Mysuru", "Mysore"],
-    ["Puducherry", "Pondicherry"]
+    ["Puducherry", "Pondicherry"],
+    ["Kochi", "Cochin"],
+    ["Visakhapatnam", "Vizag"],
+    ["Pune", "Poona"],
+    ["Guwahati", "Gauhati"],
+    ["Shimla", "Simla"],
+    ["Mangaluru", "Mangalore"],
+    ["Belagavi", "Belgaum"],
+    ["Kozhikode", "Calicut"],
+    ["Tiruchirappalli", "Trichy"]
   ],
-  "not_cities": ["India", "Law", "Justice", "Judicature", "Competent", "Appropriate", "Appeal", "Record", "Purchaser", "Buyer", "Client", "Authority", "Department", "Contractor", "Bidder", "Supplier"]
+  "not_cities": ["India", "Indian", "Foreign", "Law", "Justice", "Judicature", "Competent", "Appropriate", "Appeal", "Record", "Purchaser", "Buyer", "Client", "Authority", "Department", "Contractor", "Bidder", "Supplier", "Seller", "Tenderer", "The", "A", "An", "As", "Any", "No", "Such", "These", "Those", "Each", "Either", "Both", "Other", "City", "Town", "District", "Headquarters", "Office", "Place", "State", "High", "Supreme", "Civil", "Criminal", "Commercial", "Consumer", "Local", "Special", "Subordinate", "Ordinary", "Proper", "Concerned", "Session", "Sessions", "Small", "First", "Arbitration", "Arbitral", "Tribunal", "Directors", "Director", "Wards", "Exclusive", "Territorial", "English", "Hindi", "Writing", "Accordance", "Only", "All", "If", "In", "Where"]
 }
