@@ -3,8 +3,8 @@
 name: Look
 
 on:
-  pull_request:
-    paths: [".github/workflows/look.yml", ".github/look.ps1"]
+  push:
+    branches: [task/017-windows-check]
 
 permissions:
   contents: read
@@ -15,6 +15,10 @@ jobs:
     name: Look (Windows)
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4]
     defaults:
       run:
         shell: pwsh
@@ -26,7 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 52748358164 -R "$env:GITHUB_REPOSITORY" -n installer -D "$env:RUNNER_TEMP\installer"
+          gh run download 52756850469 -R "$env:GITHUB_REPOSITORY" -n installer -D "$env:RUNNER_TEMP\installer"
           if ($LASTEXITCODE) { throw "No installer" }
           $setup = Get-ChildItem "$env:RUNNER_TEMP\installer\*-setup.exe"
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
@@ -45,10 +49,9 @@ jobs:
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\look" | Out-Null
           npm run test:installed -- "$env:NIVID_APP" "$env:RUNNER_TEMP\look" "$env:LOCALAPPDATA"
           $code = $LASTEXITCODE
-          ../.github/look.ps1 $env:NIVID_APP "$env:RUNNER_TEMP\look" "99 after the test" 9333
           if ($code) { throw "The installed app failed" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: look
+          name: look-${{ matrix.try }}
           path: ${{ runner.temp }}/look/pictures
