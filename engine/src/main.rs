@@ -1,6 +1,7 @@
 mod store;
 
 use clap::{Parser, Subcommand};
+use nivid_engine::files::write_new;
 use nivid_engine::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -238,30 +239,6 @@ fn load_project(file: &Path) -> Project {
     serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())))
 }
 
-/// Writes a file, but never over one that is there.
-fn write_new(to: &Path, bytes: &[u8]) -> Result<(), String> {
-    write_with(std::fs::OpenOptions::new(), to, bytes)
-}
-
-/// The same, for a file that is not meant for others.
-fn write_private(to: &Path, bytes: &[u8]) -> Result<(), String> {
-    #[allow(unused_mut)]
-    let mut how = std::fs::OpenOptions::new();
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
-    write_with(how, to, bytes)
-}
-
-fn write_with(mut how: std::fs::OpenOptions, to: &Path, bytes: &[u8]) -> Result<(), String> {
-    use std::io::{ErrorKind, Write};
-    how.write(true).create_new(true);
-    let mut file = how.open(to).map_err(|e| match e.kind() {
-        ErrorKind::AlreadyExists => format!("{} is already there. Give another name.", to.display()),
-        _ => format!("Cannot write {}: {e}", to.display()),
-    })?;
-    file.write_all(bytes).map_err(|e| format!("Cannot write {}: {e}", to.display()))
-}
-
 /// The project as the draft saw it, with what the profile fills in.
 fn as_drafted(data: &Data, folder: &Path, project: Option<&Path>, profile: Option<&Path>) -> Option<Project> {
     let from = project?;
@@ -314,7 +291,7 @@ impl Keep {
     /// The record of a Word file. None: there is none, and the review says so.
     fn record(&mut self, file: &Path, bytes: &[u8], given: Option<&Path>) -> Option<word::Record> {
         let Keep::Storage(s, project) = self else { return load_record(file, given) };
-        let marks = store::marks(file, bytes).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
+        let marks = nivid_engine::storage::marks(file, bytes).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
         let mut kept = s.record(&marks).unwrap_or_else(|e| fail(&e));
         if kept.as_ref().is_some_and(|k| k.changed && !k.record.fits(bytes).unwrap_or_else(|e| fail(&e))) {
             println!("[note] Another document was at this place before. Its record is not used.");
@@ -338,7 +315,7 @@ impl Keep {
     fn write(&mut self, to: &Path, file: &[u8], record: &word::Record) {
         let Keep::Storage(s, project) = self else { return write_both(to, file, record) };
         write_new(to, file).unwrap_or_else(|e| fail(&e));
-        let kept = store::marks(to, file).and_then(|marks| s.save_record(&marks, record, project.as_deref()));
+        let kept = nivid_engine::storage::marks(to, file).and_then(|marks| s.save_record(&marks, record, project.as_deref()));
         if let Err(e) = kept {
             // This file was made just now.
             let _ = std::fs::remove_file(to);
@@ -383,13 +360,10 @@ fn write_both(to: &Path, file: &[u8], record: &word::Record) {
 /// Writes the draft as a Word file that is already reviewed, with its record beside it.
 fn write_draft(data: &Data, keep: &mut Keep, t: &Templates, d: &Draft, file_of_project: &Path, who: Option<(&Profile, &Path)>, to: &Path) {
     let logo = who.and_then(|(w, file)| w.read_logo(file).unwrap_or_else(|e| fail(&e)));
-    let file = word::from_draft(data, t, d, who.map(|(w, _)| w), logo.as_deref()).unwrap_or_else(|e| fail(&e));
-    let options = word::Options { kind: Some(&d.kind), project: Some(&d.project), record: None };
-    let mut r = word::review_apart(data, &file, &options, keep.apart().as_deref()).unwrap_or_else(|e| fail(&e));
     // A later review with the project file alone then sees what this draft saw.
     let text = std::fs::read_to_string(file_of_project).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file_of_project.display())));
     let typed: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file_of_project.display())));
-    r.record.usual = filled_in(&typed, &d.project);
+    let r = word::draft_copy(data, t, d, &typed, who.map(|(w, _)| w), logo.as_deref(), keep.apart().as_deref()).unwrap_or_else(|e| fail(&e));
     keep.write(to, &r.file, &r.record);
     println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
     keep.say(to);
@@ -451,19 +425,8 @@ fn print_finding(x: &Finding) {
 }
 
 fn print_security(s: &Security) {
-    let name = if s.topic == Topic::Emd { "EMD" } else { "PBG" };
-    let range = format!("allowed {}", range_text(s.min_pct, s.max_pct));
-    let text = match (s.status, s.pct, s.amount_cr) {
-        (Status::Set, Some(pct), Some(cr)) => format!("{} = {pct}% of the estimated value; {range}", money(cr)),
-        (Status::NotDue, ..) => "not due".into(),
-        (Status::NoRule, ..) => "the rule table does not cover this buyer, route and date".into(),
-        _ => {
-            let advice = s.recommended_pct.map(|r| format!("; {r}% recommended")).unwrap_or_default();
-            format!("to be set; {range}{advice}")
-        }
-    };
     let source = if s.rows.is_empty() { String::new() } else { mark(s.verified, &s.references, &s.rows.join(", ")) };
-    println!("{name}  {text}{source}");
+    println!("{}  {}{source}", s.name(), s.words());
     s.validity.iter().for_each(|v| println!("     - valid {v}"));
     s.notes.iter().for_each(|n| println!("     - {n}"));
 }

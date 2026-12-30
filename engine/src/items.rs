@@ -19,7 +19,7 @@ pub(crate) struct ItemTexts {
     unit_question: String,
     rows: String,
     rows_question: String,
-    standards: String,
+    pub(crate) standards: String,
     pub specification_columns: [String; 3],
     pub boq_columns: [String; 4],
     /// After the same four columns come those for the bidder.
@@ -338,6 +338,11 @@ impl Library {
         Ok(ItemSpec { name: one_line(name), quantity: plain(quantity, 4), unit, rows, unconfirmed, notes })
     }
 
+    /// Refuses an item that could not stand in the document.
+    pub(crate) fn check(&self, name: &str, quantity: f64, spec: &Specification) -> Result<(), String> {
+        self.item(name, quantity, spec).map(|_| ())
+    }
+
     /// What is known about the GeM category of each item. It is for the officer, not for the document.
     pub(crate) fn categories(&self, p: &Project) -> Vec<String> {
         let one = |(name, spec): (&String, &Specification)| {
@@ -369,7 +374,7 @@ impl Library {
 }
 
 /// The parameter that holds the standards of a library entry.
-const STANDARDS: &str = "standards";
+pub(crate) const STANDARDS: &str = "standards";
 
 /// A table as Markdown, from its cells.
 pub(crate) fn table(columns: &[String], rows: impl IntoIterator<Item = Vec<String>>) -> String {

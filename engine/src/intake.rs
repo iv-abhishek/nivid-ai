@@ -101,6 +101,9 @@ impl Intake {
 pub struct Choice {
     pub id: String,
     pub label: String,
+    /// For something that is needed too: the module that brings its clauses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -182,7 +185,7 @@ struct RouteEntry {
 
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct IntakeTable {
-    questions: Vec<Question>,
+    pub(crate) questions: Vec<Question>,
     kinds: Vec<Kind>,
     type_rules: Vec<TypeRule>,
     routes: Vec<RouteEntry>,
@@ -192,13 +195,13 @@ impl IntakeTable {
     pub(crate) fn parse(text: &str, types: &[TypeEntry], terms: &TermTable) -> Result<IntakeTable, String> {
         let mut t: IntakeTable = serde_json::from_str(text).map_err(|e| format!("intake.json: {e}"))?;
         // Where the choices are kept in another table, they are filled in from there.
-        let kinds = t.kinds.iter().map(|k| Choice { id: k.id.clone(), label: k.label.clone() }).collect::<Vec<_>>();
-        let sets = terms.rule_sets.iter().map(|s| Choice { id: s.id.clone(), label: s.label.clone() }).collect::<Vec<_>>();
+        let kinds = t.kinds.iter().map(|k| Choice { id: k.id.clone(), label: k.label.clone(), module: None }).collect::<Vec<_>>();
+        let sets = terms.rule_sets.iter().map(|s| Choice { id: s.id.clone(), label: s.label.clone(), module: None }).collect::<Vec<_>>();
         for q in &mut t.questions {
             match q.id.as_str() {
                 "kind" => q.choices = kinds.clone(),
                 "rule_set" => q.choices = sets.clone(),
-                "entity_type" => q.choices = terms.entity_types.iter().map(|e| Choice { id: e.id.clone(), label: e.label.clone() }).collect(),
+                "entity_type" => q.choices = terms.entity_types.iter().map(|e| Choice { id: e.id.clone(), label: e.label.clone(), module: None }).collect(),
                 _ => {}
             }
         }
@@ -341,6 +344,9 @@ pub struct IntakeResult {
     pub next: Option<Question>,
     /// Every question still worth asking, in order.
     pub open: Vec<Question>,
+    /// The questions that have an answer and still belong to this purchase.
+    #[serde(skip)]
+    pub answered: Vec<Question>,
     /// The open questions without which no route is shown.
     pub missing: Vec<String>,
     pub types: Vec<TypeOption>,
@@ -575,6 +581,7 @@ pub fn intake(data: &Data, a: &Intake) -> Result<IntakeResult, String> {
     };
     out.open = table.questions.iter().filter(waiting).filter(fits).cloned().collect();
     out.next = out.open.first().cloned();
+    out.answered = table.questions.iter().filter(|q| a.answered(&q.id) == Some(true)).filter(fits).cloned().collect();
     Ok(out)
 }
 

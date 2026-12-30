@@ -68,6 +68,16 @@ pub(super) fn new_code() -> Result<Zeroizing<String>, String> {
     Ok(out)
 }
 
+/// One of the 8 groups of a code, and what somebody typed for it.
+pub(crate) fn same_group(code: &str, number: usize, typed: &str) -> bool {
+    let plain = |s: &str| s.chars().filter(|c| !c.is_whitespace()).map(|c| match c.to_ascii_uppercase() {
+        'O' => '0',
+        'I' | 'L' => '1',
+        c => c,
+    }).collect::<String>();
+    code.split('-').nth(number).is_some_and(|g| plain(g) == plain(typed))
+}
+
 /// The code as it was made, from what somebody typed. None: it cannot be a code.
 pub(super) fn read_code(typed: &str) -> Option<Zeroizing<String>> {
     let mut out = Zeroizing::new(String::with_capacity(CODE_LETTERS));

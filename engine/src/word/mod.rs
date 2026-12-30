@@ -17,7 +17,7 @@ pub use read::{Document, Existing, Line, file_id};
 pub use round::{Change, ChangeKind, Decisions, Point, RECORD_VERSION, Record, Status};
 
 use crate::document::check_outside;
-use crate::{Data, Finding, LegalContext, Project, check_legal, check_clause_types_with, check_document, check_figures, check_marks, check_terms, check_text, compute, figures_map};
+use crate::{Data, Draft, Finding, LegalContext, Profile, Project, Templates, check_legal, check_clause_types_with, check_document, check_figures, check_marks, check_terms, check_text, compute, figures_map};
 
 /// What is known about the bid, besides its document.
 #[derive(Debug, Clone, Copy, Default)]
@@ -37,6 +37,16 @@ pub struct Reviewed {
     /// The comments that are new in this copy.
     pub comments: Vec<Comment>,
     pub record: Record,
+}
+
+/// The Word file of a draft, with a comment for each finding, and its record. `typed` is the project
+/// as it was entered: the record keeps what the draft has filled in beyond it.
+pub fn draft_copy(data: &Data, t: &Templates, d: &Draft, typed: &serde_json::Value, who: Option<&Profile>, logo: Option<&[u8]>, apart: Option<&str>) -> Result<Reviewed, String> {
+    let file = from_draft(data, t, d, who, logo)?;
+    let options = Options { kind: Some(&d.kind), project: Some(&d.project), record: None };
+    let mut r = review_apart(data, &file, &options, apart)?;
+    r.record.usual = crate::filled_in(typed, &d.project);
+    Ok(r)
 }
 
 /// Checks a Word file, and makes the file copy with a comment for each finding. With the record,

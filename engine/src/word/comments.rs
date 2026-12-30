@@ -221,7 +221,7 @@ impl CommentTable {
     }
 
     /// Never a para or page unless the owner has verified the rule.
-    pub(super) fn source(&self, f: &Finding) -> String {
+    pub(crate) fn source(&self, f: &Finding) -> String {
         match (&f.label, f.verified) {
             (Some(label), _) => label.clone(),
             (None, Some(true)) => f.reference.clone().or_else(|| f.source.clone()).unwrap_or_else(|| self.no_rule.clone()),

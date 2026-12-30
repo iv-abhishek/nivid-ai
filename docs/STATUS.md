@@ -27,4 +27,5 @@ Updated by the report-writer agent at the end of every step.
 | TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |
 | TASK-W1 Word comments, part 1 of 2 | merged | [#23](https://github.com/iv-abhishek/nivid-ai/pull/23) | 2026-12-25 |
 | TASK-W1 Word comments, part 2 of 2 | merged | [#24](https://github.com/iv-abhishek/nivid-ai/pull/24) | 2026-12-26 |
-| TASK-016 Encrypted storage | waiting for owner | [#36](https://github.com/iv-abhishek/nivid-ai/pull/36) | 2026-12-30 |
+| TASK-016 Encrypted storage | merged | [#36](https://github.com/iv-abhishek/nivid-ai/pull/36) | 2026-12-30 |
+| TASK-017 Basic Windows app, part 1 of 2 | built, waiting for owner (trial on Windows) | [#37](https://github.com/iv-abhishek/nivid-ai/pull/37) | 2026-12-30 |

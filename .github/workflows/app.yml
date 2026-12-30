@@ -1,0 +1,123 @@
+name: App
+
+on:
+  pull_request:
+    paths: ["app/**", "engine/**", "data/**", "licences/**", ".github/workflows/app.yml"]
+  push:
+    branches: [main]
+    paths: ["app/**", "engine/**", "data/**", "licences/**", ".github/workflows/app.yml"]
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: App (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: app/src-tauri
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Libraries
+        run: npm ci
+      - name: The licence list is up to date
+        run: npm run licences -- --check
+      - name: No library for the internet in the app
+        shell: pwsh
+        run: |
+          $all = cargo tree --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc --edges normal --prefix none
+          if ($LASTEXITCODE) { throw "The list of libraries could not be read" }
+          $bad = $all | Where-Object { $_ -match '^(reqwest|hyper|h2|ureq|curl|isahc|attohttpc|rustls|native-tls|tungstenite|tauri-plugin-(http|updater|websocket|shell|upload)) ' }
+          if ($bad) { throw "Not allowed: $bad" }
+      - name: Test the window's own code
+        run: |
+          npm run build
+          cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+          if ($LASTEXITCODE) { throw "clippy" }
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Installer
+        run: npm run tauri -- build -- --locked
+      - name: Install it for this account, and close the internet for it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
+          "Installer: {0:N1} MB, SHA-256 {1}" -f ($setup.Length / 1MB), (Get-FileHash $setup.FullName).Hash
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Nivid AI\*.exe" | Where-Object Name -ne "uninstall.exe" | Select-Object -First 1
+          "Installed: $($app.FullName)"
+          "NIVID_APP=$($app.FullName)" >> $env:GITHUB_ENV
+          $view = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+          # Windows writes down what it blocks. The call of curl proves that this works.
+          Set-NetFirewallProfile -All -Enabled True -LogBlocked True -LogMaxSizeKilobytes 16384
+          foreach ($p in @($app) + @($view) + @(Get-Item "$env:SystemRoot\System32\curl.exe")) { New-NetFirewallRule -DisplayName "Nivid test $($p.FullName)" -Direction Outbound -Action Block -Program $p.FullName | Out-Null }
+      - name: From the first start to the Word file, without the internet
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\nivid" | Out-Null
+          npm run test:installed -- "$env:NIVID_APP" "$env:RUNNER_TEMP\nivid" "$env:LOCALAPPDATA"
+          if ($LASTEXITCODE) { throw "The installed app failed" }
+      - name: No call left the computer
+        shell: pwsh
+        run: |
+          & "$env:SystemRoot\System32\curl.exe" --max-time 5 http://192.0.2.7/ ; $global:LASTEXITCODE = 0
+          $files = Get-NetFirewallProfile | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.LogFileName) } | Sort-Object -Unique | Where-Object { Test-Path $_ }
+          # Windows can write its log a little later.
+          for ($i = 0; $i -lt 12 -and -not (Select-String -Path $files -SimpleMatch '192.0.2.7' -Quiet); $i++) { Start-Sleep -Seconds 5 }
+          $tried = $files | ForEach-Object { Get-Content $_ } | Where-Object { $_ -match ' DROP ' -and $_ -match ' SEND' } | ForEach-Object { $f = $_ -split ' '; "$($f[3]) $($f[5]):$($f[7])" } | Sort-Object -Unique
+          $tried
+          if (-not ($tried -match '192\.0\.2\.7')) { throw "Windows did not write down the blocked call of curl, so this check proves nothing" }
+          # Not on the internet: this computer, and calls to all computers in the same room.
+          $out = $tried | Where-Object { $_ -notmatch '192\.0\.2\.7|^\w+ (127\.|::1:|224\.|239\.|255\.|ff0)' }
+          if ($out) { throw "The app tried to reach: $out" }
+      - name: Pictures of the pages
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/nivid/pictures
+          if-no-files-found: ignore
+      - name: The installer, for a trial by hand
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: installer
+          path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
+
+  pages:
+    name: Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: engine
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: cargo build --locked --example desk
+        working-directory: engine
+      - run: npm ci && npm run build && npm test
+        working-directory: app

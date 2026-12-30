@@ -15,8 +15,10 @@ use std::sync::LazyLock;
 mod answers;
 pub mod compare;
 mod contract;
+pub mod desk;
 mod document;
 mod draft;
+pub mod files;
 mod intake;
 mod items;
 mod legal;
@@ -229,9 +231,11 @@ struct ModuleFile {
     modules: Vec<ModuleEntry>,
 }
 
+/// A part that a bid can have, such as training. It brings its own clauses.
 #[derive(Debug, Clone, Deserialize)]
 struct ModuleEntry {
     id: String,
+    label: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -291,6 +295,7 @@ pub struct Data {
     types: Vec<TypeEntry>,
     /// Procurement type id -> clauses that do not belong to it (empty if none).
     excluded: BTreeMap<String, Vec<ExcludedClause>>,
+    modules: Vec<ModuleEntry>,
     module_ids: Vec<String>,
     document: document::DocumentTable,
     /// Legal risks. They only add comments of their own.
@@ -375,7 +380,7 @@ impl Data {
             }
         }
         let m: ModuleFile = serde_json::from_str(&read("modules.json")?).map_err(|e| format!("modules.json: {e}"))?;
-        let module_ids: Vec<String> = m.modules.into_iter().map(|m| m.id).collect();
+        let module_ids: Vec<String> = m.modules.iter().map(|m| m.id.clone()).collect();
         for (kind, tags) in &k.allowed_with {
             for (tag, modules) in tags {
                 let known = k.excluded_tags.get(kind).is_some_and(|t| t.contains(tag)) && modules.iter().all(|m| module_ids.contains(m));
@@ -408,7 +413,7 @@ impl Data {
             LegalTable::parse(&read("legal_risks.json")?, &terms, &rules, &kinds, &modules)?
         };
         let intake = IntakeTable::parse(&read("intake.json")?, &types, &terms)?;
-        Ok(Data { prints, legal, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, legal_defaults: LegalDefaults::parse(&read("legal_defaults.json")?)?, excluded, module_ids, document, comments, questions })
+        Ok(Data { prints, legal, intake, types, tiers: t.tiers, rounding: f.rounding, formulas: f.formulas, rules: r.rules, terms, logo_max_kb: profile.logo_max_kb, legal_defaults: LegalDefaults::parse(&read("legal_defaults.json")?)?, excluded, modules: m.modules, module_ids, document, comments, questions })
     }
 
     pub fn formula(&self, id: &str) -> Option<&Formula> {
