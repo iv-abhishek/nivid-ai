@@ -1,8 +1,9 @@
 //! The commands of the encrypted storage.
 
-use crate::{Keep, fail, load_profile, read_file, write_private};
-use nivid_engine::storage::{Entry, FileMarks, Guard, STORAGE_FILE, Storage, new_password, picture};
-use nivid_engine::{Data, print_of, word};
+use crate::{Keep, fail, load_profile, read_file};
+use nivid_engine::Data;
+use nivid_engine::files::write_private;
+use nivid_engine::storage::{Entry, STORAGE_FILE, Storage, account, new_password, picture};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
@@ -47,23 +48,6 @@ pub enum StoreCmd {
     Recover,
 }
 
-/// What tells the storage which record belongs to this Word file.
-pub fn marks(file: &Path, bytes: &[u8]) -> Result<FileMarks, String> {
-    let id = word::file_id(bytes)?;
-    let place = file.canonicalize().map_err(|e| format!("The file cannot be opened: {}", e.kind()))?;
-    Ok(FileMarks { id, place: Some(place.display().to_string()), print: Some(print_of(bytes)) })
-}
-
-#[cfg(windows)]
-fn guard() -> impl Guard {
-    nivid_engine::storage::WindowsAccount
-}
-
-#[cfg(not(windows))]
-fn guard() -> impl Guard {
-    nivid_engine::storage::CodeOnly
-}
-
 /// What somebody types is not shown. Without a keyboard, it is a line of the input.
 fn ask(what: &str) -> Zeroizing<String> {
     let typed = if std::io::stdin().is_terminal() {
@@ -81,7 +65,7 @@ pub fn open(folder: &Path) -> Storage {
     if !folder.join(STORAGE_FILE).exists() {
         fail("This folder has no storage yet.");
     }
-    let made = if cfg!(windows) { Storage::open(folder, &guard()) } else { Storage::open_once(folder, &ask("Recovery code")) };
+    let made = if cfg!(windows) { Storage::open(folder, &account()) } else { Storage::open_once(folder, &ask("Recovery code")) };
     made.unwrap_or_else(|e| fail(&e))
 }
 
@@ -111,12 +95,12 @@ pub fn run(data: &Data, folder: Option<&Path>, cmd: StoreCmd) {
     let stop = |e: String| -> ! { fail(&e) };
     match cmd {
         StoreCmd::New => {
-            let (_, code) = Storage::create(folder, &guard()).unwrap_or_else(|e| stop(e));
+            let (_, code) = Storage::create(folder, &account()).unwrap_or_else(|e| stop(e));
             println!("The storage is ready. This is the recovery code. It is shown only now:\n\n    {}\n", *code);
             println!("Print it or write it down, and lock it away. Without {}this code, nobody can open the storage.", if cfg!(windows) { "this Windows account and without " } else { "" });
         }
         StoreCmd::Recover => {
-            Storage::recover(folder, &guard(), &ask("Recovery code")).unwrap_or_else(|e| stop(e));
+            Storage::recover(folder, &account(), &ask("Recovery code")).unwrap_or_else(|e| stop(e));
             println!("The code is right. {}", if cfg!(windows) { "From now on, this Windows account opens the storage." } else { "On this computer, the code is asked for each time." });
         }
         StoreCmd::List => {

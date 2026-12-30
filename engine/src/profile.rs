@@ -154,7 +154,7 @@ impl Profile {
     }
 
     /// The errors that can be found without reading the logo.
-    fn field_errors(&self, data: &Data) -> Vec<String> {
+    pub(crate) fn field_errors(&self, data: &Data) -> Vec<String> {
         let mut out = Vec::new();
         let table = &data.terms;
         if self.name.trim().is_empty() {
@@ -424,7 +424,7 @@ fn buyer_notes(data: &Data, buyer: &Buyer) -> Vec<String> {
     notes
 }
 
-fn refuse(errors: Vec<String>) -> Result<(), String> {
+pub(crate) fn refuse(errors: Vec<String>) -> Result<(), String> {
     if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
 }
 

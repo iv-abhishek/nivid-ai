@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use zeroize::Zeroizing;
 
+pub(crate) use keys::same_group;
 pub use keys::{CodeOnly, Guard, PASSWORD_LETTERS};
 #[cfg(windows)]
 pub use keys::WindowsAccount;
@@ -50,6 +51,8 @@ const LAYOUT: &[&str] = &["
 const IN_USE: &str = "The storage is in use by another window of Nivid. Try again in a moment. Nothing was changed.";
 const DAMAGED: &str = "The storage cannot be opened. The file is damaged, or it belongs to another key. Nothing was changed.";
 const BAD_BACKUP: &str = "The backup cannot be opened. The password is wrong, or the file is damaged. Nothing was changed.";
+/// Ends the message if the recovery code can still open the storage.
+pub(crate) const USE_CODE: &str = "Open it with the recovery code.";
 const WRONG_CODE: &str = "This recovery code does not open the storage. Nothing was changed.";
 
 /// A project or a profile in a list.
@@ -258,6 +261,24 @@ fn whole_path(folder: &Path) -> Result<PathBuf, String> {
     folder.canonicalize().map_err(|e| say_file(&e, "The folder cannot be opened"))
 }
 
+/// What protects the key on this computer: the Windows account, or elsewhere only the recovery code.
+#[cfg(windows)]
+pub fn account() -> WindowsAccount {
+    WindowsAccount
+}
+
+#[cfg(not(windows))]
+pub fn account() -> CodeOnly {
+    CodeOnly
+}
+
+/// What tells the storage which record belongs to this Word file.
+pub fn marks(file: &Path, bytes: &[u8]) -> Result<FileMarks, String> {
+    let id = crate::word::file_id(bytes)?;
+    let place = file.canonicalize().map_err(|e| format!("The file cannot be opened: {}", e.kind()))?;
+    Ok(FileMarks { id, place: Some(place.display().to_string()), print: Some(crate::print_of(bytes)) })
+}
+
 /// An id that no other project, record or file has.
 pub fn new_id() -> Result<String, String> {
     Ok(hex(random::<8>()?.as_slice()).to_string())
@@ -326,7 +347,7 @@ impl Storage {
             return Err("This folder has no storage yet.".into());
         }
         let folder = whole_path(folder)?;
-        let ask = |why: &str| format!("{why} Open it with the recovery code.");
+        let ask = |why: &str| format!("{why} {USE_CODE}");
         let kept = std::fs::read(folder.join(KEY_FILE)).map_err(|_| ask("The key file of the storage is missing or cannot be read."))?;
         let key = Zeroizing::new(guard.open(&kept).map_err(|_| ask("This account cannot open the storage."))?);
         Storage::with_key(folder, key)
@@ -374,6 +395,24 @@ impl Storage {
     /// Saves a project: a new one, or a new version of the one with this id. Gives its id.
     pub fn save_project(&mut self, id: Option<&str>, project: &Value) -> Result<String, String> {
         self.change(|t| put_project(t, id, project))
+    }
+
+    /// Saves a project after each answer. `over` is the version that the last call gave: it is
+    /// written again, so that typing does not make a version each time. If somebody else saved a
+    /// later one meanwhile, or without `over`, it becomes a new version. Gives its number.
+    pub fn autosave(&mut self, id: &str, over: Option<u32>, project: &Value) -> Result<u32, String> {
+        self.change(|t| {
+            let last = |t: &Transaction| t.query_row("SELECT max(number) FROM versions WHERE project = ?1", [id], |r| r.get::<_, Option<u32>>(0)).map_err(say);
+            if let Some(n) = over.filter(|_| project.is_object())
+                && last(t)? == over
+            {
+                t.execute("UPDATE versions SET body = ?3, saved = datetime('now') WHERE project = ?1 AND number = ?2", params![id, n, text(project)?]).map_err(say)?;
+                t.execute("UPDATE projects SET title = ?2, changed = datetime('now') WHERE id = ?1", params![id, title_of(project)]).map_err(say)?;
+                return Ok(n);
+            }
+            put_project(t, Some(id), project)?;
+            last(t)?.ok_or_else(no_such)
+        })
     }
 
     /// Saves several new projects, all or none.

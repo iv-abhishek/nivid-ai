@@ -227,7 +227,7 @@ enum ItemTable {
     Included,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SlotUnit {
     Number,
@@ -273,6 +273,22 @@ pub(crate) enum From {
     Divisible,
     TechnologyTransfer,
     WarrantySupport,
+}
+
+/// What kind of answer a blank takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Takes {
+    Text,
+    Number,
+    Whole,
+    YesNo,
+    Choice,
+    /// Kept as yes or no: whether one period starts after the other.
+    AfterOrAlongside,
+    /// One text, or one number, for each row of a table.
+    Lines,
+    Numbers,
 }
 
 /// What the policy on local content gives.
@@ -700,6 +716,73 @@ impl Templates {
     /// The other blanks whose answers stand in the same rows as those of this one.
     pub(crate) fn beside(&self, id: &str) -> impl Iterator<Item = &Slot> {
         self.clauses.iter().flat_map(|c| &c.text).filter(move |p| p.per_answer.iter().any(|x| x == id)).flat_map(|p| &p.per_answer).filter(move |x| *x != id).map(|x| self.slot(x))
+    }
+
+    /// Where the project keeps the answer for a blank, as a JSON pointer, and what the answer is.
+    /// None: it is worked out, or entered with the items or the department.
+    pub(crate) fn home(&self, slot: &Slot, channel: Option<Channel>) -> Option<(String, Takes)> {
+        let own = || format!("/document/values/{}", slot.id);
+        let choice = !slot.choices.is_empty();
+        let whole = |s: &str| (s.to_string(), Takes::Whole);
+        let number = |s: &str| (s.to_string(), Takes::Number);
+        let yes_no = |s: &str| (s.to_string(), Takes::YesNo);
+        Some(match &slot.from {
+            From::User | From::Known(_) | From::Title | From::PbgValidity | From::Seat => (own(), match (choice, slot.in_table, slot.unit) {
+                (true, ..) => Takes::Choice,
+                (_, true, Some(_)) => Takes::Numbers,
+                (_, true, None) => Takes::Lines,
+                (_, _, Some(_)) => Takes::Number,
+                _ => Takes::Text,
+            }),
+            From::MainPlace if channel == Some(Channel::Gem) => ("/terms/main_place".into(), Takes::Text),
+            From::MainPlace => (own(), Takes::Text),
+            From::Value => number("/value_cr"),
+            From::Warranty => whole("/warranty_months"),
+            From::Delivery => whole("/delivery_days"),
+            From::BidValidity => whole("/terms/bid_validity_days"),
+            From::PaymentDays => whole("/terms/payment_days"),
+            From::Milestones => ("/terms/milestones".into(), Takes::Numbers),
+            From::EmdPct | From::EmdAmount => number("/terms/emd_pct"),
+            From::PbgPct => number("/terms/pbg_pct"),
+            From::OmPeriod => whole("/om_months"),
+            From::OmStart => ("/om_after_warranty".into(), Takes::AfterOrAlongside),
+            From::Ra => yes_no("/terms/ra"),
+            From::RaRule => ("/terms/ra_rule".into(), Takes::Choice),
+            From::Contract(id) => number(&format!("/terms/contract/{id}")),
+            From::Formula(id) => number(&format!("/ratio_overrides/{id}")),
+            From::Local(Local::Margin) => number("/terms/local_content/margin_pct"),
+            From::FollowsLocalPolicy => yes_no("/terms/local_content/follows"),
+            From::Divisible => yes_no("/terms/local_content/divisible"),
+            From::TechnologyTransfer => yes_no("/terms/technology_transfer"),
+            From::WarrantySupport => yes_no("/warranty_support"),
+            From::Department | From::Items | From::ItemWarranty | From::Local(_) => return None,
+        })
+    }
+
+    /// The formula whose ratio this blank asks for.
+    pub(crate) fn formula_of<'a>(&self, slot: &'a Slot) -> Option<&'a str> {
+        if let From::Formula(id) = &slot.from { Some(id) } else { None }
+    }
+
+    /// The page where the officer enters a blank that has no place of its own in the project.
+    pub(crate) fn entered_on(&self, slot: Option<&Slot>) -> &'static str {
+        match slot.map(|s| (&s.from, s.from_items.is_some())) {
+            None | Some((From::Department, _)) => "department",
+            Some((From::Items | From::ItemWarranty, _) | (_, true)) => "items",
+            _ => "word",
+        }
+    }
+
+    /// Blanks that the sections of this draft can show, but do not need.
+    pub(crate) fn optional_in(&self, d: &Draft) -> Vec<&Slot> {
+        let mut ids: BTreeSet<&str> = BTreeSet::new();
+        for s in d.sections() {
+            ids.extend(self.entries().filter(|e| e.id == s.id).flat_map(|e| &e.slots).map(String::as_str));
+            for c in &s.clauses {
+                ids.extend(self.clause(&c.id).text.iter().flat_map(|p| BLANK.captures_iter(&p.text)).filter(|m| m.get(1).is_none()).filter_map(|m| m.get(2)).map(|m| m.as_str()));
+            }
+        }
+        self.slots.iter().filter(|s| s.optional && ids.contains(s.id.as_str())).collect()
     }
 
     pub(crate) fn slot(&self, id: &str) -> &Slot {

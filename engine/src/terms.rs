@@ -546,6 +546,26 @@ pub struct Security {
     pub references: Vec<String>,
 }
 
+impl Security {
+    pub fn name(&self) -> &'static str {
+        if self.topic == Topic::Emd { "EMD" } else { "PBG" }
+    }
+
+    /// The figure, or what is known of it, in words.
+    pub fn words(&self) -> String {
+        let range = format!("allowed {}", range_text(self.min_pct, self.max_pct));
+        match (self.status, self.pct, self.amount_cr) {
+            (Status::Set, Some(pct), Some(cr)) => format!("{} = {pct}% of the estimated value; {range}", crate::money(cr)),
+            (Status::NotDue, ..) => "not due".into(),
+            (Status::NoRule, ..) => "the rule table does not cover this buyer, route and date".into(),
+            _ => {
+                let advice = self.recommended_pct.map(|r| format!("; {r}% recommended")).unwrap_or_default();
+                format!("to be set; {range}{advice}")
+            }
+        }
+    }
+}
+
 pub(crate) const EPS: f64 = 1e-9;
 
 pub(crate) fn citation(r: &Row) -> Option<String> {
