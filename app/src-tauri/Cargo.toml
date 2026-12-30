@@ -1,0 +1,19 @@
+[package]
+name = "nivid-app"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+# Only for the trial in CI: the app writes what the page showed to the file in NIVID_TRIAL, and closes.
+trial = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+nivid-engine = { path = "../../engine" }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+
+[profile.dev.package."*"]
+opt-level = 2

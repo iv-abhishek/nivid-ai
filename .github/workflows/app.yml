@@ -1,0 +1,54 @@
+name: App
+
+on:
+  pull_request:
+    paths: ["app/**", "engine/**", "data/**", ".github/workflows/app.yml"]
+  push:
+    branches: [main]
+    paths: ["app/**", "engine/**", "data/**", ".github/workflows/app.yml"]
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: App (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Libraries
+        run: npm ci
+      - name: Installer
+        run: npm run tauri -- build --features trial -- --locked
+      - name: Install it, start it, and read what the page showed
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
+          "Installer: {0:N1} MB" -f ($setup.Length / 1MB)
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Nivid AI\*.exe" | Where-Object Name -ne "uninstall.exe" | Select-Object -First 1
+          "Installed: $($app.FullName)"
+          $env:NIVID_TRIAL = "$env:RUNNER_TEMP\trial.txt"
+          $run = Start-Process $app.FullName -PassThru
+          if (-not $run.WaitForExit(120000)) { $run.Kill(); throw "The app did not answer in two minutes" }
+          $said = Get-Content $env:NIVID_TRIAL
+          $said
+          if (-not $said.StartsWith("Ok(")) { throw "The trial failed" }

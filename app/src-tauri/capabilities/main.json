@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "What the page may ask of the window. Files and the internet are not in it.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

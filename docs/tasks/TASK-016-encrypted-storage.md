@@ -1,6 +1,6 @@
 # TASK-016 — Encrypted storage
 
-**Status: built, waiting for the owner's review, 30.12.2026.** See the [report](../reports/encrypted-storage-2026-12-30.md).
+**Status: merged, 30.12.2026. The owner accepted the known limits. Not yet tried by hand on Windows.** See the [report](../reports/encrypted-storage-2026-12-30.md).
 
 **Goal:** real projects can be saved on the computer, and a copied or stolen file tells nobody anything. TASK-005 and TASK-006 put this before any real project.
 
