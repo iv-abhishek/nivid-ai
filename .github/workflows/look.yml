@@ -32,16 +32,21 @@ jobs:
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
           $app = Get-ChildItem "$env:LOCALAPPDATA\Nivid AI\*.exe" | Where-Object Name -ne "uninstall.exe" | Select-Object -First 1
           "NIVID_APP=$($app.FullName)" >> $env:GITHUB_ENV
-      - name: Without the rights of an administrator, by the environment
-        run: |
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
-          .github/look.ps1 $env:NIVID_APP "$env:RUNNER_TEMP\look" "1 basic user, environment" 9333 -Trust
-      - name: As administrator, by the registry of the computer
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: The whole test of the installed app
+        working-directory: app
         run: |
           $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
           New-Item -Force $key | Out-Null
           Set-ItemProperty $key (Split-Path $env:NIVID_APP -Leaf) "--remote-debugging-port=9333"
-          .github/look.ps1 $env:NIVID_APP "$env:RUNNER_TEMP\look" "2 administrator, computer" 9333
+          npm ci --ignore-scripts
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\look" | Out-Null
+          npm run test:installed -- "$env:NIVID_APP" "$env:RUNNER_TEMP\look" "$env:LOCALAPPDATA"
+          $code = $LASTEXITCODE
+          ../.github/look.ps1 $env:NIVID_APP "$env:RUNNER_TEMP\look" "99 after the test" 9333
+          if ($code) { throw "The installed app failed" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
