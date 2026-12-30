@@ -75,7 +75,8 @@ async function close({ app, browser }) {
 }
 
 /** The officer fills in the name of the file in the window of Windows, and presses its button. Typed
-    keys would get lost while Windows still fills in its own name, so both get a message. */
+    keys would get lost while Windows still fills in its own name, so
+    each letter goes to the box itself, over the name that is there. */
 const inWindow = async (title, file) => {
   let seen = "";
   await until(`the window '${title}'`, () => (seen = fill(title, file)) === "yes").catch((e) => { throw new Error(`${e.message}\n${seen}`); });
@@ -93,9 +94,10 @@ const fill = (title, file) => shell(`
   $name = $inside | Where-Object { $_.Current.ClassName -eq 'Edit' -and $_.Current.AutomationId -in '1001', '1148' } | Select-Object -First 1
   $button = $inside | Where-Object { $_.Current.AutomationId -eq '1' -and $_.Current.ClassName -eq 'Button' } | Select-Object -First 1
   if (-not $name -or -not $button) { 'No box or button. There are:'; $inside | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.AutomationId) $($_.Current.ClassName)" }; exit }
-  Add-Type -Namespace N -Name M -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int what, IntPtr n, string text); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int what, IntPtr n, System.Text.StringBuilder text); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int what, IntPtr n, IntPtr m);'
+  Add-Type -Namespace N -Name M -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int what, IntPtr n, IntPtr m); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int what, IntPtr n, System.Text.StringBuilder text); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int what, IntPtr n, IntPtr m);'
   $box = [IntPtr]$name.Current.NativeWindowHandle
-  $null = [N.M]::SendMessage($box, 0x000C, [IntPtr]::Zero, '${file}')
+  $null = [N.M]::SendMessage($box, 0x00B1, [IntPtr]::Zero, [IntPtr](-1))
+  foreach ($letter in '${file}'.ToCharArray()) { $null = [N.M]::SendMessage($box, 0x0102, [IntPtr][int]$letter, [IntPtr]1) }
   # Windows can still put in its own name after this one, so it must stay for a moment.
   Start-Sleep -Milliseconds 700
   $now = New-Object System.Text.StringBuilder 1000
