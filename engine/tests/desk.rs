@@ -773,7 +773,7 @@ fn a_file_that_is_no_word_file_is_refused_and_changes_nothing() {
     assert!(d.open_paper(&f.0.join("a.docx")).is_err());
     assert!(d.open_paper(&f.0.join("nowhere.docx")).is_err());
     assert!(d.open_paper(&f.0).is_err());
-    assert!(ask(&mut d, "paper", json!(null)).is_err());
+    assert!(ok(&mut d, "paper", json!(null)).is_null());
     assert!(d.make_paper("review", false).is_err());
     // A copy with Nivid's comments from another computer: the message says what to do.
     answered(&mut d);
@@ -839,7 +839,11 @@ fn a_backup_opens_on_another_computer() {
     let mut new = ready(&f.0.join("new computer"));
     assert!(new.restore(&to, "wrong password").is_err());
     assert_eq!(ok(&mut new, "projects", json!(null)), json!([]));
-    assert_eq!(new.restore(&to, &password).unwrap()["projects"], 1);
+    // As the page does it: a wrong password leaves the chosen file, so that the officer can type again.
+    assert!(ask(&mut new, "restore", json!({"password": password})).unwrap_err().contains("Choose the backup"));
+    new.choose_backup(&to).unwrap();
+    assert!(ask(&mut new, "restore", json!({"password": "wrong password"})).is_err());
+    assert_eq!(ok(&mut new, "restore", json!({"password": password}))["projects"], 1);
     let p = ok(&mut new, "open_project", json!({"id": id}));
     assert_eq!(p["can_draft"], true);
     assert_eq!(ok(&mut new, "department", json!(null))["profile"]["name"], "Department of Examples");

@@ -2,20 +2,23 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Project, type Start, ask, call, settled } from "./engine";
 import { AboutPage } from "./pages/about";
+import { BackupPage } from "./pages/backup";
 import { BlanksPage } from "./pages/blanks";
 import { DepartmentPage } from "./pages/department";
 import { DraftPage } from "./pages/draft";
 import { FiguresPage } from "./pages/figures";
 import { FirstStart } from "./pages/first";
 import { ItemsPage } from "./pages/items";
+import { PaperPage } from "./pages/paper";
 import { ProjectsPage } from "./pages/projects";
 import { QuestionsPage } from "./pages/questions";
 import { RoutePage } from "./pages/route";
+import { VersionsPage } from "./pages/versions";
 import { allSaved, Confirm, Notes, Notice, said } from "./parts";
 import { t } from "./text";
 
-const GENERAL = ["projects", "department", "about"] as const;
-const STEPS = ["questions", "route", "items", "blanks", "figures", "draft"] as const;
+const GENERAL = ["projects", "paper", "department", "backup", "about"] as const;
+const STEPS = ["questions", "route", "items", "blanks", "figures", "draft", "versions"] as const;
 export type Page = (typeof GENERAL)[number] | (typeof STEPS)[number];
 
 /** What every page of a project gets. `run` asks the engine for a change, and shows the project as it is then. */
@@ -129,6 +132,8 @@ export function App() {
           {start && !ready && <FirstStart start={start} onChange={setStart} onAgain={look} />}
           {ready && page === "projects" && <ProjectsPage open={open} onDeleted={(gone) => setProject((p) => (p?.id === gone ? null : p))} />}
           {ready && page === "department" && <DepartmentPage unsaved={unsaved} />}
+          {ready && page === "paper" && <PaperPage />}
+          {ready && page === "backup" && <BackupPage />}
           {ready && page === "about" && <AboutPage />}
           {ready && props && (STEPS as readonly string[]).includes(page) && (
             <>
@@ -140,6 +145,7 @@ export function App() {
               {page === "blanks" && <BlanksPage {...props} />}
               {page === "figures" && <FiguresPage {...props} />}
               {page === "draft" && <DraftPage {...props} />}
+              {page === "versions" && <VersionsPage {...props} />}
               <Notes list={props.project.notes} />
             </>
           )}

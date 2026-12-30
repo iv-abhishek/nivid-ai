@@ -4,7 +4,7 @@ import { type Finding, ask, call } from "../engine";
 import { Findings, Notes, Notice, said, Title } from "../parts";
 import { t } from "../text";
 
-export function DraftPage({ project }: PageProps) {
+export function DraftPage({ project, go }: PageProps) {
   const [found, setFound] = useState<{ findings: Finding[]; open: string[]; notes: string[] } | null>(null);
   const [saved, setSaved] = useState<{ file: string; comments: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function DraftPage({ project }: PageProps) {
       <div className="row"><button type="button" className="main" disabled={busy} onClick={save}>{t("draft.save")}</button></div>
       {busy && <p role="status">{t("draft.saving")}</p>}
       {error && <Notice kind="error">{error}</Notice>}
-      {saved && <Notice kind="good"><p>{t("draft.saved")}</p><p className="path">{saved.file}</p><p>{t("draft.comments", { n: saved.comments })}</p></Notice>}
+      {saved && <Notice kind="good"><p>{t("draft.saved")}</p><p className="path">{saved.file}</p><p>{t("draft.comments", { n: saved.comments })}</p><p>{t("draft.then")}</p><p><button type="button" onClick={() => go("paper")}>{t("nav.paper")}</button></p></Notice>}
       {!found && !error && <p role="status">{t("draft.checking")}</p>}
       {found && (
         <>

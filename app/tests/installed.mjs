@@ -73,6 +73,9 @@ async function close({ app, browser }) {
   await browser.close().catch(() => {});
 }
 
+/** As if the officer types the place of a file in the window of Windows. */
+const inWindow = (title, file) => until(`the window '${title}'`, () => shell(`$w = New-Object -ComObject WScript.Shell; if ($w.AppActivate('${title}')) { Start-Sleep -Milliseconds 800; $w.SendKeys('${file}{ENTER}'); 'yes' }`) === "yes");
+
 let one = await start();
 try {
   const look = (name) => one.page.screenshot({ path: join(pictures, `${name}.png`) });
@@ -91,12 +94,36 @@ try {
   mkdirSync(folder);
   const file = join(folder, "draft.docx");
   await one.page.getByRole("button", { name: "Save the Word file" }).click();
-  await until("the window for the file", () => shell(`$w = New-Object -ComObject WScript.Shell; if ($w.AppActivate('Save As')) { Start-Sleep -Milliseconds 800; $w.SendKeys('${file}{ENTER}'); 'yes' }`) === "yes");
+  await inWindow("Save As", file);
   await until("the Word file", () => existsSync(file));
   await one.page.getByText("The draft is saved here:").waitFor();
   assert.deepEqual(readdirSync(folder), ["draft.docx"]);
   await look("16 saved");
   step("the Word file, through the window of Windows");
+
+  const press = (name) => one.page.getByRole("button", { name, exact: true }).click();
+  await flow.paper(one.page, async () => {
+    await press("Choose a Word file");
+    await inWindow("Open", file);
+  }, look);
+  const last = join(folder, "final.docx");
+  await one.page.locator("li", { hasText: "Final draft" }).getByRole("button", { name: "Save as…" }).click();
+  await inWindow("Save As", last);
+  await one.page.locator(".notice.good .path", { hasText: "final.docx" }).waitFor();
+  assert.ok(existsSync(last));
+  step("the Word file comes back, and the final draft is made");
+
+  await flow.versions(one.page, look);
+  const kept = join(work, "all.nivid");
+  const password = await flow.backup(one.page, async () => {
+    await press("Save the backup");
+    await inWindow("Save As", kept);
+  }, look);
+  await flow.restore(one.page, async () => {
+    await press("Choose the backup");
+    await inWindow("Open", kept);
+  }, password, look);
+  step("an earlier version, a backup and its restore");
 
   const handle = shell(`(Get-Process -Id ${one.app.pid}).MainWindowHandle`);
   const small = () => shell(`${WINDOW} [N.W]::IsIconic([IntPtr]${handle})`) === "True";
@@ -122,7 +149,7 @@ try {
   const shown = await one.page.content();
   assert.ok(!code.split("-").some((part) => shown.includes(part)));
   await close(one);
-  await nothingReadable([code, code.replaceAll("-", ""), ...code.match(/.{9}/g), "Department of Examples", "1 Example Road", "onerror=alert", "Typed at the last moment"]);
+  await nothingReadable([password, code, code.replaceAll("-", ""), ...code.match(/.{9}/g), "Department of Examples", "1 Example Road", "onerror=alert", "Typed at the last moment"]);
   step("closed and started again: the last answer is there");
 } catch (e) {
   await one.page.screenshot({ path: join(pictures, "99 failed.png") }).catch(() => {});

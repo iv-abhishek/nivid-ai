@@ -21,6 +21,9 @@ impl Desk {
         if typed != again {
             return Err("The two passwords are not the same. No backup was written.".into());
         }
+        if to.exists() {
+            return Err("There is already a file with this name. A backup never replaces another file. Choose another name.".into());
+        }
         let made = if typed.is_empty() { Some(new_password()?) } else { None };
         let password = made.clone().unwrap_or_else(|| Zeroizing::new(typed.into()));
         let b = self.stored()?.backup(to, &password, only)?;
@@ -30,6 +33,20 @@ impl Desk {
             o.version = None;
         }
         Ok(json!({"file": to.display().to_string(), "projects": b.projects, "profiles": b.profiles, "records": b.records, "password": made.as_deref()}))
+    }
+
+    /// Takes the backup that the officer chose. It is opened only with its password.
+    pub fn choose_backup(&mut self, from: &Path) -> Result<Value, String> {
+        self.stored()?;
+        self.backup = Some(from.into());
+        Ok(json!({"file": from.display().to_string()}))
+    }
+
+    pub(super) fn restore_chosen(&mut self, typed: &str) -> Result<Value, String> {
+        let from = self.backup.clone().ok_or("Choose the backup first.")?;
+        let done = self.restore(&from, typed)?;
+        self.backup = None;
+        Ok(done)
     }
 
     /// Adds what a backup holds. Nothing that is here is lost.

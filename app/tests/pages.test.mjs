@@ -18,6 +18,8 @@ const pictures = process.env.PICTURES;
 const KINDS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 let server, browser, address;
 let gone = false;
+/** The file that the officer picks in the window for files. */
+let chosen = null;
 /** The engines that still run. One is left over if a test fails. */
 const running = new Set();
 
@@ -64,6 +66,11 @@ async function start(folder, { width = 1100, height = 760 } = {}) {
   await page.exposeFunction("nividCall", async (command, args) => {
     if (command === "ask") return ask(args.name, args.with);
     if (command === "save_word") return ask("save_word", { to: join(folder, "..", gone ? "no such folder" : "", "draft.docx") });
+    const beside = (name) => join(folder, "..", name);
+    if (command === "choose_paper") return chosen === null ? { ok: null } : ask(command, { to: beside(chosen) });
+    if (command === "save_paper") return ask(command, { ...args, to: beside("") });
+    if (command === "save_backup") return ask(command, { ...args, to: beside(args.project ? "one.nivid" : "all.nivid") });
+    if (command === "choose_backup") return ask(command, { to: chosen });
     if (command === "close") { if (!args.stay) closed = true; return { ok: null }; }
     return { ok: command.startsWith("plugin:event|") ? 1 : null };
   });
@@ -123,6 +130,70 @@ test("from the first start to the draft", { timeout: 90000 }, async () => {
   await end();
 });
 
+test("the file comes back, and the project moves to another computer", { timeout: 90000 }, async () => {
+  const store = folder();
+  const at = (name) => join(store, "..", name);
+  const { page, end } = await start(store);
+  const look = looking(page);
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  await flow.firstStart(page);
+  await flow.department(page);
+  await flow.project(page, "Office chairs");
+  await flow.draft(page);
+  await press("Save the Word file");
+  await page.getByText("The draft is saved here:").waitFor();
+
+  // Nothing chosen changes nothing.
+  await flow.go(page, "Word files");
+  chosen = null;
+  await press("Choose a Word file");
+  await page.getByRole("heading", { level: 1, name: "Word files" }).waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+  chosen = "draft.docx";
+  await flow.paper(page, () => press("Choose a Word file"), look);
+  const output = (name) => page.locator("li", { hasText: name }).getByRole("button", { name: "Save as…" });
+  for (const [name, file] of [["Next file copy", "draft - Nivid file copy.docx"], ["Final draft", "draft - Final draft.docx"], ["Decision summary", "draft - Decision summary.docx"]]) {
+    await output(name).click();
+    await page.locator(".notice.good .path", { hasText: file }).waitFor();
+    assert.ok(existsSync(at(file)), file);
+  }
+  await output("Public copy").click();
+  await page.getByRole("alert").getByText("The public copy was not made.").waitFor();
+  assert.ok(!existsSync(at("draft - Publish copy.docx")));
+  await look("17b public copy stopped");
+
+  await flow.versions(page, look);
+  // A password of one's own must be typed twice, the same.
+  await flow.go(page, "Backup");
+  await page.getByLabel("I choose one").check();
+  await page.getByLabel("Password", { exact: true }).fill("seven grey chairs by the lake");
+  await page.getByLabel("The same password again").fill("seven grey chairs");
+  await press("Save the backup");
+  await page.getByRole("alert").getByText("not the same").waitFor();
+  assert.ok(!existsSync(at("all.nivid")));
+  await flow.wellMade(page, "own password");
+  const password = await flow.backup(page, async () => {
+    await page.getByLabel("Nivid makes one").check();
+    await press("Save the backup");
+  }, look);
+  await end();
+
+  const other = await start(folder());
+  await flow.firstStart(other.page);
+  chosen = at("all.nivid");
+  await flow.restore(other.page, () => other.page.getByRole("button", { name: "Choose the backup" }).click(), password, looking(other.page));
+  await flow.go(other.page, "Projects");
+  await other.page.getByRole("button", { name: "Open", exact: true }).click();
+  await other.page.getByLabel("What do you need?").waitFor();
+  await other.end();
+  chosen = null;
+});
+
+const looking = (page) => async (name) => {
+  await flow.wellMade(page, name);
+  if (pictures) await page.screenshot({ path: join(pictures, `${name}.png`), fullPage: true });
+};
+
 test("large text, and a small window", { timeout: 90000 }, async () => {
   const store = folder();
   const { page, end } = await start(store);
@@ -133,7 +204,7 @@ test("large text, and a small window", { timeout: 90000 }, async () => {
   await page.getByLabel("Text size").selectOption("200");
   for (const [width, height] of [[1100, 760], [480, 600]]) {
     await page.setViewportSize({ width, height });
-    for (const name of ["Projects", "Department", "About", "Questions", "Route", "Items", "Answers", "Figures", "Draft"]) {
+    for (const name of ["Projects", "Word files", "Department", "Backup", "About", "Questions", "Route", "Items", "Answers", "Figures", "Draft", "Earlier versions"]) {
       await flow.go(page, name);
       await page.getByRole("heading", { level: 1 }).waitFor();
       await flow.wellMade(page, `${name} at ${width}`);

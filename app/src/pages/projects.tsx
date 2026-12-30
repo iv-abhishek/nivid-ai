@@ -1,10 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Saved, ask } from "../engine";
-import { Confirm, Input, Notice, said, Title, toTitle } from "../parts";
+import { Confirm, Input, Notice, said, Title, toTitle, when } from "../parts";
 import { t } from "../text";
-
-/** The storage keeps the time in UTC. */
-const when = (utc: string) => new Date(`${utc.replace(" ", "T")}Z`).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
 export function ProjectsPage({ open, onDeleted }: { open: (name: string, values: unknown) => Promise<void>; onDeleted: (id: string) => void }) {
   const [list, setList] = useState<Saved[] | null>(null);

@@ -69,8 +69,23 @@ impl Desk {
         Ok(shown)
     }
 
+    /// The file that is open, as it is now. Null: there is none.
     pub(super) fn paper(&self) -> Result<Value, String> {
-        self.show_paper(self.paper.as_ref().ok_or(NO_FILE)?)
+        self.stored()?;
+        self.paper.as_ref().map_or(Ok(Value::Null), |p| self.show_paper(p))
+    }
+
+    /// The folder of the open file, where the save window starts.
+    pub fn paper_folder(&self) -> Option<PathBuf> {
+        self.paper.as_ref().and_then(|p| p.place.parent()).map(Path::to_path_buf)
+    }
+
+    /// A project that was deleted can have no file any more.
+    pub(super) fn forget_project(&mut self, id: &str) {
+        self.waiting = None;
+        if let Some(p) = &mut self.paper {
+            p.project = p.project.take().filter(|p| p != id);
+        }
     }
 
     /// For a file that Nivid does not know: what it is, and the project that it belongs to.
