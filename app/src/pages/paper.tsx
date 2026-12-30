@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Paper, type Point, type Saved, ask, call } from "../engine";
-import { Confirm, Input, Notes, Notice, said, Title, when } from "../parts";
+import { Confirm, Input, Notes, Notice, said, Title, toTitle, when } from "../parts";
 import { maybe, t } from "../text";
 
 type What = "review" | "final" | "summary" | "public";
@@ -25,24 +25,22 @@ export function PaperPage() {
   useEffect(() => work(Promise.all([ask<Paper | null>("paper").then(setPaper), ask<Saved[]>("projects").then(setProjects)])), []);
   const choose = () => work(call<Paper | null>("choose_paper", {}).then((p) => { if (p) setPaper(p); }));
   const change = (kind: string, project: string) => work(ask<Paper>("set_paper", { kind: kind === "" ? null : kind, project: project === "" ? null : project }).then(setPaper));
-  const make = (what: What, agreed: string[] = []) => work(
+  const save = (what: What, agreed: string[] = []) =>
     call<{ file?: string; notes?: string[]; stops?: string[] } | null>("save_paper", { what, agreed }).then(async (r) => {
       if (r?.file) setSaved({ file: r.file, notes: r.notes ?? [] });
       if (r?.stops) setStops(r.stops);
       // The officer can have changed the file in Word in the meantime.
       if (r) setPaper(await ask<Paper | null>("paper"));
-    }),
-  );
+    });
+  const make = (what: What, agreed?: string[]) => work(save(what, agreed));
   /** The question names the comments that are in the file now, not those of the last look. */
-  const publish = () => {
-    setBusy(true);
-    setError(null);
+  const publish = () => work(
     ask<Paper | null>("paper").then((p) => {
       setPaper(p);
       if (p && p.comments.length > 0) setQuestion(true);
-      else make("public");
-    }).catch((e: unknown) => setError(said(e))).finally(() => setBusy(false));
-  };
+      else return save("public");
+    }),
+  );
   return (
     <>
       <Title>{t("paper.title")}</Title>
@@ -136,7 +134,7 @@ function Loose({ onGone }: { onGone: () => void }) {
   const [list, setList] = useState<Saved[]>([]);
   const [gone, setGone] = useState<Saved | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = (what: Promise<Saved[]>) => what.then((l) => { setList(l); setError(null); }).catch((e: unknown) => setError(said(e)));
+  const load = (what: Promise<Saved[]>, then = () => {}) => what.then((l) => { setList(l); setError(null); then(); }).catch((e: unknown) => setError(said(e)));
   useEffect(() => void load(ask<Saved[]>("loose_records")), []);
   if (list.length === 0 && !error) return null;
   return (
@@ -152,7 +150,7 @@ function Loose({ onGone }: { onGone: () => void }) {
           </li>
         ))}
       </ul>
-      {gone && <Confirm title={t("paper.loose.ask")} text={t("paper.loose.ask.text")} yes={t("delete")} onYes={() => { setGone(null); void load(ask<Saved[]>("delete_record", { id: gone.id })).then(onGone); }} onNo={() => setGone(null)} />}
+      {gone && <Confirm title={t("paper.loose.ask")} text={t("paper.loose.ask.text")} yes={t("delete")} onYes={() => { setGone(null); void load(ask<Saved[]>("delete_record", { id: gone.id }), () => { onGone(); toTitle(); }); }} onNo={() => setGone(null)} />}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 // The installed app on Windows, from the first start to the Word file. The page is driven through
-// the debugging port of WebView2, which is open only for this test.
+// the debugging port of WebView2. The check opens it in the registry of the test computer, where only
+// an administrator can write. The app itself never opens it.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
@@ -25,7 +26,7 @@ async function until(what, check, seconds = 30) {
 const step = (text) => console.log(`- ${text}`);
 
 async function start() {
-  const app = spawn(exe, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: "ignore" });
+  const app = spawn(exe, [], { stdio: "ignore" });
   const browser = await until("the window", () => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null), 60);
   const page = await until("the page", () => browser.contexts()[0]?.pages()[0]);
   page.setDefaultTimeout(20000);

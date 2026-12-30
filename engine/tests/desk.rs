@@ -838,6 +838,7 @@ fn a_file_from_somebody_else_can_be_checked_with_or_without_a_project() {
     d.write_paper(&f.0.join("Theirs 2.docx"), false).unwrap();
     let loose = ok(&mut d, "loose_records", json!(null));
     assert_eq!(count(&loose), 1);
+    assert_eq!(loose[0]["title"], "Theirs 2.docx");
     // Only such a record can be deleted here, never a project.
     assert!(ask(&mut d, "delete_record", json!({"id": id})).is_err());
     assert_eq!(count(&ok(&mut d, "projects", json!(null))), 1);
@@ -991,6 +992,6 @@ fn a_restore_that_worked_is_never_told_as_failed() {
     let other = ok(&mut d, "new_project", json!({"title": "Tables"}))["id"].clone();
     let mut second = desk_of(&f.store(), 7);
     ok(&mut second, "delete_project", json!({"id": other}));
-    assert_eq!(d.restore(&f.0.join("empty.nivid"), own).unwrap()["notes"], json!([]));
+    assert_eq!(d.restore(&f.0.join("empty.nivid"), own).unwrap()["notes"].to_string().matches("not there any more").count(), 1);
     assert_eq!(ok(&mut d, "projects", json!(null))[0]["id"], json!(id));
 }

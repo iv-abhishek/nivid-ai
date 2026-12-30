@@ -285,7 +285,7 @@
   "paper.make.public": "Public copy",
   "paper.make.public.text": "Without comments and without the names that Word keeps in a file. Only when nothing stops it.",
   "paper.saved": "The file is saved here:",
-  "paper.look": "Please look at this in the new file:",
+  "paper.look": "Please look at this:",
   "paper.stopped": "The public copy was not made. First settle this:",
   "paper.stops": "Before this can be published ({n})",
   "paper.open": "Still open ({n})",

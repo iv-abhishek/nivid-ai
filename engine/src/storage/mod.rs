@@ -114,7 +114,8 @@ fn say(e: rusqlite::Error) -> String {
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => IN_USE,
         Some(ErrorCode::ReadOnly | ErrorCode::PermissionDenied | ErrorCode::CannotOpen) => "The storage cannot be written. The disk may be full, or you may have no right to write in the folder. Nothing was saved.",
         Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => DAMAGED,
-        _ => "The storage gave an error. Nothing was saved.",
+        // The number says what went wrong, and nothing about the content.
+        _ => return format!("The storage gave an error (number {}). Nothing was saved.", e.sqlite_error().map_or(0, |e| e.extended_code.get())),
     }
     .into()
 }
@@ -529,9 +530,14 @@ impl Storage {
         Ok(Some(Kept { record: Record::parse(&body)?, project, changed }))
     }
 
-    /// The records that belong to no project. They stay until somebody deletes them.
+    /// The records that belong to no project. They stay until somebody deletes them. One without a
+    /// title has the name of its file, if that is known.
     pub fn loose_records(&self) -> Result<Vec<Entry>, String> {
-        self.list("SELECT id, title, changed FROM records WHERE project IS NULL ORDER BY changed DESC, id")
+        let file = |place: Option<String>| place.and_then(|p| Some(Path::new(&p).file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
+        rows(&self.db, "SELECT id, title, changed, place FROM records WHERE project IS NULL ORDER BY changed DESC, id", [], |r| {
+            let title: String = r.get(1)?;
+            Ok(Entry { id: r.get(0)?, title: if title.is_empty() { file(r.get(3)?) } else { title }, changed: r.get(2)? })
+        })
     }
 
     // ---------- the whole storage ----------

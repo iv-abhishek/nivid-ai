@@ -68,13 +68,16 @@ impl Desk {
             && self.department()?.is_some_and(|d| d.id != mine.id)
         {
             // The backup is in the storage by now, so this is no failure of the restore.
-            notes.extend(self.keep_department(&mine).err());
+            if self.keep_department(&mine).is_err() {
+                notes.push("The backup holds another department. Look at the page Department and check that yours is still shown.");
+            }
         }
         // The open project can have later versions now.
         if let Some(id) = self.open.as_ref().map(|o| o.id.clone()) {
             // Another window can have deleted it.
             if self.open_project(&id).is_err() {
                 self.open = None;
+                notes.push("The project that was open is not there any more. Open one on the page Projects.");
             }
         }
         Ok(json!({"projects": r.projects, "updated": r.updated, "profiles": r.profiles, "records": r.records, "copies": r.copies, "notes": notes}))

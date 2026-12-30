@@ -89,6 +89,8 @@ export function App() {
   }, []);
   const run = useCallback(async (name: string, values: unknown) => setProject(await ask<Project>(name, values)), []);
   const open = useCallback(async (name: string, values: unknown) => { await run(name, values); setPage("questions"); }, [run]);
+  // The open project can have later answers after a restore, or be gone.
+  const restored = useCallback(() => void ask<Project>("project").then(setProject).catch(() => setProject(null)), []);
   // The department can have changed on another page.
   const id = project?.id;
   useEffect(() => {
@@ -133,7 +135,7 @@ export function App() {
           {ready && page === "projects" && <ProjectsPage open={open} onDeleted={(gone) => setProject((p) => (p?.id === gone ? null : p))} />}
           {ready && page === "department" && <DepartmentPage unsaved={unsaved} />}
           {ready && page === "paper" && <PaperPage />}
-          {ready && page === "backup" && <BackupPage unsaved={unsaved} />}
+          {ready && page === "backup" && <BackupPage unsaved={unsaved} restored={restored} />}
           {ready && page === "about" && <AboutPage />}
           {ready && props && (STEPS as readonly string[]).includes(page) && (
             <>

@@ -5,13 +5,13 @@ import { t } from "../text";
 
 type Unsaved = (is: boolean) => void;
 
-export function BackupPage({ unsaved }: { unsaved: Unsaved }) {
+export function BackupPage({ unsaved, restored }: { unsaved: Unsaved; restored: () => void }) {
   return (
     <>
       <Title>{t("backup.title")}</Title>
       <p>{t("backup.intro")}</p>
       <Make unsaved={unsaved} />
-      <Restore />
+      <Restore restored={restored} />
     </>
   );
 }
@@ -84,7 +84,7 @@ function Make({ unsaved }: { unsaved: Unsaved }) {
   );
 }
 
-function Restore() {
+function Restore({ restored }: { restored: () => void }) {
   const [file, setFile] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [done, setDone] = useState<Restored | null>(null);
@@ -98,7 +98,7 @@ function Restore() {
   const choose = () => work(call<{ file: string } | null>("choose_backup", {}).then((c) => { if (c) { setFile(c.file); setDone(null); } }));
   const restore = (e: FormEvent) => {
     e.preventDefault();
-    if (!busy) work(ask<Restored>("restore", { password }).then((r) => { setDone(r); setFile(null); setPassword(""); }));
+    if (!busy) work(ask<Restored>("restore", { password }).then((r) => { restored(); setDone(r); setFile(null); setPassword(""); }));
   };
   return (
     <form className="card" onSubmit={restore}>
