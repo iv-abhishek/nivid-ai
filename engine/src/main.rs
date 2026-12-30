@@ -1,7 +1,7 @@
 mod store;
 
 use clap::{Parser, Subcommand};
-use nivid_engine::files::write_new;
+use nivid_engine::files::{Follow, name_after, write_new};
 use nivid_engine::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -256,8 +256,10 @@ fn with_returned<T>(data: &Data, folder: &Path, keep: &mut Keep, from: &Returned
     make(&bytes, &word::Options { kind: from.kind.as_deref(), project: project.as_ref(), record: record.as_ref() })
 }
 
-const COPY: &str = " - Nivid file copy";
-const DRAFT: &str = " - Final draft";
+/// The place of the file that follows from this one.
+fn beside(file: &Path, what: Follow) -> PathBuf {
+    file.with_file_name(name_after(file, what))
+}
 
 /// The record of a Word file stands beside it.
 fn record_of(file: &Path) -> PathBuf {
@@ -268,17 +270,6 @@ fn load_record(file: &Path, given: Option<&Path>) -> Option<word::Record> {
     let from = given.map(Path::to_path_buf).or_else(|| Some(record_of(file)).filter(|r| r.exists()))?;
     let json = std::fs::read_to_string(&from).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", from.display())));
     Some(word::Record::parse(&json).unwrap_or_else(|e| fail(&format!("{}: {e}", from.display()))))
-}
-
-/// The name of the user's own file, without what Nivid added to it, and the number of the copy.
-fn own_name(file: &Path) -> (String, Option<u32>) {
-    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    if let Some((own, n)) = name.rsplit_once(COPY)
-        && let Some(n) = if n.is_empty() { Some(1) } else { n.trim().parse().ok() }
-    {
-        return (own.into(), Some(n));
-    }
-    (name.strip_suffix(DRAFT).unwrap_or(&name).into(), None)
 }
 
 /// Where the records of reviews are kept: beside the Word file, or in the encrypted storage.
@@ -724,11 +715,7 @@ fn main() {
             let project = as_drafted(&data, &cli.data, project.as_deref(), profile.as_deref());
             let record = keep.record(&file, &bytes, record.as_deref());
             let options = word::Options { kind: kind.as_deref(), project: project.as_ref(), record: record.as_ref() };
-            let to = out.unwrap_or_else(|| {
-                let (name, copy) = own_name(&file);
-                let number = copy.map_or(String::new(), |n| format!(" {}", n + 1));
-                file.with_file_name(format!("{name}{COPY}{number}.docx"))
-            });
+            let to = out.unwrap_or_else(|| beside(&file, Follow::Review));
             let r = word::review_apart(&data, &bytes, &options, keep.apart().as_deref()).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
             if kind.is_none() && record.is_none() {
                 eprintln!("Note: no --type given, so wrong-type clauses were not checked.");
@@ -739,14 +726,14 @@ fn main() {
         }
         Cmd::Summary { from } => {
             let made = with_returned(&data, &cli.data, &mut keep, &from, |bytes, options| word::summary(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
-            let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{} - Decision summary.docx", own_name(&from.file).0)));
+            let to = from.out.unwrap_or_else(|| beside(&from.file, Follow::Summary));
             write_new(&to, &made.file).unwrap_or_else(|e| fail(&e));
             print_state(&made.state);
             println!("Written to {}", to.display());
         }
         Cmd::Publish { from, final_draft: true, .. } => {
             let made = with_returned(&data, &cli.data, &mut keep, &from, |bytes, options| word::final_draft(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
-            let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{}{DRAFT}.docx", own_name(&from.file).0)));
+            let to = from.out.unwrap_or_else(|| beside(&from.file, Follow::Final));
             keep.write(&to, &made.file, &made.record);
             print_state(&made.state);
             println!("Written to {}", to.display());
@@ -757,7 +744,7 @@ fn main() {
                 stops.iter().for_each(|s| eprintln!("- {s}"));
                 std::process::exit(1)
             });
-            let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{} - Publish copy.docx", own_name(&from.file).0)));
+            let to = from.out.unwrap_or_else(|| beside(&from.file, Follow::Public));
             write_new(&to, &made.file).unwrap_or_else(|e| fail(&e));
             print_state(&made.state);
             println!("Written to {}", to.display());

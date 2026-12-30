@@ -390,6 +390,11 @@ impl Storage {
         Ok((Storage::with_key(folder, key.clone())?, key))
     }
 
+    /// The date on this computer, for the name of a file.
+    pub fn today(&self) -> Result<String, String> {
+        self.db.query_row("SELECT date('now', 'localtime')", [], |r| r.get(0)).map_err(say)
+    }
+
     // ---------- projects ----------
 
     /// Saves a project: a new one, or a new version of the one with this id. Gives its id.

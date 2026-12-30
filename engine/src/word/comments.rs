@@ -188,7 +188,7 @@ impl CommentTable {
         self.severities.iter().find(|s| s.id == id).map_or(id, |s| &s.label)
     }
 
-    pub(super) fn status(&self, s: Status) -> &str {
+    pub(crate) fn status(&self, s: Status) -> &str {
         let t = &self.statuses;
         match s {
             Status::Pending => &t.pending,

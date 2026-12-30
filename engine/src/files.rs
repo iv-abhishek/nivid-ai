@@ -83,3 +83,39 @@ pub fn write_whole(to: &Path, bytes: &[u8], replace: bool) -> Result<(), String>
     let _ = std::fs::remove_file(&part);
     done
 }
+
+/// What Nivid makes from a Word file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Follow {
+    /// The next file copy, with comments.
+    Review,
+    Final,
+    Summary,
+    Public,
+}
+
+const COPY: &str = " - Nivid file copy";
+const DRAFT: &str = " - Final draft";
+
+/// The name of the user's own file, without what Nivid added to it, and the number of the copy.
+fn own_name(file: &Path) -> (String, Option<u32>) {
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    if let Some((own, n)) = name.rsplit_once(COPY)
+        && let Some(n) = if n.is_empty() { Some(1) } else { n.trim().parse().ok() }
+    {
+        return (own.into(), Some(n));
+    }
+    (name.strip_suffix(DRAFT).unwrap_or(&name).into(), None)
+}
+
+/// The name for what is made from this file.
+pub fn name_after(file: &Path, what: Follow) -> String {
+    let (name, copy) = own_name(file);
+    match what {
+        Follow::Review => format!("{name}{COPY}{}.docx", copy.map_or(String::new(), |n| format!(" {}", n.saturating_add(1)))),
+        Follow::Final => format!("{name}{DRAFT}.docx"),
+        Follow::Summary => format!("{name} - Decision summary.docx"),
+        Follow::Public => format!("{name} - Publish copy.docx"),
+    }
+}

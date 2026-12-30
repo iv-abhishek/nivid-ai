@@ -2,7 +2,7 @@
 
 use super::{Desk, NO_PROJECT};
 use crate::draft::{Slot, Takes};
-use crate::{Applied, Channel, Draft, Finding, Intake, IntakeResult, Profile, Project, draft, files, intake, read_project, storage, with_usual, word};
+use crate::{Applied, Channel, Draft, Intake, IntakeResult, Profile, Project, draft, intake, read_project, storage, with_usual, word};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -381,30 +381,12 @@ impl Desk {
         Ok(json!({"findings": found, "open": d.blocked, "notes": d.notes}))
     }
 
-    pub(super) fn finding(&self, f: &Finding) -> Value {
-        json!({"rule": f.rule, "severity": f.severity, "message": f.message, "detail": f.detail, "source": self.data.comments.source(f), "verified": f.verified, "blocks": f.blocks_publish})
-    }
-
     /// Writes the draft as a Word file, and keeps its record in the storage. `replace`: the officer
     /// has said yes to replacing the file that is there.
     pub fn save_word(&mut self, to: &Path, replace: bool) -> Result<Value, String> {
         let id = self.open.as_ref().ok_or(NO_PROJECT)?.id.clone();
         let (r, _) = self.copy()?;
-        let before = match std::fs::read(to) {
-            Ok(old) if replace => Some(old),
-            Err(e) if replace && e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{} cannot be read, so it is not replaced. Give another name. Nothing was changed.", to.display())),
-            _ => None,
-        };
-        files::write_whole(to, &r.file, replace)?;
-        let kept = storage::marks(to, &r.file).and_then(|m| self.storage()?.save_record(&m, &r.record, Some(&id)));
-        if let Err(e) = kept {
-            // Without its record, the file could not be reviewed later. What was there comes back.
-            let back = match &before {
-                Some(old) => files::write_whole(to, old, true),
-                None => std::fs::remove_file(to).map_err(|e| e.kind().to_string()),
-            };
-            return Err(if back.is_ok() { e } else { format!("{e} The file {} was written, but Nivid has no record of it.", to.display()) });
-        }
+        self.put_file(to, &r.file, Some((&r.record, Some(&id))), replace)?;
         // The version that this draft was made from stays as it is.
         if let Some(o) = &mut self.open {
             o.version = None;
