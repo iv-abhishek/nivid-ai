@@ -18,7 +18,7 @@ use crate::{Data, Profile, Templates};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use zeroize::Zeroizing;
+pub use zeroize::Zeroizing;
 
 /// There while the officer has not shown that the recovery code is kept. It holds no secret.
 const UNCONFIRMED: &str = "nivid.unconfirmed";
@@ -151,7 +151,7 @@ impl Desk {
             Ask::Paper => self.paper(),
             Ask::SetPaper { kind, project } => self.set_paper(kind, project),
             Ask::LooseRecords => self.loose_records(),
-            Ask::Restore { password } => self.restore_chosen(&password),
+            Ask::Restore { password } => self.restore_chosen(&Zeroizing::new(password)),
             Ask::DeleteRecord { id } => self.delete_record(&id),
             Ask::Versions => self.versions(),
             Ask::GoBack { number } => self.go_back(number),

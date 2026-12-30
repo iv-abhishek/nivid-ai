@@ -7,15 +7,15 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 
 /// Answers of the intake that the project keeps too: where, and under which name.
-const SHARED: [(&str, &str); 8] = [
+pub(super) const SHARED: [(&str, &str); 8] = [
     ("/value_cr", "value_cr"), ("/quantity", "quantity"), ("/delivery_days", "delivery_days"), ("/om_after_warranty", "om_after_warranty"),
     ("/terms/bid_date", "date"), ("/terms/ra", "ra"), ("/terms/rule_set", "rule_set"), ("/terms/entity_type", "entity_type"),
 ];
 /// What follows from the route.
-const OF_ROUTE: [&str; 5] = ["/terms/channel", "/terms/method", "/terms/supply", "/terms/approvals", "/small_purchase"];
+pub(super) const OF_ROUTE: [&str; 5] = ["/terms/channel", "/terms/method", "/terms/supply", "/terms/approvals", "/small_purchase"];
 
 /// Sets a value in a project, or takes it out with null. The way to it is made if it is not there.
-fn put(at: &mut Value, pointer: &str, value: Value) {
+pub(super) fn put(at: &mut Value, pointer: &str, value: Value) {
     let mut names: Vec<&str> = pointer.split('/').skip(1).collect();
     let Some(last) = names.pop() else { return };
     let mut at = at;

@@ -622,11 +622,25 @@ fn edit(file: &Path, from: &str, to: &str) -> bool {
 
 /// A Word file that Nivid did not make.
 fn other_document(to: &Path, words: &[&str]) {
+    other_with(to, words, &[], false);
+}
+
+/// The same, with comments of the officer, and with a link to a folder of the computer.
+fn other_with(to: &Path, words: &[&str], comments: &[&str], link: bool) {
+    const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let marks: String = (0..comments.len()).map(|n| format!(r#"<w:p><w:commentRangeStart w:id="{n}"/><w:r><w:t>Line {n}.</w:t></w:r><w:commentRangeEnd w:id="{n}"/><w:r><w:commentReference w:id="{n}"/></w:r></w:p>"#)).collect();
     let body: String = words.iter().map(|w| format!("<w:p><w:r><w:t>{w}</w:t></w:r></w:p>")).collect();
+    let linked = if link { r#"<w:p><w:hyperlink r:id="r9"><w:r><w:t>See the note.</w:t></w:r></w:hyperlink></w:p>"# } else { "" };
+    let said: String = comments.iter().enumerate().map(|(n, c)| format!(r#"<w:comment w:id="{n}" w:author="An Officer" w:initials="AO"><w:p><w:r><w:t>{c}</w:t></w:r></w:p></w:comment>"#)).collect();
+    let outside = if link { format!(r#"<Relationship Id="r9" Type="{REL}/hyperlink" Target="file:///C:/Users/officer/note.docx" TargetMode="External"/>"#) } else { String::new() };
+    let of_word = "application/vnd.openxmlformats-officedocument.wordprocessingml";
     let parts = [
-        ("[Content_Types].xml", r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_string()),
-        ("_rels/.rels", r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#.to_string()),
-        ("word/document.xml", format!(r#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>"#)),
+        ("[Content_Types].xml", format!(r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="{of_word}.document.main+xml"/><Override PartName="/word/comments.xml" ContentType="{of_word}.comments+xml"/></Types>"#)),
+        ("_rels/.rels", format!(r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="word/document.xml"/></Relationships>"#)),
+        ("word/_rels/document.xml.rels", format!(r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{REL}/comments" Target="comments.xml"/>{outside}</Relationships>"#)),
+        ("word/comments.xml", format!(r#"<?xml version="1.0"?><w:comments xmlns:w="{W}">{said}</w:comments>"#)),
+        ("word/document.xml", format!(r#"<?xml version="1.0"?><w:document xmlns:w="{W}" xmlns:r="{REL}"><w:body>{body}{marks}{linked}</w:body></w:document>"#)),
     ];
     let mut new = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, text) in parts {
@@ -665,7 +679,7 @@ fn a_file_that_comes_back_shows_what_was_decided() {
 
     // The next file copy goes to a new file, and the one that was opened is never written.
     let before = std::fs::read(&file).unwrap();
-    assert_eq!(d.make_paper("review", false).unwrap()["name"], "Chairs - Nivid file copy 2.docx");
+    assert_eq!(d.make_paper("review", &[]).unwrap()["name"], "Chairs - Nivid file copy 2.docx");
     assert!(d.write_paper(&file, true).unwrap_err().contains("the file that you opened"));
     let next = f.0.join("Chairs - Nivid file copy 2.docx");
     let done = d.write_paper(&next, false).unwrap();
@@ -690,18 +704,26 @@ fn the_final_draft_and_the_summary_come_from_the_same_decisions() {
     d.save_word(&file, false).unwrap();
     let points = count(&d.open_paper(&file).unwrap()["points"]);
     for (what, name) in [("final", "Chairs - Final draft.docx"), ("summary", "Chairs - Decision summary.docx")] {
-        assert_eq!(d.make_paper(what, false).unwrap()["name"], name);
+        assert_eq!(d.make_paper(what, &[]).unwrap()["name"], name);
         d.write_paper(&f.0.join(name), false).unwrap();
     }
     let last = f.0.join("Chairs - Final draft.docx");
     let p = d.open_paper(&last).unwrap();
     assert_eq!((p["known"].clone(), p["project"].clone(), count(&p["points"])), (json!(true), json!(id), points));
-    // The command line makes the same final draft from the same file.
-    let mut theirs = desk_of(&f.store(), 7);
-    theirs.open_paper(&file).unwrap();
-    theirs.make_paper("final", false).unwrap();
-    theirs.write_paper(&f.0.join("same.docx"), false).unwrap();
-    assert_eq!(std::fs::read(&last).unwrap(), std::fs::read(f.0.join("same.docx")).unwrap());
+    // The final draft of a final draft does not take the name of the file that is open.
+    assert_eq!(d.make_paper("final", &[]).unwrap()["name"], "Chairs - Final draft 2.docx");
+    // The command line makes the same files from the same file and the same record.
+    let s = Storage::open(&f.store(), &Account(7)).unwrap();
+    let kept = s.record(&marks(&file, &std::fs::read(&file).unwrap()).unwrap()).unwrap().unwrap();
+    let record = f.0.join("record.json");
+    std::fs::write(&record, json!(kept.record).to_string()).unwrap();
+    let (theirs, summary) = (f.0.join("theirs.docx"), f.0.join("their summary.docx"));
+    let place = |p: &Path| p.to_str().unwrap().to_string();
+    cli(&["publish", &place(&file), "--final-draft", "--record", &place(&record), "--out", &place(&theirs)]);
+    cli(&["summary", &place(&file), "--record", &place(&record), "--out", &place(&summary)]);
+    let words = |p: &Path| word_text(&std::fs::read(p).unwrap());
+    assert_eq!(words(&last), words(&theirs));
+    assert_eq!(words(&f.0.join("Chairs - Decision summary.docx")), words(&summary));
     // With the project, its records go too.
     ok(&mut d, "delete_project", json!({"id": id}));
     assert_eq!(d.open_paper(&last).unwrap()["known"], false);
@@ -716,7 +738,7 @@ fn the_public_copy_waits_until_nothing_stops_it() {
     let file = f.0.join("Chairs.docx");
     d.save_word(&file, false).unwrap();
     d.open_paper(&file).unwrap();
-    let made = d.make_paper("public", false).unwrap();
+    let made = d.make_paper("public", &[]).unwrap();
     assert!(count(&made["stops"]) > 0 && made["name"].is_null());
     assert!(d.write_paper(&f.0.join("public.docx"), false).is_err());
     assert!(!f.0.join("public.docx").exists());
@@ -726,13 +748,71 @@ fn the_public_copy_waits_until_nothing_stops_it() {
     let p = d.open_paper(&good).unwrap();
     assert_eq!(p["known"], false);
     assert_eq!(p["stops"], json!([]), "{p}");
-    assert_eq!(d.make_paper("public", false).unwrap()["name"], "Notice - Publish copy.docx");
+    assert_eq!(d.make_paper("public", &[]).unwrap()["name"], "Notice - Publish copy.docx");
     d.write_paper(&f.0.join("public.docx"), false).unwrap();
     assert_eq!(word_text(&std::fs::read(f.0.join("public.docx")).unwrap()), word_text(&std::fs::read(&good).unwrap()));
     // Hindi in the text stops it.
     let hindi = f.0.join("Hindi.docx");
     other_document(&hindi, &["Office chairs \u{0915}\u{0941}\u{0930}\u{094d}\u{0938}\u{0940}"]);
     assert!(count(&d.open_paper(&hindi).unwrap()["stops"]) > 0);
+}
+
+#[test]
+fn own_comments_leave_the_public_copy_only_if_the_officer_agreed_to_these() {
+    let f = Folder::new("comments");
+    let mut d = ready(&f.store());
+    let file = f.0.join("Notice.docx");
+    other_with(&file, &["Office chairs are needed."], &["Ask finance"], false);
+    let shown = d.open_paper(&file).unwrap()["comments"].clone();
+    assert_eq!(shown, json!(["Ask finance"]));
+    let agreed = ["Ask finance".to_string()];
+    assert!(d.make_paper("public", &[]).unwrap()["name"].is_null());
+    // The officer writes another one in Word after the question.
+    other_with(&file, &["Office chairs are needed."], &["Ask finance", "Ask the store too"], false);
+    let made = d.make_paper("public", &agreed).unwrap();
+    assert!(made["name"].is_null() && made["stops"].to_string().contains("Ask the store too"), "{made}");
+    other_with(&file, &["Office chairs are needed."], &["Ask finance"], false);
+    assert_eq!(d.make_paper("public", &agreed).unwrap()["name"], "Notice - Publish copy.docx");
+    let to = f.0.join("Notice - Publish copy.docx");
+    d.write_paper(&to, false).unwrap();
+    let mut made = zip::ZipArchive::new(std::fs::File::open(&to).unwrap()).unwrap();
+    for i in 0..made.len() {
+        let mut text = Vec::new();
+        made.by_index(i).unwrap().read_to_end(&mut text).unwrap();
+        assert!(!String::from_utf8_lossy(&text).contains("Ask finance"));
+    }
+}
+
+#[test]
+fn what_to_look_at_in_the_public_copy_is_told_as_on_the_command_line() {
+    let f = Folder::new("look");
+    let mut d = ready(&f.store());
+    let file = f.0.join("Notice.docx");
+    other_with(&file, &["Office chairs are needed."], &[], true);
+    d.open_paper(&file).unwrap();
+    d.make_paper("public", &[]).unwrap();
+    let notes = d.write_paper(&f.0.join("ours.docx"), false).unwrap()["notes"].clone();
+    let said = cli(&["publish", file.to_str().unwrap(), "--out", f.0.join("theirs.docx").to_str().unwrap()]);
+    assert!(count(&notes) > 0);
+    for n in notes.as_array().unwrap() {
+        assert!(said.contains(n.as_str().unwrap()), "{n}\n{said}");
+    }
+}
+
+#[test]
+fn a_deleted_project_leaves_nothing_to_write() {
+    let f = Folder::new("gone");
+    let mut d = ready(&f.store());
+    let id = answered(&mut d);
+    let file = f.0.join("Theirs.docx");
+    other_document(&file, &["Office chairs are needed."]);
+    d.open_paper(&file).unwrap();
+    ok(&mut d, "set_paper", json!({"kind": null, "project": id}));
+    d.make_paper("review", &[]).unwrap();
+    ok(&mut d, "delete_project", json!({"id": id}));
+    assert!(d.write_paper(&f.0.join("new.docx"), false).is_err());
+    assert!(!f.0.join("new.docx").exists());
+    assert!(ok(&mut d, "paper", json!(null))["project"].is_null());
 }
 
 // 6
@@ -754,7 +834,7 @@ fn a_file_from_somebody_else_can_be_checked_with_or_without_a_project() {
 
     // Without a project, the record stands alone. The officer sees it and can delete it.
     ok(&mut d, "set_paper", json!({"kind": null, "project": null}));
-    d.make_paper("review", false).unwrap();
+    d.make_paper("review", &[]).unwrap();
     d.write_paper(&f.0.join("Theirs 2.docx"), false).unwrap();
     let loose = ok(&mut d, "loose_records", json!(null));
     assert_eq!(count(&loose), 1);
@@ -774,14 +854,14 @@ fn a_file_that_is_no_word_file_is_refused_and_changes_nothing() {
     assert!(d.open_paper(&f.0.join("nowhere.docx")).is_err());
     assert!(d.open_paper(&f.0).is_err());
     assert!(ok(&mut d, "paper", json!(null)).is_null());
-    assert!(d.make_paper("review", false).is_err());
+    assert!(d.make_paper("review", &[]).is_err());
     // A copy with Nivid's comments from another computer: the message says what to do.
     answered(&mut d);
     let file = f.0.join("Chairs.docx");
     d.save_word(&file, false).unwrap();
     let mut other = ready(&f.0.join("other"));
     assert_eq!(other.open_paper(&file).unwrap()["known"], false);
-    let e = other.make_paper("review", false).unwrap_err();
+    let e = other.make_paper("review", &[]).unwrap_err();
     assert!(e.contains("backup"), "{e}");
 }
 
@@ -808,6 +888,26 @@ fn an_earlier_version_comes_back_as_a_new_one() {
     assert_eq!(s.project_version(&id, 1).unwrap()["quantity"].as_f64(), Some(1200.0));
     assert_eq!(s.project_version(&id, 2).unwrap()["quantity"].as_f64(), Some(900.0));
     assert!(ask(&mut d, "go_back", json!({"number": 99})).is_err());
+}
+
+// An answer that is not one of the first questions counts too.
+#[test]
+fn a_version_that_differs_in_one_answer_can_be_taken_back() {
+    let f = Folder::new("one answer");
+    let mut d = ready(&f.store());
+    answered(&mut d);
+    let mut tried = 0;
+    for (n, slot) in ["emd_percent", "pbg_percent", "bid_validity_days", "warranty_period"].iter().enumerate() {
+        ok(&mut d, "set", json!({"slot": slot, "value": "2"}));
+        d.save_word(&f.0.join(format!("{n}.docx")), false).unwrap();
+        ok(&mut d, "set", json!({"slot": slot, "value": "3"}));
+        let all = ok(&mut d, "versions", json!(null));
+        assert_eq!(all[1]["differs"], 1, "{slot}: {all}");
+        ok(&mut d, "go_back", json!({"number": all[1]["number"]}));
+        assert_eq!(field(&ok(&mut d, "project", json!(null)), slot)["value"], "2", "{slot}");
+        tried += 1;
+    }
+    assert_eq!(tried, 4);
 }
 
 // 9 to 12
@@ -867,8 +967,30 @@ fn a_backup_never_changes_which_department_is_used() {
     ok(&mut mine, "save_department", json!({"profile": {"name": "My department", "rule_set": "central"}}));
     std::thread::sleep(std::time::Duration::from_millis(1100));
     ok(&mut theirs, "save_department", json!({"profile": {"name": "Their department", "rule_set": "central"}}));
-    let password = theirs.backup(&f.0.join("theirs.nivid"), "", "", None).unwrap()["password"].as_str().unwrap().to_string();
+    let own = "seven grey chairs by the lake";
+    theirs.backup(&f.0.join("theirs.nivid"), own, own, None).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    assert_eq!(mine.restore(&f.0.join("theirs.nivid"), &password).unwrap()["profiles"], 1);
+    // The clock of the other computer was a year ahead.
+    {
+        let file = rusqlite::Connection::open(f.0.join("theirs.nivid")).unwrap();
+        file.pragma_update(None, "key", format!("nivid:{own}")).unwrap();
+        file.pragma_update(None, "cipher_compatibility", 4).unwrap();
+        assert_eq!(file.execute("UPDATE profiles SET changed = datetime('now', '+1 year')", []).unwrap(), 1);
+    }
+    assert_eq!(mine.restore(&f.0.join("theirs.nivid"), own).unwrap()["profiles"], 1);
     assert_eq!(ok(&mut mine, "department", json!(null))["profile"]["name"], "My department");
+}
+
+#[test]
+fn a_restore_that_worked_is_never_told_as_failed() {
+    let f = Folder::new("two windows");
+    let mut d = ready(&f.store());
+    let id = answered(&mut d);
+    let own = "seven grey chairs by the lake";
+    d.backup(&f.0.join("empty.nivid"), own, own, None).unwrap();
+    let other = ok(&mut d, "new_project", json!({"title": "Tables"}))["id"].clone();
+    let mut second = desk_of(&f.store(), 7);
+    ok(&mut second, "delete_project", json!({"id": other}));
+    assert_eq!(d.restore(&f.0.join("empty.nivid"), own).unwrap()["notes"], json!([]));
+    assert_eq!(ok(&mut d, "projects", json!(null))[0]["id"], json!(id));
 }

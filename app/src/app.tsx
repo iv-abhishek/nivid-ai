@@ -133,7 +133,7 @@ export function App() {
           {ready && page === "projects" && <ProjectsPage open={open} onDeleted={(gone) => setProject((p) => (p?.id === gone ? null : p))} />}
           {ready && page === "department" && <DepartmentPage unsaved={unsaved} />}
           {ready && page === "paper" && <PaperPage />}
-          {ready && page === "backup" && <BackupPage />}
+          {ready && page === "backup" && <BackupPage unsaved={unsaved} />}
           {ready && page === "about" && <AboutPage />}
           {ready && props && (STEPS as readonly string[]).includes(page) && (
             <>

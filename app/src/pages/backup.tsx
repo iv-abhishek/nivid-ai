@@ -1,26 +1,31 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Backup, type Restored, type Saved, ask, call } from "../engine";
-import { Input, Notice, said, Title } from "../parts";
+import { Check, Input, Notes, Notice, said, Title } from "../parts";
 import { t } from "../text";
 
-export function BackupPage() {
+type Unsaved = (is: boolean) => void;
+
+export function BackupPage({ unsaved }: { unsaved: Unsaved }) {
   return (
     <>
       <Title>{t("backup.title")}</Title>
       <p>{t("backup.intro")}</p>
-      <Make />
+      <Make unsaved={unsaved} />
       <Restore />
     </>
   );
 }
 
-function Make() {
+function Make({ unsaved }: { unsaved: Unsaved }) {
   const [projects, setProjects] = useState<Saved[]>([]);
   const [project, setProject] = useState("");
   const [own, setOwn] = useState(false);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [made, setMade] = useState<Backup | null>(null);
+  /** The password on the page is not on paper yet. It is shown only once. */
+  const [toWrite, setToWrite] = useState(false);
+  const waits = (is: boolean) => { setToWrite(is); unsaved(is); };
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fail = (e: unknown) => setError(said(e));
@@ -31,10 +36,12 @@ function Make() {
     setError(null);
     if (own && password === "") return setError(t("backup.password.empty"));
     setBusy(true);
+    setMade(null);
     const values = { password: own ? password : "", again: own ? again : "", project: project === "" ? null : project };
     call<Backup | null>("save_backup", values).then((b) => {
       if (!b) return;
       setMade(b);
+      waits(b.password !== null);
       setPassword("");
       setAgain("");
     }).catch(fail).finally(() => setBusy(false));
@@ -63,14 +70,14 @@ function Make() {
           <Input secret label={t("backup.password.again")} value={again} onChange={setAgain} />
         </>
       )}
-      <button type="submit" className="main" disabled={busy}>{t("backup.save")}</button>
+      <button type="submit" className="main" disabled={busy || toWrite}>{t("backup.save")}</button>
       {busy && <p role="status">{t("wait")}</p>}
       {error && <Notice kind="error">{error}</Notice>}
       {made && (
         <Notice kind="good">
           <p>{t("backup.saved", { projects: made.projects, profiles: made.profiles, records: made.records })}</p>
           <p className="path">{made.file}</p>
-          {made.password && <><p>{t("backup.write")}</p><p className="path password">{made.password}</p></>}
+          {made.password && <><p>{t("backup.write")}</p><p className="path password">{made.password}</p><Check label={t("backup.written")} value={!toWrite} onChange={(is) => waits(!is)} /></>}
         </Notice>
       )}
     </form>
@@ -110,6 +117,7 @@ function Restore() {
       {done && (
         <Notice kind="good">
           <p>{t("restore.done", { projects: done.projects, updated: done.updated, profiles: done.profiles, records: done.records })}</p>
+          <Notes list={done.notes} />
           {done.copies > 0 && <p>{t("restore.copies", { n: done.copies })}</p>}
         </Notice>
       )}

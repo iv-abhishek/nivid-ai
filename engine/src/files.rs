@@ -112,10 +112,15 @@ fn own_name(file: &Path) -> (String, Option<u32>) {
 /// The name for what is made from this file.
 pub fn name_after(file: &Path, what: Follow) -> String {
     let (name, copy) = own_name(file);
-    match what {
+    let next = match what {
         Follow::Review => format!("{name}{COPY}{}.docx", copy.map_or(String::new(), |n| format!(" {}", n.saturating_add(1)))),
         Follow::Final => format!("{name}{DRAFT}.docx"),
         Follow::Summary => format!("{name} - Decision summary.docx"),
         Follow::Public => format!("{name} - Publish copy.docx"),
+    };
+    // Never the name of the file itself, which stays as it is.
+    match next.strip_suffix(".docx").filter(|n| file.file_stem().is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(n))) {
+        Some(same) => format!("{same} 2.docx"),
+        None => next,
     }
 }

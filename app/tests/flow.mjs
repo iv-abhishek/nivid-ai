@@ -195,6 +195,10 @@ export async function backup(page, choose, look = async () => {}) {
   // The picture shows no real password.
   await page.locator(".password").evaluate((e) => (e.firstChild.data = "ABCD-ABCD-ABCD-ABCD-ABCD-ABCD-ABCD-ABCD"));
   await look("19 backup");
+  // Leaving before the password is on paper asks first.
+  await go(page, "Projects");
+  await page.getByRole("dialog").getByRole("button", { name: "Stay here" }).click();
+  await page.getByLabel("I have written it down").check();
   return password;
 }
 

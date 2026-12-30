@@ -12,7 +12,7 @@ export function PaperPage() {
   const [projects, setProjects] = useState<Saved[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ file: string; notes: string[] } | null>(null);
   const [stops, setStops] = useState<string[] | null>(null);
   const [question, setQuestion] = useState(false);
   const work = (what: Promise<unknown>) => {
@@ -25,14 +25,24 @@ export function PaperPage() {
   useEffect(() => work(Promise.all([ask<Paper | null>("paper").then(setPaper), ask<Saved[]>("projects").then(setProjects)])), []);
   const choose = () => work(call<Paper | null>("choose_paper", {}).then((p) => { if (p) setPaper(p); }));
   const change = (kind: string, project: string) => work(ask<Paper>("set_paper", { kind: kind === "" ? null : kind, project: project === "" ? null : project }).then(setPaper));
-  const make = (what: What, withoutComments = false) => work(
-    call<{ file?: string; stops?: string[] } | null>("save_paper", { what, withoutComments }).then(async (r) => {
-      if (r?.file) setSaved(r.file);
+  const make = (what: What, agreed: string[] = []) => work(
+    call<{ file?: string; notes?: string[]; stops?: string[] } | null>("save_paper", { what, agreed }).then(async (r) => {
+      if (r?.file) setSaved({ file: r.file, notes: r.notes ?? [] });
       if (r?.stops) setStops(r.stops);
       // The officer can have changed the file in Word in the meantime.
       if (r) setPaper(await ask<Paper | null>("paper"));
     }),
   );
+  /** The question names the comments that are in the file now, not those of the last look. */
+  const publish = () => {
+    setBusy(true);
+    setError(null);
+    ask<Paper | null>("paper").then((p) => {
+      setPaper(p);
+      if (p && p.comments.length > 0) setQuestion(true);
+      else make("public");
+    }).catch((e: unknown) => setError(said(e))).finally(() => setBusy(false));
+  };
   return (
     <>
       <Title>{t("paper.title")}</Title>
@@ -58,11 +68,11 @@ export function PaperPage() {
               {OUTPUTS.map((o) => (
                 <li key={o} className="row">
                   <div className="grow" id={`o-${o}`}><strong>{t(`paper.make.${o}`)}</strong><p className="small">{t(`paper.make.${o}.text`)}</p></div>
-                  <button type="button" aria-describedby={`o-${o}`} disabled={busy} onClick={() => (o === "public" && paper.comments.length > 0 ? setQuestion(true) : make(o))}>{t("paper.save")}</button>
+                  <button type="button" aria-describedby={`o-${o}`} disabled={busy} onClick={() => (o === "public" ? publish() : make(o))}>{t("paper.save")}</button>
                 </li>
               ))}
             </ul>
-            {saved && <Notice kind="good"><p>{t("paper.saved")}</p><p className="path">{saved}</p></Notice>}
+            {saved && <Notice kind="good"><p>{t("paper.saved")}</p><p className="path">{saved.file}</p>{saved.notes.length > 0 && <><p>{t("paper.look")}</p><Notes list={saved.notes} /></>}</Notice>}
             {stops && <Notice kind="error"><p>{t("paper.stopped")}</p><Notes list={stops} /></Notice>}
           </section>
           {!stops && paper.stops.length > 0 && <details><summary>{t("paper.stops", { n: paper.stops.length })}</summary><Notes list={paper.stops} /></details>}
@@ -77,11 +87,11 @@ export function PaperPage() {
           )}
         </>
       )}
-      {!paper && !busy && <Loose />}
+      <Loose key={saved?.file ?? ""} onGone={() => work(ask<Paper | null>("paper").then(setPaper))} />
       {question && (
         <Confirm
           title={t("paper.leave_out")} text={t("paper.leave_out.text", { n: paper?.comments.length ?? 0 })} yes={t("paper.leave_out.yes")}
-          onYes={() => { setQuestion(false); make("public", true); }} onNo={() => setQuestion(false)}
+          onYes={() => { setQuestion(false); make("public", paper?.comments); }} onNo={() => setQuestion(false)}
         />
       )}
     </>
@@ -122,18 +132,18 @@ function Points({ title, none, list }: { title: string; none: string; list: Poin
 }
 
 /** Reviews of files that belong to no project. They hold words of those files, so the officer can delete them. */
-function Loose() {
+function Loose({ onGone }: { onGone: () => void }) {
   const [list, setList] = useState<Saved[]>([]);
   const [gone, setGone] = useState<Saved | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = (what: Promise<Saved[]>) => void what.then(setList).catch((e: unknown) => setError(said(e)));
-  useEffect(() => load(ask<Saved[]>("loose_records")), []);
-  if (error) return <Notice kind="error">{error}</Notice>;
-  if (list.length === 0) return null;
+  const load = (what: Promise<Saved[]>) => what.then((l) => { setList(l); setError(null); }).catch((e: unknown) => setError(said(e)));
+  useEffect(() => void load(ask<Saved[]>("loose_records")), []);
+  if (list.length === 0 && !error) return null;
   return (
     <section className="card">
       <h2>{t("paper.loose")}</h2>
       <p>{t("paper.loose.text")}</p>
+      {error && <Notice kind="error">{error}</Notice>}
       <ul className="spec">
         {list.map((r) => (
           <li key={r.id} className="row">
@@ -142,7 +152,7 @@ function Loose() {
           </li>
         ))}
       </ul>
-      {gone && <Confirm title={t("paper.loose.ask")} text={t("paper.loose.ask.text")} yes={t("delete")} onYes={() => { setGone(null); load(ask<Saved[]>("delete_record", { id: gone.id })); }} onNo={() => setGone(null)} />}
+      {gone && <Confirm title={t("paper.loose.ask")} text={t("paper.loose.ask.text")} yes={t("delete")} onYes={() => { setGone(null); void load(ask<Saved[]>("delete_record", { id: gone.id })).then(onGone); }} onNo={() => setGone(null)} />}
     </section>
   );
 }

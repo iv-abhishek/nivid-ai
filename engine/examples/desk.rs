@@ -20,7 +20,8 @@ fn main() {
             Some("save_word") => desk.save_word(&file(&ask), true),
             Some("choose_paper") => desk.open_paper(&file(&ask)),
             Some("save_paper") => {
-                let made = desk.make_paper(ask["with"]["what"].as_str().unwrap_or_default(), ask["with"]["withoutComments"] == true);
+                let agreed: Vec<String> = serde_json::from_value(ask["with"]["agreed"].clone()).unwrap_or_default();
+                let made = desk.make_paper(ask["with"]["what"].as_str().unwrap_or_default(), &agreed);
                 made.and_then(|m| match m["name"].as_str() {
                     Some(name) => desk.write_paper(&file(&ask).join(name), true),
                     None => Ok(m),

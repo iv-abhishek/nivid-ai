@@ -69,7 +69,7 @@ export interface Paper {
 }
 export interface Version { number: number; saved: string; now: boolean; differs: number }
 export interface Backup { file: string; projects: number; profiles: number; records: number; password: string | null }
-export interface Restored { projects: number; updated: number; profiles: number; records: number; copies: number }
+export interface Restored { projects: number; updated: number; profiles: number; records: number; copies: number; notes: string[] }
 export interface About { version: string; rules: { name: string; date: string }[]; licences: string[] }
 
 /** One call after the other: an answer never overtakes the one before it. */

@@ -3,7 +3,7 @@
 // No black console window beside the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use nivid_engine::desk::{BACKUP, Desk};
+use nivid_engine::desk::{BACKUP, Desk, Zeroizing};
 use nivid_engine::storage::account;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -107,8 +107,8 @@ async fn choose_paper(app: AppHandle, window: WebviewWindow, desk: State<'_, Sha
 /// Makes the next file from the open Word file, asks where it goes, and writes it there. It gives
 /// what must be settled first, if something stops the public copy. Null: the officer chose nothing.
 #[tauri::command]
-async fn save_paper(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>, what: String, without_comments: bool) -> Result<Value, String> {
-    let (made, folder) = beside(&desk, move |d| Ok((d.make_paper(&what, without_comments)?, d.paper_folder()))).await?;
+async fn save_paper(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>, what: String, agreed: Vec<String>) -> Result<Value, String> {
+    let (made, folder) = beside(&desk, move |d| Ok((d.make_paper(&what, &agreed)?, d.paper_folder()))).await?;
     let Some(name) = made["name"].as_str() else { return Ok(made) };
     let Some((to, replace)) = save_as(&app, &window, WORD, name.into(), folder).await? else { return Ok(Value::Null) };
     beside(&desk, move |d| d.write_paper(&to, replace)).await
@@ -117,7 +117,9 @@ async fn save_paper(app: AppHandle, window: WebviewWindow, desk: State<'_, Share
 /// Asks where the backup goes, and writes it there. Null: the officer chose nothing.
 #[tauri::command]
 async fn save_backup(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>, password: String, again: String, project: Option<String>) -> Result<Value, String> {
-    let name = beside(&desk, |d| d.backup_name()).await?;
+    let (password, again) = (Zeroizing::new(password), Zeroizing::new(again));
+    let typed = (password.clone(), again.clone());
+    let name = beside(&desk, move |d| d.backup_password(&typed.0, &typed.1).and_then(|()| d.backup_name())).await?;
     let Some((to, _)) = save_as(&app, &window, (BACKUP_LABEL, &[BACKUP]), name, None).await? else { return Ok(Value::Null) };
     beside(&desk, move |d| d.backup(&to, &password, &again, project.as_deref())).await
 }

@@ -1,6 +1,7 @@
 //! A Word file that comes back from the officer, or from somebody else: what was decided on each
 //! point, and the files that follow from it. The file that was opened is only read, never written.
 
+use super::project::{OF_ROUTE, SHARED, put};
 use super::{Desk, NO_PROJECT};
 use crate::files::{Follow, name_after};
 use crate::storage::{self, FileMarks};
@@ -29,6 +30,8 @@ pub(super) struct Waiting {
     file: Vec<u8>,
     /// What Nivid keeps about it, and the project that this belongs to.
     record: Option<(Record, Option<String>)>,
+    /// What the officer should look at in the new file.
+    notes: Vec<String>,
 }
 
 /// The file as it is now, with all that is known about it.
@@ -161,31 +164,38 @@ impl Desk {
 
     /// Makes the next file, and gives the name that the save window suggests. For the public copy
     /// it can give what must be settled first. Nothing is written yet.
-    /// `without_comments`: the officer agrees that the own open comments are left out.
-    pub fn make_paper(&mut self, what: &str, without_comments: bool) -> Result<Value, String> {
+    /// `agreed`: the own open comments that the officer agreed to leave out. If the file has others
+    /// now, they stop the public copy.
+    pub fn make_paper(&mut self, what: &str, agreed: &[String]) -> Result<Value, String> {
         self.waiting = None;
         let follow: Follow = serde_json::from_value(json!(what)).map_err(|_| "Nivid does not make such a file.")?;
         let paper = self.paper.as_ref().ok_or(NO_FILE)?;
         let l = self.look_at(paper)?;
         let options = l.options();
-        let (file, record) = match follow {
+        let (file, record, notes) = match follow {
             Follow::Review => {
                 let made = word::review_apart(&self.data, &l.bytes, &options, Some(&storage::new_id()?)).map_err(|e| match l.record {
                     // The words for the command line name a file that the app does not have.
                     None if word::file_id(&l.bytes).is_ok_and(|id| id.is_some()) => "This file has comments of Nivid, but this computer has no record of that review. Go on where the file was made, or restore a backup from there. You can also choose the file from before the comments were added.".to_string(),
                     _ => e,
                 })?;
-                (made.file, Some(made.record))
+                (made.file, Some(made.record), Vec::new())
             }
-            Follow::Final => word::final_draft(&self.data, &l.bytes, &options).map(|m| (m.file, Some(m.record)))?,
-            Follow::Summary => (word::summary(&self.data, &l.bytes, &options)?.file, None),
-            Follow::Public => match word::publish(&self.data, &l.bytes, &options, without_comments) {
-                Ok(m) => (m.file, None),
-                Err(stops) => return Ok(json!({"name": null, "stops": stops})),
-            },
+            Follow::Final => word::final_draft(&self.data, &l.bytes, &options).map(|m| (m.file, Some(m.record), m.state.notes))?,
+            Follow::Summary => word::summary(&self.data, &l.bytes, &options).map(|m| (m.file, None, m.state.notes))?,
+            Follow::Public => {
+                let mut there: Vec<String> = word::decisions(&self.data, &l.bytes, &options)?.open_comments.into_iter().map(|c| c.text).collect();
+                let mut agreed = agreed.to_vec();
+                there.sort();
+                agreed.sort();
+                match word::publish(&self.data, &l.bytes, &options, there == agreed) {
+                    Ok(m) => (m.file, None, m.state.notes),
+                    Err(stops) => return Ok(json!({"name": null, "stops": stops})),
+                }
+            }
         };
         let name = name_after(&paper.place, follow);
-        let waiting = Waiting { from: paper.place.clone(), file, record: record.map(|r| (r, l.id.clone())) };
+        let waiting = Waiting { from: paper.place.clone(), file, record: record.map(|r| (r, l.id.clone())), notes };
         self.waiting = Some(waiting);
         Ok(json!({"name": name, "stops": []}))
     }
@@ -199,7 +209,7 @@ impl Desk {
         let w = self.waiting.take().ok_or(NO_FILE)?;
         let record = w.record.as_ref().map(|(r, p)| (r, p.as_deref()));
         self.put_file(to, &w.file, record, replace)?;
-        Ok(json!({"file": to.display().to_string()}))
+        Ok(json!({"file": to.display().to_string(), "notes": w.notes}))
     }
 
     /// Writes a Word file and keeps its record, or neither.
@@ -264,16 +274,17 @@ impl Desk {
         all.reverse();
         // The first questions keep a copy of some answers. An answer counts once.
         let plain = |mut v: Value| {
-            if let Some(o) = v.as_object_mut().filter(|o| o.contains_key("intake")) {
-                let own = ["value_cr", "quantity", "delivery_days", "om_after_warranty", "terms", "small_purchase"];
-                own.iter().for_each(|k| { o.remove(*k); });
+            if v["intake"].is_object() {
+                SHARED.iter().map(|(p, _)| *p).chain(OF_ROUTE).for_each(|p| put(&mut v, p, Value::Null));
             }
             v
         };
         let now = plain(open.value.clone());
         all.iter().enumerate().map(|(n, v)| {
-            let body = plain(s.project_version(&open.id, v.number)?);
-            Ok(json!({"number": v.number, "saved": v.saved, "now": n == 0, "differs": differences(&body, &now)}))
+            let body = s.project_version(&open.id, v.number)?;
+            // Whatever is not the same can be taken back, also if it cannot be counted.
+            let least = usize::from(body != open.value);
+            Ok(json!({"number": v.number, "saved": v.saved, "now": n == 0, "differs": differences(&plain(body), &now).max(least)}))
         }).collect()
     }
 

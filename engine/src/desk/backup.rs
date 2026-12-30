@@ -1,7 +1,7 @@
 //! Backup and restore, as the app does them.
 
 use super::Desk;
-use crate::storage::new_password;
+use crate::storage::{new_password, password_problem};
 use serde_json::{Value, json};
 use std::path::Path;
 use zeroize::Zeroizing;
@@ -15,12 +15,21 @@ impl Desk {
         Ok(format!("Nivid backup {}.{BACKUP}", self.stored()?.today()?))
     }
 
-    /// Writes everything, or one project, to a new encrypted file. Without a password, Nivid makes
-    /// one and gives it this one time.
-    pub fn backup(&mut self, to: &Path, typed: &str, again: &str, only: Option<&str>) -> Result<Value, String> {
+    /// Whether this password can be used, before the officer chooses a place for the file.
+    pub fn backup_password(&self, typed: &str, again: &str) -> Result<(), String> {
         if typed != again {
             return Err("The two passwords are not the same. No backup was written.".into());
         }
+        match password_problem(typed).filter(|_| !typed.is_empty()) {
+            Some(why) => Err(why),
+            None => Ok(()),
+        }
+    }
+
+    /// Writes everything, or one project, to a new encrypted file. Without a password, Nivid makes
+    /// one and gives it this one time.
+    pub fn backup(&mut self, to: &Path, typed: &str, again: &str, only: Option<&str>) -> Result<Value, String> {
+        self.backup_password(typed, again)?;
         if to.exists() {
             return Err("There is already a file with this name. A backup never replaces another file. Choose another name.".into());
         }
@@ -53,16 +62,21 @@ impl Desk {
     pub fn restore(&mut self, from: &Path, typed: &str) -> Result<Value, String> {
         let before = self.department()?;
         let r = self.storage()?.restore(from, typed)?;
+        let mut notes = Vec::new();
         // The department that changed last is used. One from a backup does not take its place.
         if let Some(mine) = before
             && self.department()?.is_some_and(|d| d.id != mine.id)
         {
-            self.keep_department(&mine)?;
+            // The backup is in the storage by now, so this is no failure of the restore.
+            notes.extend(self.keep_department(&mine).err());
         }
         // The open project can have later versions now.
         if let Some(id) = self.open.as_ref().map(|o| o.id.clone()) {
-            self.open_project(&id)?;
+            // Another window can have deleted it.
+            if self.open_project(&id).is_err() {
+                self.open = None;
+            }
         }
-        Ok(json!({"projects": r.projects, "updated": r.updated, "profiles": r.profiles, "records": r.records, "copies": r.copies}))
+        Ok(json!({"projects": r.projects, "updated": r.updated, "profiles": r.profiles, "records": r.records, "copies": r.copies, "notes": notes}))
     }
 }

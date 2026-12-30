@@ -19,7 +19,7 @@ export function Notice({ kind = "info", children }: { kind?: "info" | "error" | 
 }
 
 export function Notes({ list }: { list: string[] }) {
-  return list.length === 0 ? null : <ul className="notes">{list.map((n) => <li key={n}>{n}</li>)}</ul>;
+  return list.length === 0 ? null : <ul className="notes">{list.map((n, i) => <li key={i}>{n}</li>)}</ul>;
 }
 
 export function Findings({ list }: { list: Finding[] }) {

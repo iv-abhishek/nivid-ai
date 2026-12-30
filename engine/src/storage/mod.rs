@@ -552,8 +552,7 @@ impl Storage {
 
     /// Writes everything, or one project with its records, to a new file that this password opens.
     pub fn backup(&self, to: &Path, typed: &str, only: Option<&str>) -> Result<Moved, String> {
-        // One that reads like a recovery code is used in a shorter form.
-        if let Some(why) = too_weak(typed).or_else(|| too_weak(&password(typed))) {
+        if let Some(why) = password_problem(typed) {
             return Err(why);
         }
         let name = to.file_name().ok_or("The backup needs a file name.")?;
@@ -663,8 +662,9 @@ fn copy_all(from: &Connection, to: &Transaction, only: Option<&str>) -> Result<M
     Ok(Moved { projects, profiles, records, ..Moved::default() })
 }
 
-/// The time as SQLite writes it. Anything else in a backup becomes now.
-const WHEN: &str = "coalesce(datetime(?), datetime('now'))";
+/// The time as SQLite writes it. Anything else in a backup becomes now, and so does a later time
+/// from a clock that was wrong. It is a moment ago, so that what is saved after this is newer.
+const WHEN: &str = "min(coalesce(datetime(?), datetime('now')), datetime('now', '-1 second'))";
 
 /// Adds a backup to the storage. A backup can come from somebody else, so nothing in it is trusted.
 /// The ending for this picture. None: it is not one that a profile can have.
@@ -775,6 +775,12 @@ fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
         out.records += to.execute(&format!("INSERT OR IGNORE INTO records (id, title, changed, project, file, print, body) VALUES (?, ?, {WHEN}, ?, ?, ?, ?)"), params![id, title, changed, project, file, print, body]).map_err(say)?;
     }
     Ok(out)
+}
+
+/// Why a backup cannot have this password.
+pub fn password_problem(typed: &str) -> Option<String> {
+    // One that reads like a recovery code is used in a shorter form.
+    too_weak(typed).or_else(|| too_weak(&password(typed)))
 }
 
 /// A password for a backup that nobody can guess.
