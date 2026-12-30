@@ -74,8 +74,15 @@ async function close({ app, browser }) {
   await browser.close().catch(() => {});
 }
 
-/** As if the officer types the place of a file in the window of Windows. */
-const inWindow = (title, file) => until(`the window '${title}'`, () => shell(`$w = New-Object -ComObject WScript.Shell; if ($w.AppActivate('${title}')) { Start-Sleep -Milliseconds 800; $w.SendKeys('${file}{ENTER}'); 'yes' }`) === "yes");
+/** As if the officer types the place of a file in the window of Windows. Keys can get lost while the
+    window is still opening, so they are typed again as long as it is there. */
+const inWindow = async (title, file) => {
+  const there = `$w = New-Object -ComObject WScript.Shell; if ($w.AppActivate('${title}'))`;
+  await until(`the window '${title}'`, () => shell(`${there} { 'yes' }`) === "yes");
+  await until(`the end of the window '${title}'`, () => shell(`${there} { Start-Sleep -Milliseconds 800; $w.SendKeys('%n'); $w.SendKeys('^a'); $w.SendKeys('${file}{ENTER}'); Start-Sleep -Milliseconds 1500 } ${there.slice(there.indexOf("if"))} { 'there' }`) === "", 60);
+};
+/** What stands on the screen, also outside the page. */
+const desktop = (name) => shell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save('${join(pictures, name)}.png')`);
 
 let one = await start();
 try {
@@ -153,8 +160,9 @@ try {
   await nothingReadable([password, code, code.replaceAll("-", ""), ...code.match(/.{9}/g), "Department of Examples", "1 Example Road", "onerror=alert", "Typed at the last moment"]);
   step("closed and started again: the last answer is there");
 } catch (e) {
-  await one.page.screenshot({ path: join(pictures, "99 failed.png") }).catch(() => {});
   console.error(e);
+  try { desktop("99 failed, the screen"); } catch { /* The first fault counts. */ }
+  await one.page.screenshot({ path: join(pictures, "99 failed.png") }).catch(() => {});
   one.app.kill();
   process.exit(1);
 }
