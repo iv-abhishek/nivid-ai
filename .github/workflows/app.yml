@@ -67,9 +67,16 @@ jobs:
           # Windows writes down what it blocks. The call of curl proves that this works.
           Set-NetFirewallProfile -All -Enabled True -LogBlocked True -LogMaxSizeKilobytes 16384
           foreach ($p in @($app) + @($view) + @(Get-Item "$env:SystemRoot\System32\curl.exe")) { New-NetFirewallRule -DisplayName "Nivid test $($p.FullName)" -Direction Outbound -Action Block -Program $p.FullName | Out-Null }
+      - name: Let the test reach the page of the app
+        shell: pwsh
+        run: |
+          # WebView2 took this neither from the environment of the app nor from the registry of the user.
+          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Force $key | Out-Null
+          Set-ItemProperty $key (Split-Path $env:NIVID_APP -Leaf) "--remote-debugging-port=9333"
       - name: From the first start to the Word file, without the internet
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: |
           New-Item -ItemType Directory "$env:RUNNER_TEMP\nivid" | Out-Null
           npm run test:installed -- "$env:NIVID_APP" "$env:RUNNER_TEMP\nivid" "$env:LOCALAPPDATA"
@@ -94,11 +101,14 @@ jobs:
           name: pictures
           path: ${{ runner.temp }}/nivid/pictures
           if-no-files-found: ignore
+      # Also after a failed test, to find the cause without a new build.
       - name: The installer, for a trial by hand
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: installer
           path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: ignore
 
   pages:
     name: Pages

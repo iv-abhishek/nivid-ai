@@ -5,17 +5,20 @@
 //! One person has one storage. Each answer is saved at once.
 
 mod about;
+mod backup;
 mod department;
 mod items;
+mod paper;
 mod project;
 mod view;
 
+pub use backup::BACKUP;
 use crate::storage::{Guard, KEY_FILE, RECOVERY_FILE, STORAGE_FILE, Storage, USE_CODE, new_id, same_group};
 use crate::{Data, Profile, Templates};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use zeroize::Zeroizing;
+pub use zeroize::Zeroizing;
 
 /// There while the officer has not shown that the recovery code is kept. It holds no secret.
 const UNCONFIRMED: &str = "nivid.unconfirmed";
@@ -60,6 +63,10 @@ pub struct Desk {
     guard: Box<dyn Guard + Send>,
     state: State,
     open: Option<Open>,
+    paper: Option<paper::Paper>,
+    waiting: Option<paper::Waiting>,
+    /// The backup that the officer chose.
+    backup: Option<PathBuf>,
 }
 
 /// Everything that a page can ask for. Nothing else can be called.
@@ -87,6 +94,14 @@ enum Ask {
     SaveItem(items::ItemForm),
     RemoveItem { name: String },
     Check,
+    Paper,
+    SetPaper { kind: Option<String>, project: Option<String> },
+    LooseRecords,
+    /// The backup itself was chosen in the window for files.
+    Restore { password: String },
+    DeleteRecord { id: String },
+    Versions,
+    GoBack { number: u32 },
     Department,
     SaveDepartment { profile: Value },
     RemoveLogo,
@@ -100,7 +115,7 @@ impl Desk {
     pub fn new(data: &Path, licences: &Path, folder: &Path, guard: Box<dyn Guard + Send>) -> Result<Desk, String> {
         let tables = Data::load(data)?;
         let templates = Templates::load(&tables, data)?;
-        Ok(Desk { data: tables, templates, data_folder: data.into(), licences: licences.into(), folder: folder.into(), guard, state: State::New, open: None }.looked())
+        Ok(Desk { data: tables, templates, data_folder: data.into(), licences: licences.into(), folder: folder.into(), guard, state: State::New, open: None, paper: None, waiting: None, backup: None }.looked())
     }
 
     fn looked(mut self) -> Desk {
@@ -133,6 +148,13 @@ impl Desk {
             Ask::SaveItem(form) => self.save_item(&form),
             Ask::RemoveItem { name } => self.remove_item(&name),
             Ask::Check => self.check(),
+            Ask::Paper => self.paper(),
+            Ask::SetPaper { kind, project } => self.set_paper(kind, project),
+            Ask::LooseRecords => self.loose_records(),
+            Ask::Restore { password } => self.restore_chosen(&Zeroizing::new(password)),
+            Ask::DeleteRecord { id } => self.delete_record(&id),
+            Ask::Versions => self.versions(),
+            Ask::GoBack { number } => self.go_back(number),
             Ask::Department => self.show_department(),
             Ask::SaveDepartment { profile } => self.save_department(profile),
             Ask::RemoveLogo => self.remove_logo(),
@@ -279,6 +301,7 @@ impl Desk {
     fn delete_project(&mut self, id: &str) -> Result<Value, String> {
         self.storage()?.delete(id)?;
         self.open = self.open.take().filter(|o| o.id != id);
+        self.forget_project(id);
         self.projects()
     }
 

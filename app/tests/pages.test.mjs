@@ -2,7 +2,7 @@
 // Before: npm run build, and the example "desk" of the engine. PICTURES=folder keeps a picture of each page.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
@@ -10,6 +10,7 @@ import { createInterface } from "node:readline";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright-core";
 import * as flow from "./flow.mjs";
+import { word } from "./word.mjs";
 
 const app = join(import.meta.dirname, "..");
 const policy = JSON.parse(readFileSync(join(app, "src-tauri/tauri.conf.json"), "utf8")).app.security.csp;
@@ -18,6 +19,8 @@ const pictures = process.env.PICTURES;
 const KINDS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 let server, browser, address;
 let gone = false;
+/** The file that the officer picks in the window for files. */
+let chosen = null;
 /** The engines that still run. One is left over if a test fails. */
 const running = new Set();
 
@@ -64,6 +67,11 @@ async function start(folder, { width = 1100, height = 760 } = {}) {
   await page.exposeFunction("nividCall", async (command, args) => {
     if (command === "ask") return ask(args.name, args.with);
     if (command === "save_word") return ask("save_word", { to: join(folder, "..", gone ? "no such folder" : "", "draft.docx") });
+    const beside = (name) => join(folder, "..", name);
+    if (command === "choose_paper") return chosen === null ? { ok: null } : ask(command, { to: beside(chosen) });
+    if (command === "save_paper") return ask(command, { ...args, to: beside("") });
+    if (command === "save_backup") return ask(command, { ...args, to: beside(args.project ? "one.nivid" : "all.nivid") });
+    if (command === "choose_backup") return ask(command, { to: chosen });
     if (command === "close") { if (!args.stay) closed = true; return { ok: null }; }
     return { ok: command.startsWith("plugin:event|") ? 1 : null };
   });
@@ -123,6 +131,99 @@ test("from the first start to the draft", { timeout: 90000 }, async () => {
   await end();
 });
 
+test("the file comes back, and the project moves to another computer", { timeout: 90000 }, async () => {
+  const store = folder();
+  const at = (name) => join(store, "..", name);
+  const { page, end } = await start(store);
+  const look = looking(page);
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  await flow.firstStart(page);
+  await flow.department(page);
+  await flow.project(page, "Office chairs");
+  await flow.draft(page);
+  await press("Save the Word file");
+  await page.getByText("The draft is saved here:").waitFor();
+
+  // Nothing chosen changes nothing.
+  await flow.go(page, "Word files");
+  chosen = null;
+  await press("Choose a Word file");
+  await page.getByRole("heading", { level: 1, name: "Word files" }).waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+  chosen = "draft.docx";
+  await flow.paper(page, () => press("Choose a Word file"), look);
+  const output = (name) => page.locator("li", { hasText: name }).getByRole("button", { name: "Save as…" });
+  for (const [name, file] of [["Next file copy", "draft - Nivid file copy.docx"], ["Final draft", "draft - Final draft.docx"], ["Decision summary", "draft - Decision summary.docx"]]) {
+    await output(name).click();
+    await page.locator(".notice.good .path", { hasText: file }).waitFor();
+    assert.ok(existsSync(at(file)), file);
+  }
+  await output("Public copy").click();
+  await page.getByRole("alert").getByText("The public copy was not made.").waitFor();
+  assert.ok(!existsSync(at("draft - Publish copy.docx")));
+  await look("17b public copy stopped");
+
+  // A document from somebody else, with the officer's own comment.
+  const theirs = (...comments) => writeFileSync(at("Notice.docx"), word("Office chairs are needed.", comments));
+  theirs("Ask finance");
+  chosen = "Notice.docx";
+  await press("Choose another file");
+  await page.getByRole("heading", { name: "Nivid does not know this file" }).waitFor();
+  await page.getByLabel("Project that it belongs to").selectOption({ label: "Office chairs" });
+  await page.getByRole("status").getByText("One moment").waitFor({ state: "detached" });
+  await page.getByLabel("Project that it belongs to").selectOption("");
+  await page.getByRole("status").getByText("One moment").waitFor({ state: "detached" });
+  await look("17c somebody else's file");
+  // The question counts what is in the file now.
+  theirs("Ask finance", "Ask the store");
+  await output("Public copy").click();
+  await page.getByRole("dialog").getByText("not resolved: 2.").waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  assert.ok(!existsSync(at("Notice - Publish copy.docx")));
+  await output("Public copy").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Leave them out" }).click();
+  await page.locator(".notice.good .path", { hasText: "Notice - Publish copy.docx" }).waitFor();
+  assert.ok(existsSync(at("Notice - Publish copy.docx")));
+  // What Nivid keeps about a file without a project can be deleted at once.
+  await output("Next file copy").click();
+  await page.locator(".notice.good .path", { hasText: "Notice - Nivid file copy.docx" }).waitFor();
+  const kept = page.locator("section", { has: page.getByRole("heading", { name: "Files without a project" }) });
+  await kept.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await kept.waitFor({ state: "detached" });
+
+  await flow.versions(page, look);
+  // A password of one's own must be typed twice, the same.
+  await flow.go(page, "Backup");
+  await page.getByLabel("I choose one").check();
+  await page.getByLabel("Password", { exact: true }).fill("seven grey chairs by the lake");
+  await page.getByLabel("The same password again").fill("seven grey chairs");
+  await press("Save the backup");
+  await page.getByRole("alert").getByText("not the same").waitFor();
+  assert.ok(!existsSync(at("all.nivid")));
+  await flow.wellMade(page, "own password");
+  const password = await flow.backup(page, async () => {
+    await page.getByLabel("Nivid makes one").check();
+    await press("Save the backup");
+  }, look);
+  await end();
+
+  const other = await start(folder());
+  await flow.firstStart(other.page);
+  chosen = at("all.nivid");
+  await flow.restore(other.page, () => other.page.getByRole("button", { name: "Choose the backup" }).click(), password, looking(other.page));
+  await flow.go(other.page, "Projects");
+  await other.page.getByRole("button", { name: "Open", exact: true }).click();
+  await other.page.getByLabel("What do you need?").waitFor();
+  await other.end();
+  chosen = null;
+});
+
+const looking = (page) => async (name) => {
+  await flow.wellMade(page, name);
+  if (pictures) await page.screenshot({ path: join(pictures, `${name}.png`), fullPage: true });
+};
+
 test("large text, and a small window", { timeout: 90000 }, async () => {
   const store = folder();
   const { page, end } = await start(store);
@@ -133,8 +234,10 @@ test("large text, and a small window", { timeout: 90000 }, async () => {
   await page.getByLabel("Text size").selectOption("200");
   for (const [width, height] of [[1100, 760], [480, 600]]) {
     await page.setViewportSize({ width, height });
-    for (const name of ["Projects", "Department", "About", "Questions", "Route", "Items", "Answers", "Figures", "Draft"]) {
+    for (const name of ["Projects", "Word files", "Department", "Backup", "About", "Questions", "Route", "Items", "Answers", "Figures", "Draft", "Earlier versions"]) {
       await flow.go(page, name);
+      // The page that was left can still be there for a moment.
+      await page.locator("nav button[aria-current=page]", { hasText: name }).waitFor();
       await page.getByRole("heading", { level: 1 }).waitFor();
       await flow.wellMade(page, `${name} at ${width}`);
       if (pictures && name === "Questions") await page.screenshot({ path: join(pictures, `15 large text ${width}.png`) });

@@ -139,3 +139,8 @@ dialog .row { justify-content: flex-end; margin: 1rem 0 0; }
 
 /* Only the recovery code is ever printed from here. */
 @media print { header, nav, button { display: none !important; } }
+
+.password { font-size: 1.3rem; letter-spacing: .05em; }
+.spec > li.row { margin: 0; }
+button + .notice, .spec + .notice, .path + .notice { margin-top: 1rem; }
+.card > .notice:last-child { margin-bottom: 0; }
