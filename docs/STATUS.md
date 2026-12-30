@@ -8,7 +8,7 @@ Updated by the report-writer agent at the end of every step.
 | TASK-R1 Reference RFP study | merged | [#9](https://github.com/iv-abhishek/nivid-ai/pull/9) | 2026-12-23 |
 | TASK-002 Engine core | done | (on main) | 2026-12-23 |
 | TASK-003 EMD, PBG, payment and RA | waiting for owner (verification) | (on main) | 2026-12-23 |
-| TASK-L1 Legal risk layer | part 1 merged; part 2 built, waiting for owner | [#34](https://github.com/iv-abhishek/nivid-ai/pull/34), [#35](https://github.com/iv-abhishek/nivid-ai/pull/35) | 2026-12-30 |
+| TASK-L1 Legal risk layer | merged, waiting for owner (verification) | [#34](https://github.com/iv-abhishek/nivid-ai/pull/34), [#35](https://github.com/iv-abhishek/nivid-ai/pull/35) | 2026-12-30 |
 | TASK-004 UP outside GeM | merged, waiting for owner (verification) | [#2](https://github.com/iv-abhishek/nivid-ai/pull/2) | 2026-12-23 |
 | TASK-004b UP on GeM follow-ups | merged, waiting for owner (verification) | [#3](https://github.com/iv-abhishek/nivid-ai/pull/3) | 2026-12-23 |
 | TASK-005 Department profile | merged | [#4](https://github.com/iv-abhishek/nivid-ai/pull/4) | 2026-12-23 |
@@ -27,3 +27,4 @@ Updated by the report-writer agent at the end of every step.
 | TASK-005b Bodies under a State department | waiting for owner | [#7](https://github.com/iv-abhishek/nivid-ai/pull/7) | 2026-12-23 |
 | TASK-W1 Word comments, part 1 of 2 | merged | [#23](https://github.com/iv-abhishek/nivid-ai/pull/23) | 2026-12-25 |
 | TASK-W1 Word comments, part 2 of 2 | merged | [#24](https://github.com/iv-abhishek/nivid-ai/pull/24) | 2026-12-26 |
+| TASK-016 Encrypted storage | waiting for owner | [#36](https://github.com/iv-abhishek/nivid-ai/pull/36) | 2026-12-30 |

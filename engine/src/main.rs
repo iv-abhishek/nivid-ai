@@ -1,3 +1,5 @@
+mod store;
+
 use clap::{Parser, Subcommand};
 use nivid_engine::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,6 +11,12 @@ struct Cli {
     /// Folder holding the rule and formula tables (JSON)
     #[arg(long, default_value = "../data")]
     data: PathBuf,
+    /// Folder of the encrypted storage. The records of reviews are then kept there, not beside the Word file
+    #[arg(long, global = true)]
+    store: Option<PathBuf>,
+    /// The id of the project in the storage that a review belongs to. Its records go with it
+    #[arg(long, global = true, requires = "store")]
+    store_project: Option<String>,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -151,6 +159,11 @@ enum Cmd {
         #[arg(long, conflicts_with = "final_draft")]
         drop_my_comments: bool,
     },
+    /// Work with the encrypted storage. Passwords and codes are asked for, never given here
+    Store {
+        #[command(subcommand)]
+        cmd: store::StoreCmd,
+    },
     /// Work with a department profile
     Profile {
         #[command(subcommand)]
@@ -227,8 +240,22 @@ fn load_project(file: &Path) -> Project {
 
 /// Writes a file, but never over one that is there.
 fn write_new(to: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_with(std::fs::OpenOptions::new(), to, bytes)
+}
+
+/// The same, for a file that is not meant for others.
+fn write_private(to: &Path, bytes: &[u8]) -> Result<(), String> {
+    #[allow(unused_mut)]
+    let mut how = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    write_with(how, to, bytes)
+}
+
+fn write_with(mut how: std::fs::OpenOptions, to: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::{ErrorKind, Write};
-    let mut file = std::fs::File::create_new(to).map_err(|e| match e.kind() {
+    how.write(true).create_new(true);
+    let mut file = how.open(to).map_err(|e| match e.kind() {
         ErrorKind::AlreadyExists => format!("{} is already there. Give another name.", to.display()),
         _ => format!("Cannot write {}: {e}", to.display()),
     })?;
@@ -245,10 +272,10 @@ fn as_drafted(data: &Data, folder: &Path, project: Option<&Path>, profile: Optio
     Some(with_usual(&templates, &p, &who).unwrap_or_else(|e| fail(&e)))
 }
 
-fn with_returned<T>(data: &Data, folder: &Path, from: &Returned, make: impl FnOnce(&[u8], &word::Options) -> T) -> T {
+fn with_returned<T>(data: &Data, folder: &Path, keep: &mut Keep, from: &Returned, make: impl FnOnce(&[u8], &word::Options) -> T) -> T {
     let bytes = read_file(&from.file);
     let project = as_drafted(data, folder, from.project.as_deref(), from.profile.as_deref());
-    let record = load_record(&from.file, from.record.as_deref());
+    let record = keep.record(&from.file, &bytes, from.record.as_deref());
     make(&bytes, &word::Options { kind: from.kind.as_deref(), project: project.as_ref(), record: record.as_ref() })
 }
 
@@ -277,6 +304,67 @@ fn own_name(file: &Path) -> (String, Option<u32>) {
     (name.strip_suffix(DRAFT).unwrap_or(&name).into(), None)
 }
 
+/// Where the records of reviews are kept: beside the Word file, or in the encrypted storage.
+enum Keep {
+    Beside,
+    Storage(Box<nivid_engine::storage::Storage>, Option<String>),
+}
+
+impl Keep {
+    /// The record of a Word file. None: there is none, and the review says so.
+    fn record(&mut self, file: &Path, bytes: &[u8], given: Option<&Path>) -> Option<word::Record> {
+        let Keep::Storage(s, project) = self else { return load_record(file, given) };
+        let marks = store::marks(file, bytes).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
+        let mut kept = s.record(&marks).unwrap_or_else(|e| fail(&e));
+        if kept.as_ref().is_some_and(|k| k.changed && !k.record.fits(bytes).unwrap_or_else(|e| fail(&e))) {
+            println!("[note] Another document was at this place before. Its record is not used.");
+            kept = None;
+        }
+        // What comes out of this review belongs to the same project.
+        *project = project.take().or(kept.as_ref().and_then(|k| k.project.clone()));
+        if given.is_some() {
+            return load_record(file, given);
+        }
+        if kept.is_none() {
+            println!("[note] The storage has no record of a review for this file. If it was reviewed before, the earlier decisions are not known here.");
+        }
+        if kept.as_ref().is_some_and(|k| k.changed) {
+            println!("[note] This file was changed after Nivid made it. The record of the file that Nivid made at this place is used.");
+        }
+        kept.map(|k| k.record)
+    }
+
+    /// Writes a Word file and keeps its record, or neither.
+    fn write(&mut self, to: &Path, file: &[u8], record: &word::Record) {
+        let Keep::Storage(s, project) = self else { return write_both(to, file, record) };
+        write_new(to, file).unwrap_or_else(|e| fail(&e));
+        let kept = store::marks(to, file).and_then(|marks| s.save_record(&marks, record, project.as_deref()));
+        if let Err(e) = kept {
+            // This file was made just now.
+            let _ = std::fs::remove_file(to);
+            fail(&e);
+        }
+    }
+
+    /// What keeps a file copy apart from others with the same text. Beside the file, nothing is needed.
+    /// The value says nothing about this computer, because the file copy goes to others.
+    fn apart(&self) -> Option<String> {
+        matches!(self, Keep::Storage(..)).then(|| nivid_engine::storage::new_id().unwrap_or_else(|e| fail(&e)))
+    }
+
+    fn say(&self, to: &Path) {
+        match self {
+            Keep::Beside => println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(to).display()),
+            Keep::Storage(_, project) => {
+                println!("The record of this review is in the encrypted storage. The Word file is not encrypted, so that others can open it.");
+                if project.is_none() {
+                    println!("[note] The record belongs to no project. If you delete the project, the record stays, with figures of the project. \"store list\" shows it. To avoid this, give --store-project.");
+                }
+            }
+        }
+    }
+}
+
 /// Writes a Word file with its record beside it, or neither.
 fn write_both(to: &Path, file: &[u8], record: &word::Record) {
     let beside = record_of(to);
@@ -293,18 +381,18 @@ fn write_both(to: &Path, file: &[u8], record: &word::Record) {
 }
 
 /// Writes the draft as a Word file that is already reviewed, with its record beside it.
-fn write_draft(data: &Data, t: &Templates, d: &Draft, file_of_project: &Path, who: Option<(&Profile, &Path)>, to: &Path) {
+fn write_draft(data: &Data, keep: &mut Keep, t: &Templates, d: &Draft, file_of_project: &Path, who: Option<(&Profile, &Path)>, to: &Path) {
     let logo = who.and_then(|(w, file)| w.read_logo(file).unwrap_or_else(|e| fail(&e)));
     let file = word::from_draft(data, t, d, who.map(|(w, _)| w), logo.as_deref()).unwrap_or_else(|e| fail(&e));
     let options = word::Options { kind: Some(&d.kind), project: Some(&d.project), record: None };
-    let mut r = word::review(data, &file, &options).unwrap_or_else(|e| fail(&e));
+    let mut r = word::review_apart(data, &file, &options, keep.apart().as_deref()).unwrap_or_else(|e| fail(&e));
     // A later review with the project file alone then sees what this draft saw.
     let text = std::fs::read_to_string(file_of_project).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file_of_project.display())));
     let typed: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file_of_project.display())));
     r.record.usual = filled_in(&typed, &d.project);
-    write_both(to, &r.file, &r.record);
+    keep.write(to, &r.file, &r.record);
     println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
-    println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(to).display());
+    keep.say(to);
     d.blocked.iter().for_each(|b| println!("[open] {b}"));
     print_questions(d);
     print_origins(d);
@@ -526,7 +614,14 @@ fn print_draft(d: &Draft) {
 fn main() {
     let cli = Cli::parse();
     let data = Data::load(&cli.data).unwrap_or_else(|e| fail(&format!("Cannot load data: {e}")));
+    // Only these commands read or write records, so only they open the storage.
+    let words = matches!(&cli.cmd, Cmd::Draft { word: Some(_), .. } | Cmd::Review { .. } | Cmd::Summary { .. } | Cmd::Publish { .. });
+    if cli.store.is_some() && !words && !matches!(&cli.cmd, Cmd::Store { .. }) {
+        fail("This command does not use the storage. Leave out --store.");
+    }
+    let mut keep = if words { store::keep(cli.store.as_deref(), cli.store_project) } else { Keep::Beside };
     match cli.cmd {
+        Cmd::Store { cmd } => store::run(&data, cli.store.as_deref(), cmd),
         Cmd::Compute { value, qty, items, ratios, round_down, profile, json } => {
             let p = Project { value_cr: value, quantity: qty, items: pairs(&items), ratio_overrides: pairs(&ratios), small_purchase: false, round_down, terms: None, ..Project::default() };
             if let Some(id) = p.ratio_overrides.keys().find(|id| data.formula(id).is_none()) {
@@ -617,7 +712,7 @@ fn main() {
             let (p, notes) = with_profile(&data, profile.as_deref(), start(&data, &templates, &file, who.as_ref(), places.as_deref(), json));
             let d = draft(&data, &templates, &p, who.as_ref()).unwrap_or_else(|e| fail(&e));
             if let Some(to) = word {
-                write_draft(&data, &templates, &d, &file, who.as_ref().zip(profile.as_deref()), &to);
+                write_draft(&data, &mut keep, &templates, &d, &file, who.as_ref().zip(profile.as_deref()), &to);
                 d.notes.iter().for_each(|n| println!("[note] {n}"));
                 print_notes(&notes);
             } else if json {
@@ -664,37 +759,37 @@ fn main() {
         Cmd::Review { file, out, kind, project, profile, record } => {
             let bytes = read_file(&file);
             let project = as_drafted(&data, &cli.data, project.as_deref(), profile.as_deref());
-            let record = load_record(&file, record.as_deref());
+            let record = keep.record(&file, &bytes, record.as_deref());
             let options = word::Options { kind: kind.as_deref(), project: project.as_ref(), record: record.as_ref() };
-            let r = word::review(&data, &bytes, &options).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
-            if kind.is_none() && record.is_none() {
-                eprintln!("Note: no --type given, so wrong-type clauses were not checked.");
-            }
             let to = out.unwrap_or_else(|| {
                 let (name, copy) = own_name(&file);
                 let number = copy.map_or(String::new(), |n| format!(" {}", n + 1));
                 file.with_file_name(format!("{name}{COPY}{number}.docx"))
             });
-            write_both(&to, &r.file, &r.record);
+            let r = word::review_apart(&data, &bytes, &options, keep.apart().as_deref()).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
+            if kind.is_none() && record.is_none() {
+                eprintln!("Note: no --type given, so wrong-type clauses were not checked.");
+            }
+            keep.write(&to, &r.file, &r.record);
             println!("{} finding(s) in {} comment(s). Written to {}", r.findings.len(), r.comments.len(), to.display());
-            println!("The record of this review is in {}. Keep it. It holds text of your document and stays on this computer.", record_of(&to).display());
+            keep.say(&to);
         }
         Cmd::Summary { from } => {
-            let made = with_returned(&data, &cli.data, &from, |bytes, options| word::summary(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
+            let made = with_returned(&data, &cli.data, &mut keep, &from, |bytes, options| word::summary(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
             let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{} - Decision summary.docx", own_name(&from.file).0)));
             write_new(&to, &made.file).unwrap_or_else(|e| fail(&e));
             print_state(&made.state);
             println!("Written to {}", to.display());
         }
         Cmd::Publish { from, final_draft: true, .. } => {
-            let made = with_returned(&data, &cli.data, &from, |bytes, options| word::final_draft(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
+            let made = with_returned(&data, &cli.data, &mut keep, &from, |bytes, options| word::final_draft(&data, bytes, options)).unwrap_or_else(|e| fail(&format!("{}: {e}", from.file.display())));
             let to = from.out.unwrap_or_else(|| from.file.with_file_name(format!("{}{DRAFT}.docx", own_name(&from.file).0)));
-            write_both(&to, &made.file, &made.record);
+            keep.write(&to, &made.file, &made.record);
             print_state(&made.state);
             println!("Written to {}", to.display());
         }
         Cmd::Publish { from, drop_my_comments, .. } => {
-            let made = with_returned(&data, &cli.data, &from, |bytes, options| word::publish(&data, bytes, options, drop_my_comments)).unwrap_or_else(|stops| {
+            let made = with_returned(&data, &cli.data, &mut keep, &from, |bytes, options| word::publish(&data, bytes, options, drop_my_comments)).unwrap_or_else(|stops| {
                 eprintln!("No publish copy was written. Settle these points first:");
                 stops.iter().for_each(|s| eprintln!("- {s}"));
                 std::process::exit(1)

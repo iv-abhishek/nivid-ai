@@ -723,6 +723,11 @@ pub struct Document {
     pub(super) above: HashMap<String, String>,
 }
 
+/// The id that Nivid put into a file copy. The record of the review has the same one.
+pub fn file_id(file: &[u8]) -> Result<Option<String>, String> {
+    Ok(Document::read(file)?.walk.file_id)
+}
+
 impl Document {
     pub fn read(file: &[u8]) -> Result<Document, String> {
         let package = Package::open(file)?;
