@@ -207,6 +207,8 @@ fn crafted(name: &str, sql: &str) -> (Result<Moved, String>, Storage, PathBuf) {
     db.execute_batch(sql).unwrap();
     drop(db);
     let got = b.restore(&file, WORDS);
+    // Windows does not delete a file that is open.
+    drop(a);
     std::fs::remove_dir_all(from).unwrap();
     (got, b, to)
 }
