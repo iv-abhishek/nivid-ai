@@ -17,6 +17,7 @@ const engine = process.env.NIVID_DESK ?? join(app, "../engine/target/debug/examp
 const pictures = process.env.PICTURES;
 const KINDS = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 let server, browser, address;
+let gone = false;
 /** The engines that still run. One is left over if a test fails. */
 const running = new Set();
 
@@ -62,7 +63,7 @@ async function start(folder, { width = 1100, height = 760 } = {}) {
   page.on("request", (r) => asked.push(r.url()));
   await page.exposeFunction("nividCall", async (command, args) => {
     if (command === "ask") return ask(args.name, args.with);
-    if (command === "save_word") return ask("save_word", { to: join(folder, "..", "draft.docx") });
+    if (command === "save_word") return ask("save_word", { to: join(folder, "..", gone ? "no such folder" : "", "draft.docx") });
     if (command === "close") { if (!args.stay) closed = true; return { ok: null }; }
     return { ok: command.startsWith("plugin:event|") ? 1 : null };
   });
@@ -113,6 +114,11 @@ test("from the first start to the draft", { timeout: 90000 }, async () => {
   await page.getByRole("button", { name: "Save the Word file" }).click();
   await page.getByText("The draft is saved here:").waitFor();
   assert.ok(existsSync(join(store, "..", "draft.docx")));
+  // A second time, into a folder that is gone.
+  gone = true;
+  await page.getByRole("button", { name: "Save the Word file" }).click();
+  await page.getByRole("alert").getByText("is not there").waitFor();
+  gone = false;
   await flow.about(page, look);
   await end();
 });
@@ -164,7 +170,7 @@ test("closing the window saves the field, and asks about a form", { timeout: 600
   await flow.go(page, "Department");
   await page.getByLabel("Address").fill("2 Example Road");
   await app.close();
-  await page.getByRole("dialog").getByText("This form is not saved").waitFor();
+  await page.getByRole("dialog").getByText("Not everything is saved").waitFor();
   assert.ok(!app.closed());
   await flow.wellMade(page, "question");
   await page.keyboard.press("Enter");
@@ -175,5 +181,83 @@ test("closing the window saves the field, and asks about a form", { timeout: 600
   await page.getByRole("button", { name: "Delete the project" }).click();
   await page.getByText("There is no project yet.").waitFor();
   await app.end();
+});
+
+test("what is typed is never lost without a word", { timeout: 60000 }, async () => {
+  const { page, end, close, closed } = await start(folder());
+  await flow.firstStart(page);
+  await flow.department(page);
+  // A double click starts one project only.
+  await flow.go(page, "Projects");
+  await page.getByLabel("Title of the purchase").fill("Office chairs");
+  await page.getByRole("button", { name: "Start the project" }).dblclick();
+  await flow.heading(page, "Questions");
+  await flow.go(page, "Projects");
+  await flow.heading(page, "Projects");
+  assert.equal(await page.getByRole("button", { name: "Open", exact: true }).count(), 1);
+  await flow.project(page, "Tables");
+  await flow.go(page, "Questions");
+
+  // A date that is not complete never takes the saved one away.
+  const date = page.getByLabel("On what date will the purchase or bid start?");
+  await date.focus();
+  await page.keyboard.press("Backspace");
+  await date.blur();
+  await page.getByRole("alert").getByText("not a complete date").waitFor();
+  await flow.go(page, "Route");
+  await page.getByRole("button", { name: "Leave without saving" }).click();
+  await page.getByText("✓ Chosen").waitFor();
+  await flow.go(page, "Questions");
+  assert.equal(await date.inputValue(), "2026-12-30");
+
+  // Going on with typing while the answer is saved.
+  const what = page.getByLabel("What do you need?");
+  await what.fill("Desks");
+  await what.press("Enter");
+  await what.pressSequentially(" and benches");
+  await what.blur();
+  await page.locator(".field", { hasText: "What do you need?" }).locator(".state").getByText("Saved.", { exact: true }).waitFor();
+  assert.equal(await what.inputValue(), "Desks and benches");
+
+  // Quick ticks all count.
+  await flow.go(page, "Route");
+  await flow.heading(page, "Route and document");
+  await page.evaluate(() => [...document.querySelectorAll("input[type=checkbox]")].slice(0, 3).forEach((c) => c.click()));
+  await page.waitForFunction(() => document.querySelectorAll("input[type=checkbox]:checked").length === 3);
+
+  // A refused answer keeps the window open.
+  await flow.go(page, "Questions");
+  await page.getByLabel("How many do you need?").fill("12 dozen");
+  await close();
+  const asks = page.getByRole("dialog");
+  await asks.getByText("Not everything is saved").waitFor();
+  await page.keyboard.press("Escape");
+  await asks.waitFor({ state: "detached" });
+  await page.getByRole("alert").waitFor();
+  assert.ok(!closed());
+  await flow.answer(page, "How many do you need?", "144");
+
+  // The form of an item: leaving to the same page asks, and then the form is gone.
+  await flow.go(page, "Items");
+  await page.getByRole("button", { name: "Add an item" }).click();
+  await flow.heading(page, "Add an item");
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Add an item");
+  await page.getByLabel("Name of the item").fill("Table");
+  await flow.go(page, "Items");
+  await page.getByRole("button", { name: "Leave without saving" }).click();
+  await flow.heading(page, "Items");
+  await end();
+});
+
+test("a department that does not fit the project can be corrected on the page", { timeout: 60000 }, async () => {
+  const { page, end } = await start(folder());
+  await flow.firstStart(page);
+  await flow.project(page, "Office chairs", undefined, [["Whose purchase rules apply?", "Central Government"], ["What kind of buyer is it?", "Government department"]]);
+  await flow.department(page, undefined, "State or central PSU or company");
+  await flow.go(page, "Questions");
+  await page.getByRole("alert").waitFor();
+  await flow.answer(page, "What kind of buyer is it?", "State or central PSU or company");
+  assert.equal(await page.getByRole("alert").count(), 0);
+  await end();
 });
 });

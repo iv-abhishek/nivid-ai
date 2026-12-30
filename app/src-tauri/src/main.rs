@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 /// The engine, or why it could not start.
@@ -22,11 +22,21 @@ struct Closing(Mutex<Option<Instant>>);
 /// A page that does not answer for so long cannot save anything more.
 const PATIENCE: Duration = Duration::from_secs(5);
 
+/// Beside the folder of the app, not in it. The uninstaller of Windows can delete that one, and
+/// with it every project.
+const STORAGE: &str = "Nivid storage";
+
+/// Only the page that came with the app. Nothing from the internet opens in this window.
+fn ours(url: &Url) -> bool {
+    let dev = cfg!(debug_assertions) && url.host_str() == Some("localhost");
+    dev || url.scheme() == "tauri" || (url.scheme().starts_with("http") && url.host_str() == Some("tauri.localhost"))
+}
+
 fn start(app: &AppHandle) -> Result<Desk, String> {
     let places = app.path();
     let ours = places.resource_dir().map_err(|e| format!("The files of Nivid are not there: {e}"))?;
-    let folder = places.app_local_data_dir().map_err(|e| format!("The folder for the storage is not there: {e}"))?;
-    Desk::new(&ours.join("data"), &ours.join("licences"), &folder.join("storage"), Box::new(account()))
+    let folder = places.local_data_dir().map_err(|e| format!("The folder for the storage is not there: {e}"))?;
+    Desk::new(&ours.join("data"), &ours.join("licences"), &folder.join(STORAGE), Box::new(account()))
 }
 
 /// Runs work of the engine beside the window, so that the window never stands still.
@@ -101,6 +111,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("only-ours").on_navigation(|_, url| ours(url)).build())
         .manage(Closing::default())
         .setup(|app| {
             let desk: Shared = Arc::new(Mutex::new(start(app.handle())));
@@ -124,5 +135,19 @@ fn main() {
         .run(tauri::generate_context!());
     if made.is_err() {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_page_of_the_app_opens() {
+        let opens = |u: &str| ours(&Url::parse(u).unwrap());
+        assert!(opens("tauri://localhost/") && opens("http://tauri.localhost/index.html"));
+        for other in ["https://example.com/", "http://tauri.localhost.example.com/", "file:///C:/x.html", "data:text/html,x"] {
+            assert!(!opens(other), "{other}");
+        }
     }
 }

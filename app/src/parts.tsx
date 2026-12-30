@@ -38,11 +38,27 @@ export function Findings({ list }: { list: Finding[] }) {
   );
 }
 
+/** The heading of a page or of a step. The keyboard and a screen reader start there. */
+export function Title({ children }: { children: ReactNode }) {
+  const head = useRef<HTMLHeadingElement>(null);
+  useEffect(() => head.current?.focus(), []);
+  return <h1 ref={head} tabIndex={-1}>{children}</h1>;
+}
+
+/** After the thing with the focus is gone, for example a deleted project. */
+export const toTitle = (): void => document.querySelector("h1")?.focus();
+
 /** A question before something is lost. The keyboard starts on the harmless button, and Escape means no. */
 export function Confirm({ title, text, yes, no = t("cancel"), onYes, onNo }: { title: string; text: string; yes: string; no?: string; onYes: () => void; onNo: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => box.current?.showModal(), []);
+  useEffect(() => {
+    const before = document.activeElement;
+    box.current?.showModal();
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
+  }, []);
   return (
     <dialog ref={box} aria-labelledby={`${id}t`} aria-describedby={`${id}d`} onCancel={(e) => { e.preventDefault(); onNo(); }}>
       <h2 id={`${id}t`}>{title}</h2>
@@ -60,6 +76,10 @@ const YES_NO = (): Choice[] => [{ id: "yes", label: t("yes") }, { id: "no", labe
 const plain = (v: Answer): Answer => (v === "true" ? "yes" : v === "false" ? "no" : v);
 const same = (a: Answer, b: Answer): boolean => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
 
+/** The fields with a text that is not saved, because it was refused or because it is still typed. */
+const unsaved = new Set<string>();
+export const allSaved = (): boolean => unsaved.size === 0;
+
 export interface FieldProps {
   label: string; help?: string | null | undefined; takes: Takes; choices?: Choice[]; unit?: string | null; value: Answer;
   /** Saves the answer. If it fails, the text stays in the field with the message. */
@@ -74,31 +94,58 @@ export function Field({ label, help, takes, choices = [], unit, value, onSave, c
   const [typed, setTyped] = useState<Answer>(kept);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<"" | "saving" | "saved">("");
-  const before = useRef(kept);
-  // The engine can change an answer, for example when another one no longer fits.
+  // What the field holds now, what was last sent or taken over, and what the engine last gave.
+  const now = useRef<Answer>(kept);
+  const sent = useRef<Answer>(kept);
+  const given = useRef<Answer>(kept);
+  const mark = (open: boolean) => { if (open) unsaved.add(id); else unsaved.delete(id); };
+  useEffect(() => () => void unsaved.delete(id), [id]);
+  // The engine can change an answer, for example when another one no longer fits. It never
+  // replaces what the officer has typed since.
   useEffect(() => {
-    if (!same(before.current, kept)) {
-      before.current = kept;
-      setTyped(kept);
-      setError(null);
-    }
-  }, [kept]);
+    // While a save runs, the value can still be that of the answer before.
+    if (state === "saving" || same(given.current, kept)) return;
+    given.current = kept;
+    if (!same(now.current, sent.current)) return;
+    now.current = sent.current = kept;
+    setTyped(kept);
+    setError(null);
+    unsaved.delete(id);
+  }, [kept, state, id]);
 
+  const type = (v: Answer) => {
+    now.current = v;
+    setTyped(v);
+    setState("");
+    mark(!same(v, sent.current));
+  };
   const save = async (v: Answer) => {
-    if (same(v, before.current) && error === null) return;
+    if (same(v, sent.current) && error === null) return;
+    sent.current = v;
     setState("saving");
     try {
       await onSave(v === "" ? null : v);
+      if (!same(sent.current, v)) return;
       setError(null);
       setState("saved");
+      mark(!same(now.current, v));
     } catch (e) {
+      if (!same(sent.current, v)) return;
       setError(said(e));
       setState("");
+      mark(true);
     }
   };
   const choose = (v: Answer) => {
-    setTyped(v);
+    type(v);
     void save(v);
+  };
+  /** The officer leaves the field. A date that is not complete has no value at all, so it must not count as "taken back". */
+  const leave = (at: HTMLInputElement | HTMLTextAreaElement) => {
+    if (!at.validity.badInput) return void save(at.value);
+    setError(t("date.wrong"));
+    setState("");
+    mark(true);
   };
   const told = `${help ? `${id}h ` : ""}${error ? `${id}e` : ""}`.trim() || undefined;
   const common = { "aria-describedby": told, "aria-invalid": error !== null };
@@ -131,19 +178,26 @@ export function Field({ label, help, takes, choices = [], unit, value, onSave, c
             {c.label}
           </label>
         ))}
-        {many && typed === null && <button type="button" className="quiet" onClick={() => choose([])}>{t("none_of_these")}</button>}
-        {!many && text !== "" && <button type="button" className="quiet" onClick={() => choose(null)}>{t("clear")}</button>}
+        {many && (
+          <label className="choice">
+            <input type="checkbox" checked={typed !== null && chosen.length === 0} onChange={(e) => choose(e.target.checked ? [] : null)} />
+            {t("none_of_these")}
+          </label>
+        )}
+        {!many && text !== "" && (
+          <button type="button" className="quiet" onClick={(e) => { e.currentTarget.parentElement?.querySelector("input")?.focus(); choose(null); }}>{t("clear")}</button>
+        )}
       </div>
     );
   } else if (takes === "lines" || takes === "numbers") {
-    control = <textarea id={id} rows={3} value={text} onChange={(e) => setTyped(e.target.value)} onBlur={() => void save(text)} {...common} />;
+    control = <textarea id={id} rows={3} value={text} onChange={(e) => type(e.target.value)} onBlur={(e) => leave(e.currentTarget)} {...common} />;
   } else {
     control = (
       <span className="with-unit">
         <input
           id={id} type={takes === "date" ? "date" : "text"} inputMode={takes === "number" || takes === "whole" ? "decimal" : undefined}
           className={takes === "text" ? "wide" : ""} value={text} autoComplete="off" spellCheck={takes === "text"}
-          onChange={(e) => setTyped(e.target.value)} onBlur={() => void save(text)} onKeyDown={(e) => { if (e.key === "Enter") void save(text); }} {...common}
+          onChange={(e) => type(e.target.value)} onBlur={(e) => leave(e.currentTarget)} onKeyDown={(e) => { if (e.key === "Enter") leave(e.currentTarget); }} {...common}
         />
         {unit && <span className="unit">{unit}</span>}
       </span>

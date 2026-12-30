@@ -11,7 +11,7 @@ import { ItemsPage } from "./pages/items";
 import { ProjectsPage } from "./pages/projects";
 import { QuestionsPage } from "./pages/questions";
 import { RoutePage } from "./pages/route";
-import { Confirm, Notes, Notice, said } from "./parts";
+import { allSaved, Confirm, Notes, Notice, said } from "./parts";
 import { t } from "./text";
 
 const GENERAL = ["projects", "department", "about"] as const;
@@ -52,7 +52,9 @@ export function App() {
   const [project, setProject] = useState<Project | null>(null);
   const [leave, setLeave] = useState<{ yes: () => void; no?: () => void } | null>(null);
   const dirty = useRef(false);
-  const head = useRef<HTMLElement>(null);
+  /** A page is built again when the officer goes to it, also from itself. */
+  const [visit, setVisit] = useState(0);
+  const [trouble, setTrouble] = useState<string | null>(null);
   const unsaved = useCallback((is: boolean) => { dirty.current = is; }, []);
 
   const look = useCallback(() => ask<Start>("start").then((s) => { setStart(s); setFailed(null); }).catch((e: unknown) => setFailed(said(e))), []);
@@ -64,7 +66,7 @@ export function App() {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       await settled();
       const answer = (stay: boolean) => void call("close", { stay });
-      if (dirty.current) {
+      if (dirty.current || !allSaved()) {
         await call("close", { stay: true });
         setLeave({ yes: () => answer(false) });
       } else {
@@ -74,17 +76,12 @@ export function App() {
     return () => void off.then((f) => f());
   }, []);
 
-  // The keyboard and a screen reader start at the top of a new page.
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) first.current = false;
-    else head.current?.focus();
-    window.scrollTo(0, 0);
-  }, [page]);
-
-  const go = useCallback((to: Page) => {
-    const move = () => { dirty.current = false; setPage(to); };
-    if (dirty.current) setLeave({ yes: move });
+  useEffect(() => { window.scrollTo(0, 0); }, [visit]);
+  const go = useCallback(async (to: Page) => {
+    const move = () => { dirty.current = false; setTrouble(null); setPage(to); setVisit((n) => n + 1); };
+    // The field that was just left can still be refused.
+    await settled();
+    if (dirty.current || !allSaved()) setLeave({ yes: move });
     else move();
   }, []);
   const run = useCallback(async (name: string, values: unknown) => setProject(await ask<Project>(name, values)), []);
@@ -92,20 +89,20 @@ export function App() {
   // The department can have changed on another page.
   const id = project?.id;
   useEffect(() => {
-    if (id !== undefined && (STEPS as readonly string[]).includes(page)) ask<Project>("project").then(setProject).catch(() => setProject(null));
-  }, [page, id]);
+    if (id !== undefined && (STEPS as readonly string[]).includes(page)) ask<Project>("project").then(setProject).catch((e: unknown) => setTrouble(said(e)));
+  }, [page, visit, id]);
 
   const ready = start?.state === "ready";
   const button = (p: Page, count = 0) => (
     <li key={p}>
-      <button type="button" aria-current={page === p ? "page" : undefined} onClick={() => go(p)}>
+      <button type="button" aria-current={page === p ? "page" : undefined} onClick={() => void go(p)}>
         <span>{t(`nav.${p}`)}</span>
         {count > 0 && <span className="count">{t("nav.open", { n: count })}</span>}
       </button>
     </li>
   );
   const counts: Partial<Record<Page, number>> = project ? { questions: project.questions.filter((q) => q.value === null).length, blanks: project.blanks.open.length } : {};
-  const props = project && { project, run, go, unsaved };
+  const props = project && { project, run, go: (to: Page) => void go(to), unsaved };
   return (
     <>
       <header>
@@ -125,8 +122,9 @@ export function App() {
             )}
           </nav>
         )}
-        <main ref={head} tabIndex={-1}>
+        <main key={visit}>
           {failed && <Notice kind="error">{failed}</Notice>}
+          {trouble && <Notice kind="error">{trouble}</Notice>}
           {!failed && !start && <p>{t("wait")}</p>}
           {start && !ready && <FirstStart start={start} onChange={setStart} onAgain={look} />}
           {ready && page === "projects" && <ProjectsPage open={open} onDeleted={(gone) => setProject((p) => (p?.id === gone ? null : p))} />}

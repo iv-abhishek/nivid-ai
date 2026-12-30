@@ -1,13 +1,17 @@
+import { useState } from "react";
 import type { PageProps } from "../app";
-import { Check, Field, Findings, Notes, Notice } from "../parts";
+import { Check, Field, Findings, Notes, Notice, said, Title } from "../parts";
 import { maybe, t } from "../text";
 
 export function FiguresPage({ project, run, go }: PageProps) {
   const f = project.figures;
+  const [error, setError] = useState<string | null>(null);
   const ratio = (formula: string) => (value: unknown) => run("set_ratio", { formula, value });
+  const change = (what: Promise<void>) => { setError(null); what.catch((e: unknown) => setError(said(e))); };
   return (
     <>
-      <h1>{t("figures.title")}</h1>
+      <Title>{t("figures.title")}</Title>
+      {error && <Notice kind="error">{error}</Notice>}
       {!f && <Notice>{t("figures.wait")}</Notice>}
       {f && (
         <>
@@ -34,7 +38,7 @@ export function FiguresPage({ project, run, go }: PageProps) {
           )}
           <section className="card">
             <h2>{t("figures.numbers")}</h2>
-            <Check label={t("figures.round_down")} value={f.round_down} onChange={(on) => void run("round_down", { on })} />
+            <Check label={t("figures.round_down")} value={f.round_down} onChange={(on) => change(run("round_down", { on }))} />
             <p className="small">{t("figures.round_down.help")}</p>
             <table>
               <thead><tr><th scope="col">{t("figures.what")}</th><th scope="col">{t("figures.value")}</th><th scope="col">{t("figures.ratio")}</th><th scope="col">{t("figures.from")}</th></tr></thead>
@@ -49,7 +53,7 @@ export function FiguresPage({ project, run, go }: PageProps) {
                     </td>
                     <td data-label={t("figures.from")}>
                       {maybe(`figures.from.${n.from}`)}
-                      {n.own && <> <button type="button" className="quiet" onClick={() => void ratio(n.id)(null)}>{t("figures.usual")}</button></>}
+                      {n.own && <> <button type="button" className="quiet" onClick={() => change(ratio(n.id)(null))}>{t("figures.usual")}</button></>}
                     </td>
                   </tr>
                 ))}

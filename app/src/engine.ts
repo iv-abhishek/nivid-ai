@@ -40,6 +40,7 @@ export interface Project {
     routes: Route[]; suggested: string | null; chosen: string | null; reset: boolean;
     types: { id: string; label: string; method: string; reason: string }[]; type: string | null;
     documents: { id: string; label: string; note: string | null }[]; findings: Finding[]; notes: string[];
+    conflicts: { row: string; against: string }[];
   };
   modules: { id: string; label: string; on: boolean }[];
   items: Item[];
@@ -81,4 +82,6 @@ export async function settled(): Promise<void> {
     seen = last;
     await seen;
   } while (seen !== last);
+  // The fields hear of their own answer just after that.
+  await new Promise((done) => setTimeout(done));
 }

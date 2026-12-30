@@ -109,6 +109,8 @@ impl Desk {
                     officers.into()
                 }
                 "name" | "rule_set" => json!(value.as_str().unwrap_or_default().trim()),
+                // One of the two alone gets a message of its own.
+                "gfr_adoption" if value.is_object() => json!({"document": value["document"].as_str().unwrap_or_default().trim(), "date": value["date"].as_str().unwrap_or_default().trim()}),
                 _ => tidy(value.clone()),
             };
         }

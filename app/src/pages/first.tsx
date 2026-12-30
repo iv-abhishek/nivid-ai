@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { type Start, ask } from "../engine";
-import { Notice, said } from "../parts";
+import { Notice, said, Title } from "../parts";
 import { t } from "../text";
 
 /** Until the storage is open: the first start, the recovery code, or why it cannot be opened. */
@@ -9,7 +9,7 @@ export function FirstStart({ start, onChange, onAgain }: { start: Start; onChang
   if (start.state === "broken") {
     return (
       <>
-        <h1>{t("broken.title")}</h1>
+        <Title key="1">{t("broken.title")}</Title>
         <Notice kind="error">{start.message}</Notice>
         <p>{t("broken.safe")}</p>
         <p className="path">{start.folder}</p>
@@ -38,7 +38,7 @@ function New({ again, onChange }: { again: boolean; onChange: (s: Start) => void
   if (!made) {
     return (
       <>
-        <h1>{t("first.title")}</h1>
+        <Title key="2">{t("first.title")}</Title>
         {again && <Notice>{t("first.again")}</Notice>}
         <h2>{t("first.what")}</h2>
         <ul>
@@ -57,21 +57,24 @@ function New({ again, onChange }: { again: boolean; onChange: (s: Start) => void
   if (!written) {
     return (
       <>
-        <h1>{t("first.code")}</h1>
+        <Title key="3">{t("first.code")}</Title>
         <p>{t("first.write")}</p>
         <ol className="code">{made.code.split("-").map((part, n) => <li key={n}>{part}</li>)}</ol>
-        <button type="button" className="main" onClick={() => setWritten(true)}>{t("first.written")}</button>
+        <div className="row">
+          <button type="button" className="main" onClick={() => setWritten(true)}>{t("first.written")}</button>
+          <button type="button" onClick={() => window.print()}>{t("first.print")}</button>
+        </div>
       </>
     );
   }
   return (
     <form onSubmit={confirm}>
-      <h1>{t("first.code")}</h1>
+      <Title key="4">{t("first.code")}</Title>
       <p>{t("first.check")}</p>
       {made.ask.map((part, n) => (
         <div className="field" key={part}>
           <label htmlFor={`part${n}`}>{t("first.part", { n: part })}</label>
-          <input id={`part${n}`} autoFocus={n === 0} autoComplete="off" spellCheck={false} className="code-part" value={typed[n]} onChange={(e) => setTyped(typed.map((x, i) => (i === n ? e.target.value : x)))} />
+          <input id={`part${n}`} autoComplete="off" spellCheck={false} className="code-part" value={typed[n]} onChange={(e) => setTyped(typed.map((x, i) => (i === n ? e.target.value : x)))} />
         </div>
       ))}
       {error && <Notice kind="error">{error}</Notice>}
@@ -92,7 +95,7 @@ function Locked({ onChange }: { onChange: (s: Start) => void }) {
   };
   return (
     <form onSubmit={open}>
-      <h1>{t("locked.title")}</h1>
+      <Title key="5">{t("locked.title")}</Title>
       <p>{t("locked.text")}</p>
       <div className="field">
         <label htmlFor="code">{t("locked.code")}</label>

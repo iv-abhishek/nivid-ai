@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import type { PageProps } from "../app";
 import { type Compare, type Item, type Library, type Line, type Row, ask } from "../engine";
-import { Check, Confirm, Input, Notice, said } from "../parts";
+import { Check, Confirm, Input, Notice, said, Title, toTitle } from "../parts";
 import { t } from "../text";
 
 interface Form { old: string | null; name: string; quantity: string; library: string; unit: string; confirmed: boolean; lines: Line[]; rows: Row[] }
@@ -19,7 +19,7 @@ export function ItemsPage(props: PageProps) {
   if (form && library) return <ItemForm {...props} start={form} library={library} done={() => { props.unsaved(false); setForm(null); }} />;
   return (
     <>
-      <h1>{t("items.title")}</h1>
+      <Title>{t("items.title")}</Title>
       <p>{t("items.intro")}</p>
       {error && <Notice kind="error">{error}</Notice>}
       {project.items.length === 0 && <p>{t("items.none")}</p>}
@@ -43,7 +43,7 @@ export function ItemsPage(props: PageProps) {
       </div>
       {gone !== null && (
         <Confirm title={t("items.remove.title")} text={t("items.remove.text", { name: gone })} yes={t("remove")} onNo={() => setGone(null)}
-          onYes={() => { setGone(null); run("remove_item", { name: gone }).catch((e: unknown) => setError(said(e))); }} />
+          onYes={() => { setGone(null); run("remove_item", { name: gone }).then(toTitle).catch((e: unknown) => setError(said(e))); }} />
       )}
     </>
   );
@@ -72,7 +72,7 @@ function ItemForm({ start, library, run, unsaved, done }: PageProps & { start: F
   };
   return (
     <form onSubmit={save}>
-      <h1>{form.old === null ? t("items.add") : t("items.edit")}</h1>
+      <Title>{form.old === null ? t("items.add") : t("items.edit")}</Title>
       <section className="card">
         <div className="field">
           <label htmlFor="library">{t("items.library")}</label>

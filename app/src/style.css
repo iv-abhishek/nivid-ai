@@ -11,7 +11,7 @@ p { margin: 0 0 .6rem; }
 ul, ol { margin: 0 0 .75rem; padding-left: 1.4rem; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid #b45f00; outline-offset: 2px; }
-main:focus { outline: none; }
+h1:focus { outline: none; }
 
 header { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; align-items: center; padding: .6rem 1.25rem; background: var(--main); color: #fff; }
 .brand { font-size: 1.1rem; }
@@ -136,3 +136,6 @@ dialog .row { justify-content: flex-end; margin: 1rem 0 0; }
 }
 #root { container: shell / inline-size; }
 @media (forced-colors: active) { nav button[aria-current] { border-color: Highlight; } }
+
+/* Only the recovery code is ever printed from here. */
+@media print { header, nav, button { display: none !important; } }

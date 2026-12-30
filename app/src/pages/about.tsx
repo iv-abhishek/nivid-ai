@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type About, ask } from "../engine";
-import { Notice, said } from "../parts";
+import { Notice, said, Title } from "../parts";
 import { t } from "../text";
 
 export function AboutPage() {
@@ -14,7 +14,7 @@ export function AboutPage() {
   };
   return (
     <>
-      <h1>{t("about.title")}</h1>
+      <Title>{t("about.title")}</Title>
       {error && <Notice kind="error">{error}</Notice>}
       {about && (
         <>

@@ -3,7 +3,8 @@
 use super::project::{Made, shown};
 use super::{Desk, NO_PROJECT};
 use crate::draft::{Slot, Takes, plain};
-use crate::{Draft, IntakeResult, Origin, Profile, Project, Unit, check_figures, check_terms, compute, figures_map, money, securities, tier, undecided};
+use crate::terms::citation;
+use crate::{Draft, Intake, IntakeResult, Origin, Profile, Project, Unit, check_figures, check_terms, compute, figures_map, money, intake, securities, tier, undecided};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -36,7 +37,11 @@ impl Desk {
             Ok(m) => (m, asked.as_ref().err().cloned()),
             Err(e) => (Made { draft: None, notes: Vec::new() }, Some(e)),
         };
-        let asked = asked.unwrap_or_default();
+        // Without a route, the department plays no part. So the questions stay there to correct.
+        let asked = asked.unwrap_or_else(|_| {
+            let r = intake(&self.data, &Intake { on_gem: None, ..a.clone() }).unwrap_or_default();
+            IntakeResult { missing: Vec::new(), ..r }
+        });
         let draft = made.draft.as_ref();
         let profile = self.department()?.map(|d| d.profile);
         let on: BTreeSet<String> = serde_json::from_value(value["modules"].clone()).unwrap_or_default();
@@ -97,6 +102,12 @@ impl Desk {
         })
     }
 
+    /// The documents behind the rows of a rule value: "ROW-01, ROW-02".
+    fn sources(&self, rows: &str) -> Option<String> {
+        let found: Vec<String> = rows.split(", ").filter_map(|id| self.data.terms.rows.iter().find(|r| r.id == id)).filter_map(citation).collect();
+        Some(found.join("; ")).filter(|s| !s.is_empty())
+    }
+
     /// One blank, with what a page needs to ask for it.
     fn field(&self, slot: &Slot, takes: Takes, value: Value, profile: Option<&Profile>) -> Value {
         json!({
@@ -150,7 +161,13 @@ impl Desk {
             f["shown"] = json!(x.value);
             f["origin"] = json!(x.origin);
             f["verified"] = json!(x.verified);
-            f["source"] = json!(if x.verified { x.detail.as_deref() } else { Some(NOT_VERIFIED) });
+            f["source"] = match x.origin {
+                _ if !x.verified => json!(NOT_VERIFIED),
+                Origin::Rule => json!(self.sources(x.detail.as_deref().unwrap_or_default())),
+                // The name of a formula says nothing to an officer.
+                Origin::Formula => Value::Null,
+                _ => json!(x.detail),
+            };
             filled.push(f);
         }
         let mut optional = Vec::new();

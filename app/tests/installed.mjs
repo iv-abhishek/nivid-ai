@@ -2,12 +2,13 @@
 // the debugging port of WebView2, which is open only for this test.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import * as flow from "./flow.mjs";
 
-const [exe, work] = process.argv.slice(2);
+/** The app, a folder for this test, and the folder where Windows keeps the data of apps. */
+const [exe, work, local] = process.argv.slice(2);
 const PORT = 9333;
 const pictures = join(work, "pictures");
 mkdirSync(pictures, { recursive: true });
@@ -32,6 +33,27 @@ async function start() {
   page.on("request", (r) => asked.push(r.url()));
   return { app, page, browser, asked };
 }
+/** Connections of the app and of the browser part, which runs beside it, to anywhere but this computer. */
+function noInternet() {
+  const lines = shell(`$ids = @(${one.app.pid}) + @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue | ForEach-Object Id); Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -in $ids -and $_.RemoteAddress -notin '127.0.0.1','::1','0.0.0.0','::' } | ForEach-Object { "$($_.RemoteAddress) $($_.State)" }`);
+  assert.equal(lines, "", "the app has a connection to the internet");
+}
+/** Nothing that was typed stands readable in the folders of the app. */
+function nothingReadable(words) {
+  const folders = [join(local, "com.kennisor.nivid"), join(local, "Nivid storage")];
+  assert.ok(existsSync(folders[1]), "the storage is not where it should be");
+  let seen = 0;
+  for (const folder of folders.filter((f) => existsSync(f))) {
+    for (const f of readdirSync(folder, { recursive: true, withFileTypes: true }).filter((x) => x.isFile())) {
+      const path = join(f.parentPath, f.name);
+      const bytes = readFileSync(path);
+      seen += 1;
+      for (const w of words) for (const how of ["utf8", "utf16le"]) assert.ok(!bytes.includes(Buffer.from(w, how)), `${path} holds what was typed`);
+    }
+  }
+  assert.ok(seen > 3);
+}
+const WINDOW = `Add-Type -Namespace N -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);';`;
 /** As if the officer clicks on the cross of the window. */
 async function close({ app, browser }) {
   const ended = app.exitCode === null ? new Promise((done) => app.once("exit", done)) : null;
@@ -44,6 +66,7 @@ let one = await start();
 try {
   const look = (name) => one.page.screenshot({ path: join(pictures, `${name}.png`) });
   const code = await flow.firstStart(one.page, look);
+  noInternet();
   step("first start, with the keyboard alone");
   await flow.department(one.page, look);
   await flow.project(one.page, flow.TITLE, look);
@@ -64,12 +87,16 @@ try {
   await look("16 saved");
   step("the Word file, through the window of Windows");
 
+  const handle = shell(`(Get-Process -Id ${one.app.pid}).MainWindowHandle`);
+  const small = () => shell(`${WINDOW} [N.W]::IsIconic([IntPtr]${handle})`) === "True";
+  shell(`${WINDOW} [N.W]::ShowWindow([IntPtr]${handle}, 6) | Out-Null`);
+  assert.ok(small());
   const second = spawn(exe, [], { stdio: "ignore" });
   await until("the end of the second start", () => second.exitCode !== null);
+  await until("the first window", () => !small());
   step("a second start only shows the first window");
 
-  const lines = shell(`Get-NetTCPConnection -OwningProcess ${one.app.pid} -ErrorAction SilentlyContinue | Where-Object { $_.RemoteAddress -notin '127.0.0.1','::1','0.0.0.0','::' } | ForEach-Object { $_.RemoteAddress }`);
-  assert.equal(lines, "", "the app has a connection to the internet");
+  noInternet();
   assert.deepEqual(one.asked.filter((u) => !/^(https?:\/\/(tauri|ipc)\.localhost|data:)/.test(u)), []);
   step("no call to the internet");
 
@@ -81,8 +108,10 @@ try {
   await flow.heading(one.page, "Projects");
   await one.page.getByRole("button", { name: "Open", exact: true }).click();
   assert.equal(await one.page.getByLabel("What do you need?").inputValue(), "Typed at the last moment");
-  assert.ok(!(await one.page.content()).includes(code));
+  const shown = await one.page.content();
+  assert.ok(!code.split("-").some((part) => shown.includes(part)));
   await close(one);
+  nothingReadable([code, code.replaceAll("-", ""), ...code.match(/.{9}/g), "Department of Examples", "1 Example Road", "onerror=alert", "Typed at the last moment"]);
   step("closed and started again: the last answer is there");
 } catch (e) {
   await one.page.screenshot({ path: join(pictures, "99 failed.png") }).catch(() => {});

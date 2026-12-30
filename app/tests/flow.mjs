@@ -37,7 +37,9 @@ export async function answer(page, question, value) {
       await field.blur();
     }
   }
-  await page.locator(".field", { hasText: question }).getByText("Saved.").first().waitFor();
+  const field = page.locator(".field", { hasText: question });
+  await field.locator(".state").getByText("Saved.", { exact: true }).waitFor();
+  assert.equal(await field.getByRole("alert").count(), 0, `${question} was refused`);
 }
 
 /** The first start with the keyboard alone. Gives the recovery code. */
@@ -51,15 +53,16 @@ export async function firstStart(page, look = async () => {}) {
   const code = parts.map((p) => p.trim().split(/\s+/).pop());
   assert.equal(code.length, 8);
   // The picture shows no real code.
+  await page.locator(".code li").evaluateAll((all) => all.forEach((li) => (li.lastChild.data = "ABCD")));
   await look("02 recovery code");
   await tabTo(page, "I have written it down");
   await page.keyboard.press("Enter");
+  await look("03 confirm the code");
   for (const field of await page.locator("input.code-part").all()) {
     const n = Number((await field.evaluate((e) => e.labels[0].textContent)).match(/\d/)[0]);
     await field.focus();
     await page.keyboard.type(code[n - 1]);
   }
-  await look("03 confirm the code");
   await page.keyboard.press("Enter");
   await heading(page, "Projects");
   return code.join("-");
@@ -73,23 +76,23 @@ export async function tabTo(page, name) {
   assert.fail(`the keyboard does not reach '${name}'`);
 }
 
-export async function department(page, look = async () => {}) {
+export async function department(page, look = async () => {}, type = "Government department") {
   await go(page, "Department");
   await heading(page, "Department");
   await page.getByLabel("Name of the department or body").fill("Department of Examples");
   await page.getByLabel("Whose purchase rules apply?").selectOption({ label: "Central Government" });
-  await page.getByLabel("Type of buyer").selectOption({ label: "Government department" });
+  await page.getByLabel("Type of buyer").selectOption({ label: type });
   await page.getByLabel("Address").fill("1 Example Road, Example Town");
   await page.getByRole("button", { name: "Add an officer" }).click();
   await page.getByLabel("Designation", { exact: true }).fill("Director");
   await page.getByLabel("Signs the document").check();
   await page.getByRole("button", { name: "Save the department" }).click();
-  await page.getByText("Saved.").waitFor();
+  await page.locator(".notice.good").getByText("Saved.", { exact: true }).waitFor();
   await look("05 department");
 }
 
-export async function project(page, title = TITLE, look = async () => {}) {
-  await go(page, "Projects");
+export async function project(page, title = TITLE, look = async () => {}, more = []) {
+  if (!(await page.getByRole("heading", { level: 1, name: "Projects" }).count())) await go(page, "Projects");
   await page.getByLabel("Title of the purchase").fill(title);
   await look("04 projects");
   await page.getByRole("button", { name: "Start the project" }).click();
@@ -98,6 +101,7 @@ export async function project(page, title = TITLE, look = async () => {}) {
   await page.getByRole("heading", { level: 2, name: title, exact: true }).waitFor();
   await answer(page, "What do you need?", "Office chairs for a training hall");
   await answer(page, "What kind of need is it?", "Goods");
+  for (const [question, value] of more) await answer(page, question, value);
   await answer(page, "On what date will the purchase or bid start?", "2026-12-30");
   await answer(page, "How many do you need?", "1,200");
   await answer(page, "What is the estimated value, in Rs. crore, with all taxes?", "0.9");

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { PageProps } from "../app";
 import { type Finding, ask, call } from "../engine";
-import { Findings, Notes, Notice, said } from "../parts";
+import { Findings, Notes, Notice, said, Title } from "../parts";
 import { t } from "../text";
 
 export function DraftPage({ project }: PageProps) {
@@ -13,7 +13,7 @@ export function DraftPage({ project }: PageProps) {
   useEffect(() => {
     if (can) ask<typeof found>("check").then(setFound).catch((e: unknown) => setError(said(e)));
   }, [can]);
-  if (!can) return <><h1>{t("draft.title")}</h1><Notice>{t("draft.wait")}</Notice></>;
+  if (!can) return <><Title>{t("draft.title")}</Title><Notice>{t("draft.wait")}</Notice></>;
   const save = () => {
     setBusy(true);
     setError(null);
@@ -21,7 +21,7 @@ export function DraftPage({ project }: PageProps) {
   };
   return (
     <>
-      <h1>{t("draft.title")}</h1>
+      <Title>{t("draft.title")}</Title>
       <p>{t("draft.intro")}</p>
       <div className="row"><button type="button" className="main" disabled={busy} onClick={save}>{t("draft.save")}</button></div>
       {busy && <p role="status">{t("draft.saving")}</p>}

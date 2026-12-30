@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Department, type Officer, type Profile, ask, call } from "../engine";
-import { Check, Findings, Input, Notes, Notice, said } from "../parts";
+import { Check, Findings, Input, Notes, Notice, said, Title } from "../parts";
 import { t } from "../text";
 
 const EMPTY: Profile = {
@@ -38,7 +38,7 @@ export function DepartmentPage({ unsaved }: { unsaved: (is: boolean) => void }) 
   const over = form.under_state_department;
   return (
     <>
-      <h1>{t("department.title")}</h1>
+      <Title>{t("department.title")}</Title>
       <p>{t("department.intro")}</p>
       {known.others > 0 && <Notice>{t("department.others", { n: known.others })}</Notice>}
       <form onSubmit={save}>
@@ -47,7 +47,7 @@ export function DepartmentPage({ unsaved }: { unsaved: (is: boolean) => void }) 
           {text("name")}
           <Input label={t("department.rule_set")} value={form.rule_set} choices={known.rule_sets} onChange={(v) => set({ rule_set: v })} />
           <Input label={t("department.entity_type")} value={form.entity_type} choices={known.entity_types} onChange={(v) => set({ entity_type: v })} />
-          <Input label={t("department.under_state_department")} value={over === null ? null : over ? "yes" : "no"} choices={[{ id: "yes", label: t("yes") }, { id: "no", label: t("no") }]} onChange={(v) => set({ under_state_department: v === "" ? null : v === "yes" })} />
+          <Input label={t("department.under_state_department")} value={over === null ? null : over ? "yes" : "no"} choices={[{ id: "yes", label: t("yes") }, { id: "no", label: t("no") }]} onChange={(v) => set({ under_state_department: v === "" ? null : v === "yes", ...(v === "yes" ? {} : { state_department: null }) })} />
           {over && text("state_department")}
           <Input label={t("department.gfr_document")} value={form.gfr_adoption?.document ?? ""} onChange={(document) => order({ document })} />
           {form.gfr_adoption && <Input label={t("department.gfr_date")} date value={form.gfr_adoption.date} onChange={(date) => order({ date })} />}

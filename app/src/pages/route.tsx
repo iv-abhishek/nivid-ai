@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { PageProps } from "../app";
 import type { Route } from "../engine";
-import { Check, Findings, Notes, Notice, said } from "../parts";
+import { Check, Findings, Notes, Notice, said, Title } from "../parts";
 import { maybe, t } from "../text";
 
 export function RoutePage({ project, run, go }: PageProps) {
@@ -11,14 +11,14 @@ export function RoutePage({ project, run, go }: PageProps) {
   const possible = (r: Route) => r.status !== "not_allowed";
   // Those that can be chosen first. Their order is that of the engine.
   const routes = [...route.routes.filter(possible), ...route.routes.filter((r) => !possible(r))];
-  const on = modules.filter((m) => m.on).map((m) => m.id);
   return (
     <>
-      <h1>{t("route.title")}</h1>
+      <Title>{t("route.title")}</Title>
       {route.routes.length === 0 && <Notice>{t("route.none")}</Notice>}
       {route.reset && <Notice>{t("route.reset")}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       <Notes list={route.notes} />
+      {route.conflicts.map((c) => <Notice key={`${c.row} ${c.against}`}>{t("route.conflict", c)}</Notice>)}
       <ul className="cards">
         {routes.map((r) => (
           <li key={r.id} className={`card ${r.id === route.chosen ? "chosen" : ""}`}>
@@ -61,7 +61,7 @@ export function RoutePage({ project, run, go }: PageProps) {
         <fieldset className="card">
           <legend>{t("route.modules")}</legend>
           <p className="small">{t("route.modules.help")}</p>
-          {modules.map((m) => <Check key={m.id} label={m.label} value={m.on} onChange={(is) => change("set_modules", { ids: is ? [...on, m.id] : on.filter((x) => x !== m.id) })} />)}
+          {modules.map((m) => <Check key={m.id} label={m.label} value={m.on} onChange={(is) => change("set_module", { id: m.id, on: is })} />)}
         </fieldset>
       )}
       {route.documents.length > 0 && (

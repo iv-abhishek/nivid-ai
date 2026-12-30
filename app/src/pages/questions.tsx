@@ -1,5 +1,5 @@
 import type { PageProps } from "../app";
-import { Field, Notice } from "../parts";
+import { Field, Notice, Title } from "../parts";
 import { t } from "../text";
 
 /** Which questions stand together. One that is in no group stands in the last. */
@@ -16,7 +16,7 @@ const groupOf = (id: string): Group => NAMES.find((g) => (GROUPS[g] as readonly 
 export function QuestionsPage({ project, run, go }: PageProps) {
   return (
     <>
-      <h1>{t("questions.title")}</h1>
+      <Title>{t("questions.title")}</Title>
       <p>{t("questions.intro")}</p>
       {project.route.reset && <Notice>{t("route.reset")}</Notice>}
       {NAMES.map((g) => {

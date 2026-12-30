@@ -513,3 +513,82 @@ fn the_about_page_has_the_dates_and_every_licence_text() {
     }
     assert!(ask(&mut d, "licence", json!({"name": "../data/terms"})).is_err());
 }
+
+// The findings of the first review.
+#[test]
+fn a_department_that_disagrees_with_the_project_never_locks_it() {
+    let f = Folder::new("disagree");
+    for (rule_set, entity) in [("central", "psu"), ("up", "department"), ("up", "psu")] {
+        let mut d = ready(&f.0.join(format!("{rule_set} {entity}")));
+        ok(&mut d, "new_project", json!({"title": "Chairs"}));
+        for (question, value) in ANSWERS {
+            ok(&mut d, "answer", json!({"question": question, "value": value}));
+        }
+        let saved = ask(&mut d, "save_department", json!({"profile": {"name": "Department of Examples", "rule_set": rule_set, "entity_type": entity}}));
+        assert!(saved.is_ok(), "{saved:?}");
+        let p = ok(&mut d, "project", json!(null));
+        assert!(!p["problem"].is_null(), "{rule_set} {entity}");
+        let asked: Vec<&str> = p["questions"].as_array().unwrap().iter().map(|q| q["id"].as_str().unwrap()).collect();
+        assert!(asked.contains(&"rule_set") && asked.contains(&"entity_type") && asked.contains(&"what"), "{asked:?}");
+        // Another answer still works, and a wrong one is still refused.
+        ok(&mut d, "answer", json!({"question": "quantity", "value": "900"}));
+        assert!(ask(&mut d, "answer", json!({"question": "date", "value": "2026-02-31"})).is_err());
+        ok(&mut d, "answer", json!({"question": "rule_set", "value": rule_set}));
+        let p = ok(&mut d, "answer", json!({"question": "entity_type", "value": entity}));
+        assert!(p["problem"].is_null(), "{}", p["problem"]);
+        assert!(!p["route"]["routes"].as_array().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_project_from_the_command_line_keeps_its_route_until_the_questions_give_one() {
+    let f = Folder::new("from-cli");
+    let mut d = ready(&f.store());
+    let id = answered(&mut d);
+    drop(d);
+    // As the command line saves it: without the answers of the first questions.
+    let mut s = Storage::open(&f.store(), &Account(7)).unwrap();
+    let mut value = s.project(&id).unwrap();
+    value.as_object_mut().unwrap().remove("intake");
+    s.save_project(Some(&id), &value).unwrap();
+    drop(s);
+    let mut d = desk_of(&f.store(), 7);
+    assert_eq!(ok(&mut d, "open_project", json!({"id": id}))["can_draft"], true);
+    let p = ok(&mut d, "answer", json!({"question": "what", "value": "Chairs for the hall"}));
+    assert_eq!(p["can_draft"], true);
+    assert!(!p["figures"].is_null());
+}
+
+#[test]
+fn half_an_adopting_order_gets_its_own_message() {
+    let f = Folder::new("order");
+    let mut d = ready(&f.store());
+    for (document, date, word) in [("Order 12", "", "date"), ("", "2026-04-01", "document")] {
+        let e = ask(&mut d, "save_department", json!({"profile": {"name": "A", "rule_set": "central", "gfr_adoption": {"document": document, "date": date}}})).unwrap_err();
+        assert!(e.contains(word), "{e}");
+    }
+}
+
+#[test]
+fn a_blank_never_shows_the_name_of_a_formula_or_a_row() {
+    let f = Folder::new("names");
+    let mut d = ready(&f.store());
+    answered(&mut d);
+    let p = ok(&mut d, "project", json!(null));
+    for x in p["blanks"]["filled"].as_array().unwrap() {
+        let source = x["source"].as_str().unwrap_or_default();
+        assert!(!source.contains('_') && (x["origin"] != "formula" || x["verified"] == false || source.is_empty()), "{x}");
+    }
+}
+
+#[test]
+fn a_part_of_the_document_is_changed_alone() {
+    let f = Folder::new("parts");
+    let mut d = ready(&f.store());
+    answered(&mut d);
+    ok(&mut d, "set_module", json!({"id": "training", "on": true}));
+    let p = ok(&mut d, "set_module", json!({"id": "installation", "on": false}));
+    let on: Vec<&Value> = p["modules"].as_array().unwrap().iter().filter(|m| m["on"] == true).map(|m| &m["id"]).collect();
+    assert_eq!(on, ["training"]);
+    assert!(ask(&mut d, "set_module", json!({"id": "nothing", "on": true})).is_err());
+}

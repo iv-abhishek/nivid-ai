@@ -2,7 +2,7 @@
 
 use super::{Desk, NO_PROJECT};
 use crate::draft::{Slot, Takes};
-use crate::{Applied, Channel, Draft, Finding, Intake, IntakeResult, Project, draft, files, intake, read_project, storage, with_usual, word};
+use crate::{Applied, Channel, Draft, Finding, Intake, IntakeResult, Profile, Project, draft, files, intake, read_project, storage, with_usual, word};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -165,7 +165,10 @@ impl Desk {
     }
 
     pub(super) fn made(&self, value: &Value) -> Result<Made, String> {
-        let who = self.department()?.map(|d| d.profile);
+        self.made_for(value, self.department()?.map(|d| d.profile))
+    }
+
+    fn made_for(&self, value: &Value, who: Option<Profile>) -> Result<Made, String> {
         let read = read_project(&self.data, &self.templates, value, who.as_ref()).map_err(|_| "The project has an answer that Nivid cannot read.")?;
         let Some(p) = read.project else { return Ok(Made { draft: None, notes: Vec::new() }) };
         let Applied { project, notes } = match &who {
@@ -179,8 +182,14 @@ impl Desk {
     /// stop the officer from giving other answers.
     pub(super) fn checked(&mut self, value: Value, reset: bool) -> Result<Value, String> {
         if let Err(e) = self.made(&value) {
-            let before = self.made(self.value()?).err();
-            if before.as_ref() != Some(&e) {
+            let before = self.value()?;
+            if self.made(before).is_ok() {
+                return Err(e);
+            }
+            // The project and the department already disagreed. The answer itself must still be right.
+            if let Err(e) = self.made_for(&value, None)
+                && self.made_for(before, None).is_ok()
+            {
                 return Err(e);
             }
         }
@@ -216,26 +225,39 @@ impl Desk {
     fn follow(&self, value: &mut Value, kept: Value) -> Result<bool, String> {
         let mut a: Intake = serde_json::from_value(kept).map_err(|_| "Choose one of the answers.")?;
         let mut reset = false;
+        let before = self.intake_of(self.value()?);
+        let known = self.asked(&before);
+        let without = Intake { route: None, ..a.clone() };
         let r = match self.asked(&a) {
-            Err(e) if a.route.is_some() => {
-                let before = self.intake_of(self.value()?).route;
-                let without = Intake { route: None, ..a.clone() };
-                let r = self.asked(&without)?;
+            Ok(r) => r,
+            Err(e) => match self.asked(&without) {
                 // The route itself was the answer, and it is not one of the routes.
-                if before != a.route {
-                    return Err(e);
+                Ok(_) if before.route != a.route => return Err(e),
+                Ok(r) => {
+                    (a, reset) = (without, true);
+                    r
                 }
-                (a, reset) = (without, true);
-                r
-            }
-            other => other?,
+                Err(e) if known.is_ok() => return Err(e),
+                // The answers and the department already disagreed. The officer can correct them one
+                // by one, and the answer itself must still be right.
+                Err(_) => {
+                    if let Err(e) = intake(&self.data, &a)
+                        && intake(&self.data, &before).is_ok()
+                    {
+                        return Err(e);
+                    }
+                    IntakeResult::default()
+                }
+            },
         };
         let all = json!(a);
         for (pointer, name) in SHARED {
             put(value, pointer, all[name].clone());
         }
         let next = json!(r.project);
-        for pointer in OF_ROUTE {
+        // Without a route now and before, these fields come from the command line, or wait.
+        let waits = r.project.is_none() && !known.is_ok_and(|k| k.project.is_some());
+        for pointer in OF_ROUTE.into_iter().filter(|_| !waits) {
             put(value, pointer, next.pointer(pointer).filter(|v| **v != json!(false) && **v != json!([])).cloned().unwrap_or(Value::Null));
         }
         let kind = value["document"]["type"].as_str();
@@ -273,12 +295,17 @@ impl Desk {
         self.checked(value, false)
     }
 
-    pub(super) fn set_modules(&mut self, ids: &[String]) -> Result<Value, String> {
-        if ids.iter().any(|id| !self.data.module_ids.contains(id)) {
+    pub(super) fn set_module(&mut self, id: &str, on: bool) -> Result<Value, String> {
+        if !self.data.modules.iter().any(|m| m.id == id) {
             return Err("Choose one of the parts.".into());
         }
         let mut value = self.value()?.clone();
-        value["modules"] = json!(ids);
+        let mut now: Vec<String> = serde_json::from_value(value["modules"].clone()).unwrap_or_default();
+        now.retain(|m| m != id);
+        if on {
+            now.push(id.into());
+        }
+        value["modules"] = json!(now);
         self.checked(value, false)
     }
 
@@ -363,7 +390,11 @@ impl Desk {
     pub fn save_word(&mut self, to: &Path, replace: bool) -> Result<Value, String> {
         let id = self.open.as_ref().ok_or(NO_PROJECT)?.id.clone();
         let (r, _) = self.copy()?;
-        let before = if replace { std::fs::read(to).ok() } else { None };
+        let before = match std::fs::read(to) {
+            Ok(old) if replace => Some(old),
+            Err(e) if replace && e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{} cannot be read, so it is not replaced. Give another name. Nothing was changed.", to.display())),
+            _ => None,
+        };
         files::write_whole(to, &r.file, replace)?;
         let kept = storage::marks(to, &r.file).and_then(|m| self.storage()?.save_record(&m, &r.record, Some(&id)));
         if let Err(e) = kept {
