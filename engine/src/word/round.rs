@@ -101,6 +101,16 @@ impl Record {
         serde_json::from_value(v).map_err(bad)
     }
 
+    /// Whether this can be the file that was reviewed, with changes. Another document has other
+    /// paragraphs, and must not get the points of this one.
+    pub fn fits(&self, file: &[u8]) -> Result<bool, String> {
+        let doc = Document::read(file)?;
+        let text = plain(doc.text());
+        let about: HashSet<String> = self.points.iter().filter(|p| !p.status.is_settled()).map(|p| plain(&p.around)).filter(|a| !a.is_empty()).collect();
+        let there = about.iter().filter(|a| text.contains(a.as_str())).count();
+        Ok(there * 2 >= about.len())
+    }
+
     /// The title of the project that the review knew.
     pub(crate) fn project(&self) -> Option<&serde_json::Value> {
         self.project.as_ref()

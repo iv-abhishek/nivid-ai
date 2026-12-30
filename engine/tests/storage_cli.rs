@@ -1,6 +1,6 @@
 //! TASK-016: the storage from the command line, and reviews that keep their record in it.
 use serde_json::json;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -211,7 +211,47 @@ fn a_profile_with_a_logo_can_be_taken_out_and_saved_again() {
     std::fs::create_dir(d.dir.join("to")).unwrap();
     d.ok(&["--store", "s", "store", "open", &id, "--out", "to/w.json"], &[]);
     d.ok(&["--store", "s", "store", "save", "to/w.json", "--profile"], &[]);
+    // The name comes from the file that the officer chose, not from the profile.
+    assert!(d.dir.join("to/w logo.png").exists() && !d.dir.join("to/l.png").exists());
     // The logo is there already: nothing is written, not even the profile.
+    std::fs::write(d.dir.join("to/other logo.png"), "mine").unwrap();
     assert_eq!(d.run(&["--store", "s", "store", "open", &id, "--out", "to/other.json"], &[]).0, 2);
     assert!(!d.dir.join("to/other.json").exists());
+}
+
+#[test]
+fn another_document_at_the_same_place_does_not_get_the_old_record() {
+    let d = Desk::new("place");
+    d.ok(&["--store", "s", "draft", "p.json", "--word", "x.docx"], &[]);
+    d.ok(&["--store", "s", "publish", "x.docx", "--final-draft", "--out", "f.docx"], &[]);
+    let own = d.ok(&["--store", "s", "summary", "f.docx", "--out", "s1.docx"], &[]);
+    assert!(!own.contains("[note] Another") && !own.contains("no record"), "{own}");
+    let change = |edit: &dyn Fn(String) -> String| {
+        let file = d.dir.join("f.docx");
+        let mut from = zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(&file).unwrap())).unwrap();
+        let mut to = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for i in 0..from.len() {
+            let mut part = from.by_index(i).unwrap();
+            let name = part.name().unwrap().into_owned();
+            let mut raw = Vec::new();
+            part.read_to_end(&mut raw).unwrap();
+            if name == "word/document.xml" {
+                raw = edit(String::from_utf8(raw).unwrap()).into_bytes();
+            }
+            to.start_file(name.as_str(), zip::write::SimpleFileOptions::default()).unwrap();
+            to.write_all(&raw).unwrap();
+        }
+        std::fs::write(file, to.finish().unwrap().into_inner()).unwrap();
+    };
+    // The officer adds a line: it is still the same document.
+    change(&|xml| xml.replacen("<w:p>", "<w:p><w:r><w:t>One more line.</w:t></w:r></w:p><w:p>", 1));
+    let text = d.ok(&["--store", "s", "summary", "f.docx", "--out", "s2.docx"], &[]);
+    assert!(text.contains("was changed after Nivid made it") && !text.contains("no record"), "{text}");
+    // Another document.
+    change(&|xml| {
+        let (start, end) = (xml.find("<w:body>").unwrap() + 8, xml.find("</w:body>").unwrap());
+        format!("{}<w:p><w:r><w:t>Supply of garden tools for the office.</w:t></w:r></w:p>{}", &xml[..start], &xml[end..])
+    });
+    let text = d.ok(&["--store", "s", "summary", "f.docx", "--out", "s3.docx"], &[]);
+    assert!(text.contains("Another document was at this place") && text.contains("no record"), "{text}");
 }

@@ -1,6 +1,6 @@
 # TASK-016 — Encrypted storage
 
-**Status: building, 30.12.2026.**
+**Status: built, waiting for the owner's review, 30.12.2026.** See the [report](../reports/encrypted-storage-2026-12-30.md).
 
 **Goal:** real projects can be saved on the computer, and a copied or stolen file tells nobody anything. TASK-005 and TASK-006 put this before any real project.
 
@@ -63,7 +63,7 @@ Passwords and codes are typed when asked. They are never an argument, because ot
 | 2 | Search the storage file and all files beside it, while open and after closing, for the title, budget, department and an officer's name | Nothing is found |
 | 3 | Open the file with a normal SQLite program | Refused |
 | 4 | Another key, or one byte of the file changed | Refused with a clear message. Nothing is overwritten |
-| 5 | The key of another Windows account | Refused (tested on Windows) |
+| 5 | The key of another Windows account | Refused (tested with a stand-in for the account; a real second Windows account is not tested) |
 | 6 | The right recovery code | Opens, and the key is protected for the new account |
 | 7 | A wrong recovery code | Refused. The message does not say how close it was |
 | 8 | The program stops in the middle of a save | The state before it is there |
@@ -86,6 +86,8 @@ Passwords and codes are typed when asked. They are never an argument, because ot
 - Whoever is signed in to the Windows account can open the storage. That is decision 1.
 - A final draft carries no mark of Nivid. If it is moved and also changed, its record is not found, and Nivid says so. After a restore, the same holds for one that was only changed, because backups do not hold places.
 - Keys and texts are in the memory of the computer while Nivid runs. BitLocker protects what Windows writes from there to the disk.
+- In a folder that several people share, others may be able to delete the storage. The Windows app must use the officer's private folder (`%LOCALAPPDATA%`).
+- Another tender made from the same clauses, at the place of an old final draft, can still look like the old one. Nivid then says that the file was changed.
 - On Mac and Linux, no account protects the key. The recovery code is asked for each time.
 
 ## Not in this task

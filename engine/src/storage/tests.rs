@@ -193,3 +193,46 @@ fn a_password_that_looks_like_a_key_is_still_a_password() {
     let words = format!("x'{}'", "ab".repeat(32));
     assert!(Secret::Words(Zeroizing::new(words)).pragma().starts_with("nivid:"));
 }
+
+/// A backup that somebody changed by hand.
+fn crafted(name: &str, sql: &str) -> (Result<Moved, String>, Storage, PathBuf) {
+    let (from, to) = (folder(&format!("{name}-from")), folder(&format!("{name}-to")));
+    let (mut a, _) = Storage::create(&from, &Plain).unwrap();
+    let (mut b, _) = Storage::create(&to, &Plain).unwrap();
+    a.save_project(None, &serde_json::json!({"title": "One"})).unwrap();
+    let file = from.join("backup");
+    const WORDS: &str = "green rabbit table magnet";
+    a.backup(&file, WORDS, None).unwrap();
+    let db = connect(&file, &Secret::Words(password(WORDS)), false).unwrap();
+    db.execute_batch(sql).unwrap();
+    drop(db);
+    let got = b.restore(&file, WORDS);
+    std::fs::remove_dir_all(from).unwrap();
+    (got, b, to)
+}
+
+#[test]
+fn a_crafted_backup_is_refused() {
+    let profile = |logo: &str| format!("INSERT INTO profiles (id, title, changed, body, logo) VALUES ('00000000000000aa', 'x', '2026-12-30 00:00:00', '{{\"name\": \"x\"}}', {logo})");
+    let cases = [
+        ("same-id", "INSERT INTO records (id, title, changed, body) SELECT id, 'x', changed, '{}' FROM projects".to_string()),
+        ("grown", "ALTER TABLE projects ADD COLUMN more TEXT AS (hex(zeroblob(1000)))".to_string()),
+        ("view", "CREATE VIEW more AS SELECT 1".to_string()),
+        ("trigger", "CREATE TRIGGER more AFTER INSERT ON projects BEGIN SELECT 1; END".to_string()),
+        ("table", "CREATE TABLE more (a)".to_string()),
+        ("logo", profile("CAST('echo here' AS BLOB)")),
+    ];
+    for (name, sql) in cases {
+        let (got, to, dir) = crafted(name, &sql);
+        assert_eq!(got, Err(BAD_BACKUP.into()), "{name}");
+        assert!(to.projects().unwrap().is_empty() && to.profiles().unwrap().is_empty() && to.loose_records().unwrap().is_empty(), "{name}");
+        drop(to);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    // The same way with a real picture, and without any change, is taken.
+    for (name, sql) in [("fine", String::new()), ("picture", profile("x'89504e470d0a1a0a00'"))] {
+        let (got, _, dir) = crafted(name, &sql);
+        assert_eq!(got.unwrap().projects, 1, "{name}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

@@ -160,20 +160,28 @@ fn number(db: &Connection, pragma: &str) -> Result<i64, rusqlite::Error> {
 }
 
 /// Whether the key is right, no page of the file was changed, and the file is ours. Gives its layout.
-fn check(db: &Connection, wrong: &str) -> Result<usize, String> {
+fn check(db: &Connection, layout: &[&str], wrong: &str) -> Result<usize, String> {
     let bad = |e| say_open(&e, wrong);
+    let made = |db: &Connection| rows(db, "SELECT type, name, tbl_name, ifnull(sql, '') FROM sqlite_master ORDER BY type, name", [], |r| Ok([r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?]));
     // The first reading keeps other windows from writing until the end. A page that is half
     // written would look damaged.
     let db = db.unchecked_transaction().map_err(bad)?;
-    let tables: i64 = db.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0)).map_err(bad)?;
-    // We make none of these. In the backup of somebody else they could do things of their own.
-    let others: i64 = db.query_row("SELECT count(*) FROM sqlite_master WHERE type NOT IN ('table', 'index') OR sql LIKE '%VIRTUAL%'", [], |r| r.get(0)).map_err(bad)?;
     let mut pages = db.prepare("PRAGMA cipher_integrity_check").map_err(bad)?;
     let faults = pages.query_map([], |_| Ok(())).map_err(bad)?.count();
-    if tables == 0 || others > 0 || faults > 0 || number(&db, "application_id").map_err(bad)? != i64::from(OURS) {
+    if faults > 0 || number(&db, "application_id").map_err(bad)? != i64::from(OURS) {
         return Err(wrong.into());
     }
-    usize::try_from(number(&db, "user_version").map_err(bad)?).map_err(|_| wrong.to_string())
+    let has = usize::try_from(number(&db, "user_version").map_err(bad)?).map_err(|_| wrong.to_string())?;
+    // A newer layout is not known here. The caller says so.
+    let Some(steps) = layout.get(..has) else { return Ok(has) };
+    // In the backup of somebody else, anything that we do not make could do things of its own.
+    let ours = Connection::open_in_memory().map_err(say)?;
+    ours.execute_batch(&steps.concat()).map_err(say)?;
+    let whole: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).map_err(bad)?;
+    if has == 0 || whole != "ok" || made(&db).map_err(|_| wrong.to_string())? != made(&ours)? {
+        return Err(wrong.into());
+    }
+    Ok(has)
 }
 
 /// Brings the layout up to date in one step. If that fails, the file is as it was.
@@ -192,7 +200,7 @@ fn update(db: &mut Connection, layout: &[&str]) -> Result<(), rusqlite::Error> {
 /// Opens a file of ours and updates its layout. A copy is kept until that has worked.
 fn open_file(file: &Path, secret: &Secret, layout: &[&str], wrong: &str) -> Result<Connection, String> {
     let mut db = connect(file, secret, false).map_err(|e| say_open(&e, wrong))?;
-    let has = check(&db, wrong)?;
+    let has = check(&db, layout, wrong)?;
     if has > layout.len() {
         return Err("This file was made by a newer version of Nivid. Update Nivid to open it. Nothing was changed.".into());
     }
@@ -200,7 +208,7 @@ fn open_file(file: &Path, secret: &Secret, layout: &[&str], wrong: &str) -> Resu
         let before = file.with_extension(format!("{BEFORE}{has}"));
         copy_file(file, &before).map_err(|e| say_file(&e, "No copy could be made before the update of the storage, so it was not updated"))?;
         update(&mut db, layout).map_err(say)?;
-        check(&db, wrong)?;
+        check(&db, layout, wrong)?;
         let _ = std::fs::remove_file(before);
     }
     Ok(db)
@@ -250,7 +258,8 @@ fn whole_path(folder: &Path) -> Result<PathBuf, String> {
     folder.canonicalize().map_err(|e| say_file(&e, "The folder cannot be opened"))
 }
 
-fn new_id() -> Result<String, String> {
+/// An id that no other project, record or file has.
+pub fn new_id() -> Result<String, String> {
     Ok(hex(random::<8>()?.as_slice()).to_string())
 }
 
@@ -403,6 +412,9 @@ impl Storage {
 
     pub fn save_profile(&mut self, id: Option<&str>, profile: &Profile, logo: Option<&[u8]>) -> Result<String, String> {
         let body = serde_json::to_string(profile).map_err(|_| "The profile cannot be saved.")?;
+        if logo.is_some_and(|l| picture(l).is_none()) {
+            return Err("The logo is not a PNG or JPEG picture. The profile was not saved.".into());
+        }
         self.change(|t| {
             let title = profile.name.trim();
             if let Some(id) = id {
@@ -496,7 +508,8 @@ impl Storage {
 
     /// Writes everything, or one project with its records, to a new file that this password opens.
     pub fn backup(&self, to: &Path, typed: &str, only: Option<&str>) -> Result<Moved, String> {
-        if let Some(why) = too_weak(typed) {
+        // One that reads like a recovery code is used in a shorter form.
+        if let Some(why) = too_weak(typed).or_else(|| too_weak(&password(typed))) {
             return Err(why);
         }
         let name = to.file_name().ok_or("The backup needs a file name.")?;
@@ -513,7 +526,7 @@ impl Storage {
         let t = target.transaction().map_err(say)?;
         let out = copy_all(&from, &t, only)?;
         t.commit().map_err(say)?;
-        check(&target, BAD_BACKUP)?;
+        check(&target, LAYOUT, BAD_BACKUP)?;
         target.close().map_err(|(_, e)| say(e))?;
         made.0.clear();
         Ok(out)
@@ -610,6 +623,11 @@ fn copy_all(from: &Connection, to: &Transaction, only: Option<&str>) -> Result<M
 const WHEN: &str = "coalesce(datetime(?), datetime('now'))";
 
 /// Adds a backup to the storage. A backup can come from somebody else, so nothing in it is trusted.
+/// The ending for this picture. None: it is not one that a profile can have.
+pub fn picture(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { Some("png") } else { bytes.starts_with(&[0xff, 0xd8, 0xff]).then_some("jpg") }
+}
+
 fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
     let bad = |_| BAD_BACKUP.to_string();
     let mut out = Moved::default();
@@ -627,12 +645,22 @@ fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
         Ok(())
     };
 
+    // Two things with one id could not be deleted one by one.
+    let only_in = |table: &str, id: &str| -> Result<(), String> {
+        for other in ["projects", "profiles", "records"] {
+            if other != table && exists(to, other, id)? {
+                return Err(BAD_BACKUP.into());
+            }
+        }
+        id_ok(id)
+    };
+
     // The id that each project of the backup has here.
     let mut now: HashMap<String, String> = HashMap::new();
     let mut list = from.prepare("SELECT id, changed, copy_of FROM projects").map_err(bad)?;
     let projects: Vec<(String, String, Option<String>)> = list.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(bad)?.collect::<Result<_, _>>().map_err(bad)?;
     for (id, changed, copy_of) in projects {
-        id_ok(&id)?;
+        only_in("projects", &id)?;
         let theirs = versions(from, &id).map_err(bad)?;
         let bodies = theirs.iter().map(|(_, b)| object(b)).collect::<Result<Vec<_>, _>>()?;
         let title = title_of(bodies.last().ok_or(BAD_BACKUP)?);
@@ -672,7 +700,10 @@ fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
     let mut list = from.prepare("SELECT id, changed, copy_of, body, logo FROM profiles").map_err(bad)?;
     let profiles: Vec<Row> = list.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(bad)?.collect::<Result<_, _>>().map_err(bad)?;
     for (id, changed, copy_of, body, logo) in profiles {
-        id_ok(&id)?;
+        only_in("profiles", &id)?;
+        if logo.as_deref().is_some_and(|l| picture(l).is_none()) {
+            return Err(BAD_BACKUP.into());
+        }
         let title: String = object(&body)?["name"].as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).collect();
         let here = known("profiles", &id, &copy_of)?;
         let mut same = false;
@@ -693,7 +724,7 @@ fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
     let mut list = from.prepare("SELECT id, changed, project, file, print, body FROM records").map_err(bad)?;
     let records: Vec<Review> = list.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(bad)?.collect::<Result<_, _>>().map_err(bad)?;
     for (id, changed, project, file, print, body) in records {
-        id_ok(&id)?;
+        only_in("records", &id)?;
         let title = title_of(&object(&body)?["project"]);
         let project = project.and_then(|p| now.get(&p));
         // A record is never changed later, so one with this id or of this file is the same one.

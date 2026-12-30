@@ -45,8 +45,8 @@ pub fn review(data: &Data, file: &[u8], options: &Options) -> Result<Reviewed, S
     review_apart(data, file, options, None)
 }
 
-/// The same. `apart` keeps this file copy apart from another one with the same text, such as its
-/// project and its place. Needed where records are found by the id of the file copy.
+/// The same. `apart` keeps this file copy apart from another one with the same text, as a
+/// value that is never used again. Needed where records are found by the id of the file copy.
 pub fn review_apart(data: &Data, file: &[u8], options: &Options, apart: Option<&str>) -> Result<Reviewed, String> {
     let doc = Document::read(file)?;
     if options.record.is_none() && (doc.comments().iter().any(|c| data.comments.is_own(c)) || doc.xml.contains(&format!("\"{}", write::PAGES))) {

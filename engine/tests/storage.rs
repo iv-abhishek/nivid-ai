@@ -116,8 +116,8 @@ fn t01_a_project_comes_back_with_every_field_and_its_earlier_versions() {
 fn a_profile_comes_back_with_its_logo() {
     let f = Folder::new("profile");
     let (mut s, _) = Storage::create(&f.0, &ME).unwrap();
-    let id = s.save_profile(None, &profile(), Some(b"logo bytes")).unwrap();
-    assert_eq!(s.profile(&id).unwrap(), (profile(), Some(b"logo bytes".to_vec())));
+    let id = s.save_profile(None, &profile(), Some(b"\x89PNG\r\n\x1a\nbytes")).unwrap();
+    assert_eq!(s.profile(&id).unwrap(), (profile(), Some(b"\x89PNG\r\n\x1a\nbytes".to_vec())));
     assert_eq!(s.profiles().unwrap()[0].title, "Department of Tests");
 }
 
@@ -126,7 +126,7 @@ fn t02_t03_nothing_can_be_read_in_the_files() {
     let f = Folder::new("t02");
     let (mut s, code) = Storage::create(&f.0, &ME).unwrap();
     s.save_project(None, &project()).unwrap();
-    s.save_profile(None, &profile(), Some(b"Hidden point")).unwrap();
+    s.save_profile(None, &profile(), Some(b"\x89PNG\r\n\x1a\nHidden point")).unwrap();
     s.save_record(&copy("r1"), &record("r1"), None).unwrap();
     let plain = code.replace('-', "");
     let secret: Vec<&str> = WORDS.iter().copied().chain([code.as_str(), plain.as_str(), "SQLite format"]).collect();
@@ -225,7 +225,7 @@ fn t12_a_backup_opens_on_another_computer() {
     let mut second = project();
     second["quantity"] = json!(5);
     s.save_project(Some(&id), &second).unwrap();
-    let who = s.save_profile(None, &profile(), Some(b"logo")).unwrap();
+    let who = s.save_profile(None, &profile(), Some(b"\x89PNG\r\n\x1a\nlogo")).unwrap();
     s.save_record(&copy("r1"), &record("r1"), Some(&id)).unwrap();
     let file = out.0.join("all.nividbackup");
     s.backup(&file, PASSWORD, None).unwrap();
@@ -239,7 +239,7 @@ fn t12_a_backup_opens_on_another_computer() {
     assert_eq!((r.projects, r.profiles, r.records), (1, 1, 1));
     assert_eq!(t.project(&id).unwrap(), second);
     assert_eq!(t.versions(&id).unwrap().len(), 2);
-    assert_eq!(t.profile(&who).unwrap(), (profile(), Some(b"logo".to_vec())));
+    assert_eq!(t.profile(&who).unwrap(), (profile(), Some(b"\x89PNG\r\n\x1a\nlogo".to_vec())));
     assert_eq!(t.record(&copy("r1")).unwrap().unwrap().record, record("r1"));
     // Once more brings nothing new.
     let r = t.restore(&file, PASSWORD).unwrap();
@@ -324,7 +324,7 @@ fn two_officers_who_exchange_a_project_have_it_twice_at_most() {
     send(&u, &mut v);
     u.save_project(Some(&id), &json!({"quantity": 2})).unwrap();
     v.save_project(Some(&id), &json!({"quantity": 3})).unwrap();
-    v.save_profile(Some(&who), &profile(), Some(b"logo")).unwrap();
+    v.save_profile(Some(&who), &profile(), Some(b"\x89PNG\r\n\x1a\nlogo")).unwrap();
     let r = send(&u, &mut v);
     assert_eq!((r.projects, r.profiles, r.copies), (1, 1, 2));
     let r = send(&v, &mut u);
@@ -343,10 +343,13 @@ fn two_officers_who_exchange_a_project_have_it_twice_at_most() {
 fn passwords_that_are_easy_to_guess_are_refused_and_one_can_be_made() {
     let f = Folder::new("weak");
     let (s, _) = Storage::create(&f.0, &ME).unwrap();
-    for weak in ["", "short", "            ", "aaaaaaaaaaaa", "abcabcabcabc", "123456789012", "abcdefghijkl", "Password123456", "tender20tender20"] {
+    for weak in ["", "short", "            ", "aaaaaaaaaaaa", "abcabcabcabc", "123456789012", "abcdefghijkl", "Password123456", "tender20tender20", "India@123456", "newdelhi2026", "Government@123", "adminadmin12", "1qaz2wsx3edc", "qwertyuiopas", "oO0iI1lLoO0iI1lLoO0iI1lLoO0iI1lL"] {
         let e = s.backup(&f.0.join("b"), weak, None).unwrap_err();
         assert!(weak.is_empty() || !e.contains(weak), "{e}");
         assert!(!f.0.join("b").exists(), "{weak}");
+    }
+    for good in ["green rabbit table magnet", "x7#Kp9$wQ2!z", "monsoon42harbour"] {
+        s.backup(&f.0.join(good), good, None).unwrap();
     }
     let made = new_password().unwrap();
     s.backup(&f.0.join("b"), &made, None).unwrap();

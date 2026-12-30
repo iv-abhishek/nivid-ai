@@ -113,16 +113,21 @@ pub(super) fn password(typed: &str) -> Zeroizing<String> {
 /// Why this password is too easy to guess. Whoever finds a backup can try as often as they like.
 pub(super) fn too_weak(typed: &str) -> Option<String> {
     const COMMON: [&str; 8] = ["password", "passwort", "qwerty", "qwertyuiop", "administrator", "welcome", "letmein", "iloveyou"];
+    const KEYBOARD: &str = "qwertyuiop asdfghjkl zxcvbnm 1qaz2wsx3edc4rfv5tgb6yhn7ujm";
     let letters: Vec<char> = typed.nfc().flat_map(char::to_lowercase).collect();
     if letters.len() < PASSWORD_LETTERS {
         return Some(format!("The password needs at least {PASSWORD_LETTERS} characters."));
     }
     let different = letters.iter().collect::<HashSet<_>>().len();
     let repeats = (1..=letters.len() / 2).any(|n| letters.iter().zip(&letters[n..]).all(|(a, b)| a == b));
-    let steps = letters.windows(2).filter(|w| (w[0] as u32).abs_diff(w[1] as u32) <= 1).count();
+    let beside = |w: &[char]| KEYBOARD.contains(&w.iter().collect::<String>());
+    let steps = letters.windows(2).filter(|w| (w[0] as u32).abs_diff(w[1] as u32) <= 1 || beside(w)).count();
     let only: String = letters.iter().filter(|c| c.is_alphabetic()).collect();
     let common = COMMON.iter().any(|w| only.replace(w, "").is_empty() && !only.is_empty());
-    (different < 6 || repeats || steps * 4 >= (letters.len() - 1) * 3 || common).then(|| "This password is too easy to guess. Use several words that do not belong together.".into())
+    // One word with a year or a sign, such as a name: few letters, and all of them together.
+    let kinds = letters.chunk_by(|a, b| a.is_alphabetic() == b.is_alphabetic()).count();
+    let one_word = kinds <= 3 && only.chars().count() < PASSWORD_LETTERS;
+    (one_word || different < 6 || repeats || steps * 4 >= (letters.len() - 1) * 3 || common).then(|| "This password is too easy to guess. Use several words that do not belong together.".into())
 }
 
 /// Where no account can protect the key, such as on a Mac: the recovery code is asked each time.

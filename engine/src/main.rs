@@ -315,7 +315,11 @@ impl Keep {
     fn record(&mut self, file: &Path, bytes: &[u8], given: Option<&Path>) -> Option<word::Record> {
         let Keep::Storage(s, project) = self else { return load_record(file, given) };
         let marks = store::marks(file, bytes).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
-        let kept = s.record(&marks).unwrap_or_else(|e| fail(&e));
+        let mut kept = s.record(&marks).unwrap_or_else(|e| fail(&e));
+        if kept.as_ref().is_some_and(|k| k.changed && !k.record.fits(bytes).unwrap_or_else(|e| fail(&e))) {
+            println!("[note] Another document was at this place before. Its record is not used.");
+            kept = None;
+        }
         // What comes out of this review belongs to the same project.
         *project = project.take().or(kept.as_ref().and_then(|k| k.project.clone()));
         if given.is_some() {
@@ -343,10 +347,9 @@ impl Keep {
     }
 
     /// What keeps a file copy apart from others with the same text. Beside the file, nothing is needed.
-    fn apart(&self, to: &Path) -> Option<String> {
-        let Keep::Storage(_, project) = self else { return None };
-        let place = std::path::absolute(to).unwrap_or_else(|_| to.to_path_buf());
-        Some(format!("{} {}", project.as_deref().unwrap_or_default(), place.display()))
+    /// The value says nothing about this computer, because the file copy goes to others.
+    fn apart(&self) -> Option<String> {
+        matches!(self, Keep::Storage(..)).then(|| nivid_engine::storage::new_id().unwrap_or_else(|e| fail(&e)))
     }
 
     fn say(&self, to: &Path) {
@@ -382,7 +385,7 @@ fn write_draft(data: &Data, keep: &mut Keep, t: &Templates, d: &Draft, file_of_p
     let logo = who.and_then(|(w, file)| w.read_logo(file).unwrap_or_else(|e| fail(&e)));
     let file = word::from_draft(data, t, d, who.map(|(w, _)| w), logo.as_deref()).unwrap_or_else(|e| fail(&e));
     let options = word::Options { kind: Some(&d.kind), project: Some(&d.project), record: None };
-    let mut r = word::review_apart(data, &file, &options, keep.apart(to).as_deref()).unwrap_or_else(|e| fail(&e));
+    let mut r = word::review_apart(data, &file, &options, keep.apart().as_deref()).unwrap_or_else(|e| fail(&e));
     // A later review with the project file alone then sees what this draft saw.
     let text = std::fs::read_to_string(file_of_project).unwrap_or_else(|e| fail(&format!("Cannot read {}: {e}", file_of_project.display())));
     let typed: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| fail(&format!("{}: {e}", file_of_project.display())));
@@ -763,7 +766,7 @@ fn main() {
                 let number = copy.map_or(String::new(), |n| format!(" {}", n + 1));
                 file.with_file_name(format!("{name}{COPY}{number}.docx"))
             });
-            let r = word::review_apart(&data, &bytes, &options, keep.apart(&to).as_deref()).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
+            let r = word::review_apart(&data, &bytes, &options, keep.apart().as_deref()).unwrap_or_else(|e| fail(&format!("{}: {e}", file.display())));
             if kind.is_none() && record.is_none() {
                 eprintln!("Note: no --type given, so wrong-type clauses were not checked.");
             }

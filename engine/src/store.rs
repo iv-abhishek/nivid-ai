@@ -1,7 +1,7 @@
 //! The commands of the encrypted storage.
 
 use crate::{Keep, fail, load_profile, read_file, write_private};
-use nivid_engine::storage::{Entry, FileMarks, Guard, STORAGE_FILE, Storage, new_password};
+use nivid_engine::storage::{Entry, FileMarks, Guard, STORAGE_FILE, Storage, new_password, picture};
 use nivid_engine::{Data, print_of, word};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -144,12 +144,10 @@ pub fn run(data: &Data, folder: Option<&Path>, cmd: StoreCmd) {
                 Some(n) => s.project_version(&id, n),
                 None if s.has_project(&id).unwrap_or_else(|e| stop(e)) => s.project(&id),
                 None => s.profile(&id).map(|(mut p, l)| {
-                    // The logo goes beside the profile, whatever the profile says.
-                    let name = p.logo.as_deref().and_then(|n| Path::new(n).file_name()).map(|n| n.to_string_lossy().into_owned());
-                    if let Some((name, l)) = name.zip(l) {
-                        p.logo = Some(name.clone());
-                        logo = Some((name, l));
-                    }
+                    // The name in the profile is not used. It can come from the backup of somebody else.
+                    let of = out.as_deref().and_then(Path::file_stem).map_or("profile".into(), |n| n.to_string_lossy());
+                    logo = l.and_then(|l| Some((format!("{of} logo.{}", picture(&l)?), l)));
+                    p.logo = logo.as_ref().map(|(name, _)| name.clone());
                     serde_json::json!(p)
                 }),
             };
