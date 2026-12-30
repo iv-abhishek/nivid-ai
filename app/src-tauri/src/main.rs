@@ -1,55 +1,128 @@
+//! The window of Nivid. The page can call only the functions below. Everything they do is in the engine.
+
 // No black console window beside the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use nivid_engine::Data;
-use nivid_engine::storage::Storage;
-use std::path::Path;
-use tauri::Manager;
+use nivid_engine::desk::Desk;
+use nivid_engine::storage::account;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, FilePath};
 
-/// Reads the rules that came with the app, makes a storage in a new folder, saves a made-up project and reads it back.
-fn try_all(data: &Path, folder: &Path) -> Result<String, String> {
-    let rules = Data::load(data)?.rules.len();
-    let folder = folder.join(format!("trial-{}", nivid_engine::storage::new_id()?));
-    let example = serde_json::json!({ "title": "Example project" });
-    #[cfg(windows)]
-    let guard = nivid_engine::storage::WindowsAccount;
-    #[cfg(not(windows))]
-    let guard = nivid_engine::storage::CodeOnly;
-    let (mut store, _code) = Storage::create(&folder, &guard)?;
-    let id = store.save_project(None, &example)?;
-    drop(store);
-    // On Windows, the account opens it again without the code. Elsewhere the code is needed.
-    #[cfg(windows)]
-    let store = Storage::open(&folder, &guard)?;
-    #[cfg(not(windows))]
-    let store = Storage::open_once(&folder, &_code)?;
-    let same = store.project(&id)? == example;
-    drop(store);
-    std::fs::remove_dir_all(&folder).map_err(|e| e.kind().to_string())?;
-    if !same {
-        return Err("The project came back changed.".into());
-    }
-    Ok(format!("It works. Rules read: {rules}. A project was saved in the encrypted storage and read again."))
-}
+/// The engine, or why it could not start.
+type Shared = Arc<Mutex<Result<Desk, String>>>;
 
-fn try_here(app: &tauri::AppHandle) -> Result<String, String> {
+/// When the officer last asked to close the window, while the page has not answered.
+#[derive(Default)]
+struct Closing(Mutex<Option<Instant>>);
+
+/// A page that does not answer for so long cannot save anything more.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+fn start(app: &AppHandle) -> Result<Desk, String> {
     let places = app.path();
-    let data = places.resource_dir().map_err(|e| format!("The folder of the rules: {e}"))?.join("data");
-    let own = places.app_local_data_dir().map_err(|e| format!("The folder of the storage: {e}"))?;
-    try_all(&data, &own)
+    let ours = places.resource_dir().map_err(|e| format!("The files of Nivid are not there: {e}"))?;
+    let folder = places.app_local_data_dir().map_err(|e| format!("The folder for the storage is not there: {e}"))?;
+    Desk::new(&ours.join("data"), &ours.join("licences"), &folder.join("storage"), Box::new(account()))
 }
 
+/// Runs work of the engine beside the window, so that the window never stands still.
+async fn beside<T: Send + 'static>(desk: &Shared, work: impl FnOnce(&mut Desk) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let desk = Arc::clone(desk);
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let mut desk = desk.lock().map_err(|_| "Nivid has stopped after an error. Close it and start it again. Your saved answers are still there.")?;
+        desk.as_mut().map_err(|e| e.clone()).and_then(work)
+    });
+    done.await.unwrap_or_else(|_| Err("Something went wrong in Nivid. Close it and start it again. Your saved answers are still there.".into()))
+}
+
+/// The functions of the engine that a page may use, by name. The engine knows the list.
 #[tauri::command]
-fn trial(app: tauri::AppHandle) -> Result<String, String> {
-    let result = try_here(&app);
-    #[cfg(feature = "trial")]
-    if let Some(to) = std::env::var_os("NIVID_TRIAL") {
-        let _ = std::fs::write(to, format!("{result:?}"));
-        app.exit(if result.is_ok() { 0 } else { 1 });
+async fn ask(desk: State<'_, Shared>, name: String, with: Value) -> Result<Value, String> {
+    beside(&desk, move |d| d.call(json!({"name": name, "with": with}))).await
+}
+
+fn on_disk(chosen: FilePath) -> Result<PathBuf, String> {
+    chosen.into_path().map_err(|_| "Choose a place on this computer.".into())
+}
+
+/// Asks where the Word draft goes, and writes it there. Null: the officer chose nothing.
+#[tauri::command]
+async fn save_word(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>) -> Result<Value, String> {
+    let name = beside(&desk, |d| Ok(d.file_name())).await?;
+    let ask = app.dialog().file().set_parent(&window).add_filter("Word", &["docx"]).set_file_name(name);
+    let chosen = tauri::async_runtime::spawn_blocking(move || ask.blocking_save_file()).await.map_err(|_| "The window for the file could not be opened.")?;
+    let Some(chosen) = chosen else { return Ok(Value::Null) };
+    let mut to = on_disk(chosen)?;
+    // Windows has asked about replacing the file that was chosen, but not about one with another name.
+    let mut replace = true;
+    if to.extension().is_none_or(|e| !e.eq_ignore_ascii_case("docx")) {
+        to.as_mut_os_string().push(".docx");
+        replace = false;
     }
-    result
+    beside(&desk, move |d| d.save_word(&to, replace)).await
+}
+
+/// Asks for the picture of the logo, and keeps a copy of it. Null: the officer chose nothing.
+#[tauri::command]
+async fn choose_logo(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>) -> Result<Value, String> {
+    let ask = app.dialog().file().set_parent(&window).add_filter("PNG, JPEG", &["png", "jpg", "jpeg"]);
+    let chosen = tauri::async_runtime::spawn_blocking(move || ask.blocking_pick_file()).await.map_err(|_| "The window for the file could not be opened.")?;
+    let Some(chosen) = chosen else { return Ok(Value::Null) };
+    let from = on_disk(chosen)?;
+    beside(&desk, move |d| {
+        // A picture of many gigabytes is not read into memory first.
+        let size = std::fs::metadata(&from).map_err(|e| format!("The picture cannot be read: {}.", e.kind()))?.len();
+        if size > 50 * 1024 * 1024 {
+            return Err("The picture is too large.".into());
+        }
+        d.set_logo(&std::fs::read(&from).map_err(|e| format!("The picture cannot be read: {}.", e.kind()))?)
+    })
+    .await
+}
+
+/// The page has saved what was typed, or the officer wants to stay.
+#[tauri::command]
+fn close(window: WebviewWindow, closing: State<Closing>, stay: bool) -> Result<(), String> {
+    *closing.0.lock().map_err(|e| e.to_string())? = None;
+    if stay { Ok(()) } else { window.destroy().map_err(|e| e.to_string()) }
 }
 
 fn main() {
-    tauri::Builder::default().invoke_handler(tauri::generate_handler![trial]).run(tauri::generate_context!()).expect("The window could not be opened");
+    let made = tauri::Builder::default()
+        // The first one: a second start only brings the window to the front.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Closing::default())
+        .setup(|app| {
+            let desk: Shared = Arc::new(Mutex::new(start(app.handle())));
+            app.manage(desk);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else { return };
+            let closing = window.state::<Closing>();
+            let Ok(mut since) = closing.0.lock() else { return };
+            // The page first saves the field that the officer is typing in.
+            if since.is_some_and(|t| t.elapsed() > PATIENCE) {
+                return;
+            }
+            if window.emit("closing", ()).is_ok() {
+                since.get_or_insert_with(Instant::now);
+                api.prevent_close();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![ask, save_word, choose_logo, close])
+        .run(tauri::generate_context!());
+    if made.is_err() {
+        std::process::exit(1);
+    }
 }

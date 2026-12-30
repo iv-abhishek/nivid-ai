@@ -742,7 +742,7 @@ impl Templates {
             From::BidValidity => whole("/terms/bid_validity_days"),
             From::PaymentDays => whole("/terms/payment_days"),
             From::Milestones => ("/terms/milestones".into(), Takes::Numbers),
-            From::EmdPct | From::EmdAmount => number("/terms/emd_pct"),
+            From::EmdPct => number("/terms/emd_pct"),
             From::PbgPct => number("/terms/pbg_pct"),
             From::OmPeriod => whole("/om_months"),
             From::OmStart => ("/om_after_warranty".into(), Takes::AfterOrAlongside),
@@ -755,7 +755,8 @@ impl Templates {
             From::Divisible => yes_no("/terms/local_content/divisible"),
             From::TechnologyTransfer => yes_no("/terms/technology_transfer"),
             From::WarrantySupport => yes_no("/warranty_support"),
-            From::Department | From::Items | From::ItemWarranty | From::Local(_) => return None,
+            // The amount of the EMD follows from its percentage.
+            From::EmdAmount | From::Department | From::Items | From::ItemWarranty | From::Local(_) => return None,
         })
     }
 

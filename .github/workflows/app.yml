@@ -2,10 +2,10 @@ name: App
 
 on:
   pull_request:
-    paths: ["app/**", "engine/**", "data/**", ".github/workflows/app.yml"]
+    paths: ["app/**", "engine/**", "data/**", "licences/**", ".github/workflows/app.yml"]
   push:
     branches: [main]
-    paths: ["app/**", "engine/**", "data/**", ".github/workflows/app.yml"]
+    paths: ["app/**", "engine/**", "data/**", "licences/**", ".github/workflows/app.yml"]
 
 concurrency:
   group: app-${{ github.ref }}
@@ -35,20 +35,64 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - name: Libraries
         run: npm ci
-      - name: Installer
-        run: npm run tauri -- build --features trial -- --locked
-      - name: Install it, start it, and read what the page showed
+      - name: The licence list is up to date
+        run: npm run licences -- --check
+      - name: No library for the internet in the app
         shell: pwsh
-        timeout-minutes: 5
+        run: |
+          $all = cargo tree --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc --edges normal --prefix none
+          if ($LASTEXITCODE) { throw "The list of libraries could not be read" }
+          $bad = $all | Where-Object { $_ -match '^(reqwest|hyper|h2|ureq|curl|isahc|attohttpc|rustls|native-tls|tungstenite|tauri-plugin-(http|updater|websocket|shell|upload)) ' }
+          if ($bad) { throw "Not allowed: $bad" }
+      - name: Installer
+        run: npm run tauri -- build -- --locked
+      - name: Install it for this account, and close the internet for it
+        shell: pwsh
         run: |
           $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
           "Installer: {0:N1} MB" -f ($setup.Length / 1MB)
           Start-Process $setup.FullName -ArgumentList "/S" -Wait
           $app = Get-ChildItem "$env:LOCALAPPDATA\Nivid AI\*.exe" | Where-Object Name -ne "uninstall.exe" | Select-Object -First 1
           "Installed: $($app.FullName)"
-          $env:NIVID_TRIAL = "$env:RUNNER_TEMP\trial.txt"
-          $run = Start-Process $app.FullName -PassThru
-          if (-not $run.WaitForExit(120000)) { $run.Kill(); throw "The app did not answer in two minutes" }
-          $said = Get-Content $env:NIVID_TRIAL
-          $said
-          if (-not $said.StartsWith("Ok(")) { throw "The trial failed" }
+          "NIVID_APP=$($app.FullName)" >> $env:GITHUB_ENV
+          $view = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+          foreach ($p in @($app) + @($view)) { New-NetFirewallRule -DisplayName "Nivid test $($p.FullName)" -Direction Outbound -Action Block -Program $p.FullName | Out-Null }
+      - name: From the first start to the Word file, without the internet
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\nivid" | Out-Null
+          npm run test:installed -- "$env:NIVID_APP" "$env:RUNNER_TEMP\nivid"
+          if ($LASTEXITCODE) { throw "The installed app failed" }
+      - name: Pictures of the pages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/nivid/pictures
+          if-no-files-found: ignore
+      - name: The installer, for a trial by hand
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
+
+  pages:
+    name: Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: cargo build --locked --example desk
+        working-directory: engine
+      - run: npm ci && npm run build && npm test
+        working-directory: app
