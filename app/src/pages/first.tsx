@@ -47,6 +47,8 @@ function New({ again, onChange }: { again: boolean; onChange: (s: Start) => void
           <li>{t("first.does.3")}</li>
           <li>{t("first.does.4")}</li>
         </ul>
+        <h2>{t("first.moved")}</h2>
+        <p>{t("first.moved.text")}</p>
         <h2>{t("first.code")}</h2>
         <p>{t("first.code.why")}</p>
         {error && <Notice kind="error">{error}</Notice>}

@@ -160,6 +160,61 @@ export async function draft(page, look = async () => {}) {
   await look("13 draft");
 }
 
+/** The Word file comes back, and its state is shown. `choose` presses the button, and picks the file. */
+export async function paper(page, choose, look = async () => {}) {
+  await go(page, "Word files");
+  await heading(page, "Word files");
+  await choose();
+  await page.getByText("Nivid knows this file.").waitFor();
+  await page.getByRole("heading", { name: /Still open \([1-9]/ }).waitFor();
+  await look("17 word file");
+}
+
+/** An answer is changed after the draft was saved, and the version of the draft is taken back. */
+export async function versions(page, look = async () => {}) {
+  await go(page, "Questions");
+  await answer(page, "How many do you need?", "900");
+  await go(page, "Earlier versions");
+  await heading(page, "Earlier versions");
+  await page.getByText("This is the version you work on.").waitFor();
+  await look("18 versions");
+  await page.getByRole("button", { name: "Go back to this version" }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Go back to this version" }).click();
+  await page.getByText("You now work with the answers of version 1.").waitFor();
+  await go(page, "Questions");
+  await page.waitForFunction(() => [...document.querySelectorAll("input")].some((i) => i.value.replace(",", "") === "1200"));
+}
+
+/** A backup with a password that Nivid makes. Gives the password. */
+export async function backup(page, choose, look = async () => {}) {
+  await go(page, "Backup");
+  await heading(page, "Backup");
+  await choose();
+  await page.getByText("The backup is saved.").waitFor();
+  const password = (await page.locator(".password").innerText()).trim();
+  // The picture shows no real password.
+  await page.locator(".password").evaluate((e) => (e.firstChild.data = "ABCD-ABCD-ABCD-ABCD-ABCD-ABCD-ABCD-ABCD"));
+  await look("19 backup");
+  // Leaving before the password is on paper asks first.
+  await go(page, "Projects");
+  await page.getByRole("dialog").getByRole("button", { name: "Stay here" }).click();
+  await page.getByLabel("I have written it down").check();
+  return password;
+}
+
+export async function restore(page, choose, password, look = async () => {}) {
+  await go(page, "Backup");
+  await heading(page, "Backup");
+  await choose();
+  await page.getByLabel("Password of this backup").fill("not this one");
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.getByRole("alert").waitFor();
+  await page.getByLabel("Password of this backup").fill(password);
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.getByText("The backup is restored.").waitFor();
+  await look("20 restored");
+}
+
 export async function about(page, look = async () => {}) {
   await go(page, "About");
   await heading(page, "About Nivid AI");

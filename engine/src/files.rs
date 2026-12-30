@@ -83,3 +83,67 @@ pub fn write_whole(to: &Path, bytes: &[u8], replace: bool) -> Result<(), String>
     let _ = std::fs::remove_file(&part);
     done
 }
+
+/// What Nivid makes from a Word file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Follow {
+    /// The next file copy, with comments.
+    Review,
+    Final,
+    Summary,
+    Public,
+}
+
+const COPY: &str = " - Nivid file copy";
+const DRAFT: &str = " - Final draft";
+const SUMMARY: &str = " - Decision summary";
+const PUBLIC: &str = " - Publish copy";
+
+/// The name of the user's own file, without what Nivid added to it, and the number of the copy.
+fn own_name(file: &Path) -> (String, Option<u32>) {
+    let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    if let Some((own, n)) = name.rsplit_once(COPY)
+        && let Some(n) = if n.is_empty() { Some(1) } else { n.trim().parse().ok() }
+    {
+        return (own.into(), Some(n));
+    }
+    // Each of these can have a number behind it.
+    let plain = name.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end();
+    let own = [DRAFT, SUMMARY, PUBLIC].iter().find_map(|added| name.strip_suffix(added).or_else(|| plain.strip_suffix(added)));
+    (own.unwrap_or(&name).into(), None)
+}
+
+/// The name for what is made from this file.
+pub fn name_after(file: &Path, what: Follow) -> String {
+    let (name, copy) = own_name(file);
+    let next = match what {
+        Follow::Review => format!("{name}{COPY}{}.docx", copy.map_or(String::new(), |n| format!(" {}", n.saturating_add(1)))),
+        Follow::Final => format!("{name}{DRAFT}.docx"),
+        Follow::Summary => format!("{name}{SUMMARY}.docx"),
+        Follow::Public => format!("{name}{PUBLIC}.docx"),
+    };
+    // Never the name of the file itself, which stays as it is.
+    match next.strip_suffix(".docx").filter(|n| file.file_stem().is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(n))) {
+        Some(same) => format!("{same} 2.docx"),
+        None => next,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_names_do_not_grow_and_never_repeat_the_file() {
+        let after = |file: &str, what| name_after(Path::new(file), what);
+        assert_eq!(after("Chairs.docx", Follow::Review), "Chairs - Nivid file copy.docx");
+        assert_eq!(after("Chairs - Nivid file copy.docx", Follow::Review), "Chairs - Nivid file copy 2.docx");
+        assert_eq!(after("Chairs - Nivid file copy 2.docx", Follow::Final), "Chairs - Final draft.docx");
+        assert_eq!(after("Chairs - Final draft.docx", Follow::Final), "Chairs - Final draft 2.docx");
+        assert_eq!(after("Chairs - Final draft 2.docx", Follow::Review), "Chairs - Nivid file copy.docx");
+        assert_eq!(after("Chairs - Final draft 2.docx", Follow::Public), "Chairs - Publish copy.docx");
+        assert_eq!(after("Chairs - Publish copy.docx", Follow::Public), "Chairs - Publish copy 2.docx");
+        assert_eq!(after("Bid 2026.docx", Follow::Summary), "Bid 2026 - Decision summary.docx");
+    }
+}

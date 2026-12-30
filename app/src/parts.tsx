@@ -4,6 +4,9 @@ import { maybe, t } from "./text";
 
 export const said = (e: unknown): string => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
+/** The storage keeps the time in UTC. */
+export const when = (utc: string): string => new Date(`${utc.replace(" ", "T")}Z`).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
 /** A message that needs attention. The word or sign in front says so, not only the colour. */
 export function Notice({ kind = "info", children }: { kind?: "info" | "error" | "good"; children: ReactNode }) {
   const sign = { info: "i", error: "!", good: "✓" }[kind];
@@ -16,7 +19,7 @@ export function Notice({ kind = "info", children }: { kind?: "info" | "error" | 
 }
 
 export function Notes({ list }: { list: string[] }) {
-  return list.length === 0 ? null : <ul className="notes">{list.map((n) => <li key={n}>{n}</li>)}</ul>;
+  return list.length === 0 ? null : <ul className="notes">{list.map((n, i) => <li key={i}>{n}</li>)}</ul>;
 }
 
 export function Findings({ list }: { list: Finding[] }) {
@@ -236,7 +239,7 @@ export function Field({ label, help, takes, choices = [], unit, value, onSave, c
 }
 
 /** A field of a form that has its own button to save. */
-export function Input({ label, help, value, onChange, choices, many, date }: { label: string; help?: string; value: string | null; onChange: (v: string) => void; choices?: Choice[]; many?: boolean; date?: boolean }) {
+export function Input({ label, help, value, onChange, choices, many, date, secret }: { label: string; help?: string; value: string | null; onChange: (v: string) => void; choices?: Choice[]; many?: boolean; date?: boolean; secret?: boolean }) {
   const id = useId();
   const common = { id, value: value ?? "", "aria-describedby": help ? `${id}h` : undefined };
   return (
@@ -250,7 +253,7 @@ export function Input({ label, help, value, onChange, choices, many, date }: { l
       ) : many ? (
         <textarea rows={3} {...common} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <input type={date ? "date" : "text"} className={date ? "" : "wide"} autoComplete="off" {...common} onChange={(e) => onChange(e.target.value)} />
+        <input type={secret ? "password" : date ? "date" : "text"} className={date ? "" : "wide"} autoComplete={secret ? "new-password" : "off"} {...common} onChange={(e) => onChange(e.target.value)} />
       )}
       {help && <p className="small" id={`${id}h`}>{help}</p>}
     </div>

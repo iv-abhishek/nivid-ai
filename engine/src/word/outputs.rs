@@ -88,6 +88,13 @@ pub fn summary(data: &Data, file: &[u8], options: &Options) -> Result<Made, Stri
     Ok(Made { file: sheet(data, &state)?, record: round.record_without_comments(&doc), state })
 }
 
+impl super::comments::CommentTable {
+    /// The name of a kind of tracked change.
+    pub(crate) fn change(&self, k: ChangeKind) -> &str {
+        self.decisions.kind(k)
+    }
+}
+
 impl super::comments::DecisionWords {
     fn kind(&self, k: ChangeKind) -> &str {
         match k {

@@ -1,6 +1,6 @@
 # TASK-017 — Basic Windows app
 
-**Status: the owner accepted all five recommendations on 30.12.2026. Part 1 is built and waits for the owner: a trial by hand on Windows. Part 2 is not started.** Report: [windows-app-part-1-2026-12-30.md](../reports/windows-app-part-1-2026-12-30.md).
+**Status: the owner accepted all five recommendations on 30.12.2026. Part 1 is merged. Part 2 is built and waits for the owner. A trial by hand on Windows is still open for both parts.** Reports: [part 1](../reports/windows-app-part-1-2026-12-30.md), [part 2](../reports/windows-app-part-2-2026-12-30.md).
 
 **Goal:** an officer can install Nivid on a Windows computer, answer plain questions, and get a Word file, without typing a command.
 
@@ -76,6 +76,23 @@ A first page showed that the app installs on Windows, finds its rules and saves 
 | 14 | Every page with the keyboard alone, and with text at 200% | Usable |
 | 15 | Every text of a page | It is in the language file, not in the code |
 | 16 | A folder with a space or Hindi letters | Works |
+
+## Tests that must pass for part 2
+
+| # | Case | Expected |
+| --- | --- | --- |
+| 17 | A file copy comes back from Word | Each point with its decision, as the command line gives it. The file that was opened is never written |
+| 18 | Final draft and decision summary | From the same decisions. The final draft keeps its record, so the review can go on |
+| 19 | Public copy | Not made while something stops it, and the page lists what. The officer's own comments are left out only after a question |
+| 20 | A document from somebody else | Checked by its words alone, or with a type or a project that the officer chooses |
+| 21 | A file that is no Word file, or is gone | A clear message. Nothing changes |
+| 22 | A file with comments of Nivid, but without its record here | A message that says where to go on |
+| 23 | Go back to an earlier version | It becomes a new version. The others stay |
+| 24 | Backup with a password that Nivid makes | Shown once, and in no file |
+| 25 | Backup with an own password | Typed twice. Easy ones are refused. No file is replaced |
+| 26 | Restore on another computer | Projects, department and decisions are there, and the review of a Word file goes on |
+| 27 | Restore into the same storage after new answers | Nothing is doubled, and the later answers stay |
+| 28 | The backup holds another department | The department in use stays the same |
 
 ## Not in this task
 

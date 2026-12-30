@@ -3,7 +3,7 @@
 // No black console window beside the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use nivid_engine::desk::Desk;
+use nivid_engine::desk::{BACKUP, Desk, Zeroizing};
 use nivid_engine::storage::account;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -59,30 +59,82 @@ fn on_disk(chosen: FilePath) -> Result<PathBuf, String> {
     chosen.into_path().map_err(|_| "Choose a place on this computer.".into())
 }
 
+/// A kind of file that the officer can choose: its name and its endings.
+type Kind<'a> = (&'a str, &'a [&'a str]);
+const WORD: Kind = ("Word", &["docx"]);
+const BACKUP_LABEL: &str = "Nivid";
+const NO_WINDOW: &str = "The window for the file could not be opened.";
+
+/// Asks where a new file goes. The second value: Windows has asked about replacing it.
+async fn save_as(app: &AppHandle, window: &WebviewWindow, (label, endings): Kind<'_>, name: String, folder: Option<PathBuf>) -> Result<Option<(PathBuf, bool)>, String> {
+    let mut ask = app.dialog().file().set_parent(window).add_filter(label, endings).set_file_name(name);
+    if let Some(folder) = folder {
+        ask = ask.set_directory(folder);
+    }
+    let chosen = tauri::async_runtime::spawn_blocking(move || ask.blocking_save_file()).await.map_err(|_| NO_WINDOW)?;
+    let Some(chosen) = chosen else { return Ok(None) };
+    let mut to = on_disk(chosen)?;
+    // Windows has asked about the file that was chosen, but not about one with another name.
+    let as_chosen = to.extension().is_some_and(|e| endings.iter().any(|x| e.eq_ignore_ascii_case(x)));
+    if !as_chosen {
+        to.as_mut_os_string().push(format!(".{}", endings[0]));
+    }
+    Ok(Some((to, as_chosen)))
+}
+
+/// Asks for a file that is there.
+async fn choose(app: &AppHandle, window: &WebviewWindow, (label, endings): Kind<'_>) -> Result<Option<PathBuf>, String> {
+    let ask = app.dialog().file().set_parent(window).add_filter(label, endings);
+    let chosen = tauri::async_runtime::spawn_blocking(move || ask.blocking_pick_file()).await.map_err(|_| NO_WINDOW)?;
+    chosen.map(on_disk).transpose()
+}
+
 /// Asks where the Word draft goes, and writes it there. Null: the officer chose nothing.
 #[tauri::command]
 async fn save_word(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>) -> Result<Value, String> {
     let name = beside(&desk, |d| Ok(d.file_name())).await?;
-    let ask = app.dialog().file().set_parent(&window).add_filter("Word", &["docx"]).set_file_name(name);
-    let chosen = tauri::async_runtime::spawn_blocking(move || ask.blocking_save_file()).await.map_err(|_| "The window for the file could not be opened.")?;
-    let Some(chosen) = chosen else { return Ok(Value::Null) };
-    let mut to = on_disk(chosen)?;
-    // Windows has asked about replacing the file that was chosen, but not about one with another name.
-    let mut replace = true;
-    if to.extension().is_none_or(|e| !e.eq_ignore_ascii_case("docx")) {
-        to.as_mut_os_string().push(".docx");
-        replace = false;
-    }
+    let Some((to, replace)) = save_as(&app, &window, WORD, name, None).await? else { return Ok(Value::Null) };
     beside(&desk, move |d| d.save_word(&to, replace)).await
+}
+
+/// Asks for a Word file, and reads it. Null: the officer chose nothing.
+#[tauri::command]
+async fn choose_paper(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>) -> Result<Value, String> {
+    let Some(from) = choose(&app, &window, WORD).await? else { return Ok(Value::Null) };
+    beside(&desk, move |d| d.open_paper(&from)).await
+}
+
+/// Makes the next file from the open Word file, asks where it goes, and writes it there. It gives
+/// what must be settled first, if something stops the public copy. Null: the officer chose nothing.
+#[tauri::command]
+async fn save_paper(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>, what: String, agreed: Vec<String>) -> Result<Value, String> {
+    let (made, folder) = beside(&desk, move |d| Ok((d.make_paper(&what, &agreed)?, d.paper_folder()))).await?;
+    let Some(name) = made["name"].as_str() else { return Ok(made) };
+    let Some((to, replace)) = save_as(&app, &window, WORD, name.into(), folder).await? else { return Ok(Value::Null) };
+    beside(&desk, move |d| d.write_paper(&to, replace)).await
+}
+
+/// Asks where the backup goes, and writes it there. Null: the officer chose nothing.
+#[tauri::command]
+async fn save_backup(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>, password: String, again: String, project: Option<String>) -> Result<Value, String> {
+    let (password, again) = (Zeroizing::new(password), Zeroizing::new(again));
+    let typed = (password.clone(), again.clone());
+    let name = beside(&desk, move |d| d.backup_password(&typed.0, &typed.1).and_then(|()| d.backup_name())).await?;
+    let Some((to, _)) = save_as(&app, &window, (BACKUP_LABEL, &[BACKUP]), name, None).await? else { return Ok(Value::Null) };
+    beside(&desk, move |d| d.backup(&to, &password, &again, project.as_deref())).await
+}
+
+/// Asks for a backup. It is restored only when the page sends its password.
+#[tauri::command]
+async fn choose_backup(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>) -> Result<Value, String> {
+    let Some(from) = choose(&app, &window, (BACKUP_LABEL, &[BACKUP])).await? else { return Ok(Value::Null) };
+    beside(&desk, move |d| d.choose_backup(&from)).await
 }
 
 /// Asks for the picture of the logo, and keeps a copy of it. Null: the officer chose nothing.
 #[tauri::command]
 async fn choose_logo(app: AppHandle, window: WebviewWindow, desk: State<'_, Shared>) -> Result<Value, String> {
-    let ask = app.dialog().file().set_parent(&window).add_filter("PNG, JPEG", &["png", "jpg", "jpeg"]);
-    let chosen = tauri::async_runtime::spawn_blocking(move || ask.blocking_pick_file()).await.map_err(|_| "The window for the file could not be opened.")?;
-    let Some(chosen) = chosen else { return Ok(Value::Null) };
-    let from = on_disk(chosen)?;
+    let Some(from) = choose(&app, &window, ("PNG, JPEG", &["png", "jpg", "jpeg"])).await? else { return Ok(Value::Null) };
     beside(&desk, move |d| {
         // A picture of many gigabytes is not read into memory first.
         let size = std::fs::metadata(&from).map_err(|e| format!("The picture cannot be read: {}.", e.kind()))?.len();
@@ -131,7 +183,7 @@ fn main() {
                 api.prevent_close();
             }
         })
-        .invoke_handler(tauri::generate_handler![ask, save_word, choose_logo, close])
+        .invoke_handler(tauri::generate_handler![ask, save_word, choose_paper, save_paper, save_backup, choose_backup, choose_logo, close])
         .run(tauri::generate_context!());
     if made.is_err() {
         std::process::exit(1);

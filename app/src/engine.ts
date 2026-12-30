@@ -61,6 +61,15 @@ export interface Department {
 }
 export interface Start { state: "new" | "unconfirmed" | "locked" | "broken" | "ready"; message: string | null; folder: string }
 export interface Saved { id: string; title: string; changed: string }
+/** A Word file that came back, as it is now. */
+export interface Point { rule: string; severity: string; message: string; detail: string; source: string; clause: string; status: string; decision: string; reason: string | null; words: string }
+export interface Paper {
+  file: string; name: string; known: boolean; project: string | null; kind: string | null; types: Choice[]; old_answers: boolean;
+  points: Point[]; comments: string[]; changes: { kind: string; words: string }[]; notes: string[]; stops: string[];
+}
+export interface Version { number: number; saved: string; now: boolean; differs: number }
+export interface Backup { file: string; projects: number; profiles: number; records: number; password: string | null }
+export interface Restored { projects: number; updated: number; profiles: number; records: number; copies: number; notes: string[] }
 export interface About { version: string; rules: { name: string; date: string }[]; licences: string[] }
 
 /** One call after the other: an answer never overtakes the one before it. */
