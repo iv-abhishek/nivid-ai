@@ -1,0 +1,49 @@
+# Only for finding out how a test can reach the page of the installed app. It uses the installer of
+# an earlier run, so it needs no build. This file goes away again.
+name: Look
+
+on:
+  pull_request:
+    paths: [".github/workflows/look.yml", ".github/look.ps1"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  look:
+    name: Look (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: The installer of the earlier run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52748358164 -R "$env:GITHUB_REPOSITORY" -n installer -D "$env:RUNNER_TEMP\installer"
+          if ($LASTEXITCODE) { throw "No installer" }
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\installer\*-setup.exe"
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Nivid AI\*.exe" | Where-Object Name -ne "uninstall.exe" | Select-Object -First 1
+          "NIVID_APP=$($app.FullName)" >> $env:GITHUB_ENV
+      - name: Without the rights of an administrator, by the environment
+        run: |
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
+          .github/look.ps1 $env:NIVID_APP "$env:RUNNER_TEMP\look" "1 basic user, environment" 9333 -Trust
+      - name: As administrator, by the registry of the computer
+        run: |
+          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Force $key | Out-Null
+          Set-ItemProperty $key (Split-Path $env:NIVID_APP -Leaf) "--remote-debugging-port=9333"
+          .github/look.ps1 $env:NIVID_APP "$env:RUNNER_TEMP\look" "2 administrator, computer" 9333
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: look
+          path: ${{ runner.temp }}/look/pictures

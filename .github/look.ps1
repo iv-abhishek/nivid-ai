@@ -1,9 +1,14 @@
 # Starts the installed app and writes down what Windows does with it. It judges nothing.
-param([string]$App, [string]$Work, [string]$Name, [int]$Port)
+param([string]$App, [string]$Work, [string]$Name, [int]$Port, [switch]$Trust)
 $pictures = Join-Path $Work "pictures"
 New-Item -ItemType Directory -Force $pictures | Out-Null
 "== $Name =="
-$p = Start-Process $App -PassThru
+if ($Trust) {
+  # Windows takes the rights of an administrator away from this start.
+  runas.exe "/trustlevel:0x20000" "`"$App`""
+  for ($i = 0; $i -lt 40 -and -not $p; $i++) { Start-Sleep -Milliseconds 250; $p = Get-Process (Split-Path $App -LeafBase) -ErrorAction SilentlyContinue | Select-Object -First 1 }
+  if (-not $p) { "The app did not start"; return }
+} else { $p = Start-Process $App -PassThru }
 Start-Sleep -Seconds 15
 $p.Refresh()
 if ($p.HasExited) { "The app ended with code $($p.ExitCode)" } else { "The app runs. Window: '$($p.MainWindowTitle)' $($p.MainWindowHandle)" }
