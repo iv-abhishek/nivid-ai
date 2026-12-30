@@ -96,6 +96,82 @@ fn t10_t11_older_and_newer_layouts() {
 }
 
 #[test]
+fn t15_a_storage_in_use_is_not_called_damaged() {
+    let dir = folder("t15");
+    let (mut s, code) = Storage::create(&dir, &Plain).unwrap();
+    let mut other = Storage::open(&dir, &Plain).unwrap();
+    s.db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    for e in [Storage::open(&dir, &Plain).err(), Storage::open_once(&dir, &code).err(), other.save_project(None, &json!({})).err(), other.project("x").err()] {
+        let e = e.unwrap();
+        assert!(e.contains("in use"), "{e}");
+    }
+    s.db.execute_batch("COMMIT").unwrap();
+    s.save_project(None, &json!({})).unwrap();
+    drop((s, other));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn t14_the_place_of_a_deleted_project_leaves_the_file() {
+    let dir = folder("t14");
+    let (mut s, _) = Storage::create(&dir, &Plain).unwrap();
+    let before = number(&s.db, "page_count").unwrap();
+    let id = s.save_project(None, &json!({"text": "word ".repeat(50000)})).unwrap();
+    assert!(number(&s.db, "page_count").unwrap() > before + 10);
+    s.delete(&id).unwrap();
+    assert_eq!((number(&s.db, "page_count").unwrap(), number(&s.db, "freelist_count").unwrap(), number(&s.db, "secure_delete").unwrap()), (before, 0, 1));
+    // The pages as they are inside the encryption.
+    let file = dir.join(STORAGE_FILE);
+    s.db.execute("ATTACH ?1 AS plain KEY ''", [dir.join("plain").to_str().unwrap()]).unwrap();
+    s.db.query_row("SELECT sqlcipher_export('plain')", [], |_| Ok(())).unwrap();
+    let plain = std::fs::read(dir.join("plain")).unwrap();
+    assert!(plain.starts_with(b"SQLite format") && !plain.windows(9).any(|w| w == b"word word"));
+    assert!(file.exists());
+    drop(s);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_backup_with_strange_contents_does_no_harm() {
+    let dir = folder("strange");
+    let (mut s, _) = Storage::create(&dir, &Plain).unwrap();
+    s.save_project(None, &json!({"quantity": 1})).unwrap();
+    let words = "one two three four";
+    let make = |name: &str, sql: &str| {
+        let file = dir.join(name);
+        let db = new_file(&file, &Secret::Words(password(words)), LAYOUT).unwrap();
+        db.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
+        db.execute_batch(sql).unwrap();
+        file
+    };
+    let id = "0123456789abcdef";
+    let put = |id: &str, body: &str| format!("INSERT INTO projects VALUES ('{id}', 'x', 'never', NULL); INSERT INTO versions VALUES ('{id}', 9223372036854775807, 'never', '{body}');");
+    let refused = [
+        put(id, "not json"), put(id, "[1]"), put("../../x", "{}"),
+        format!("INSERT INTO projects VALUES ('{id}', 'x', 'never', NULL);"),
+        "DROP TABLE profiles; CREATE VIEW profiles AS SELECT 1 AS id, 1 AS changed, 1 AS copy_of, 1 AS body, 1 AS logo;".to_string(),
+        "CREATE TRIGGER t AFTER INSERT ON projects BEGIN DELETE FROM projects; END;".to_string(),
+        "DROP TABLE records;".to_string(),
+    ];
+    for (n, sql) in refused.iter().enumerate() {
+        let e = s.restore(&make(&format!("r{n}"), sql), words).err().unwrap_or_else(|| panic!("{sql}"));
+        assert_eq!(e, BAD_BACKUP);
+    }
+    assert_eq!(s.projects().unwrap().len(), 1, "nothing of them came in");
+    // Odd numbers, times and signs are put right.
+    let title = "{\"document\": {\"values\": {\"bid_title\": \"A\\u001b[2J\"}}}";
+    s.restore(&make("ok", &put(id, title)), words).unwrap();
+    let e = s.projects().unwrap().into_iter().find(|e| e.id == id).unwrap();
+    assert!(e.title == "A[2J" && e.changed.starts_with("20"), "{e:?}");
+    s.save_project(Some(id), &json!({"quantity": 2})).unwrap();
+    assert_eq!(s.versions(id).unwrap().iter().map(|v| v.number).collect::<Vec<_>>(), [1, 2]);
+    let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).filter(|n| n.starts_with(RESTORE)).collect();
+    assert!(left.is_empty(), "{left:?}");
+    drop(s);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_password_that_looks_like_a_key_is_still_a_password() {
     let words = format!("x'{}'", "ab".repeat(32));
     assert!(Secret::Words(Zeroizing::new(words)).pragma().starts_with("nivid:"));

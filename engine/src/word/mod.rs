@@ -13,7 +13,7 @@ mod xml;
 pub use build::from_draft;
 pub use comments::{Comment, CommentTable, comments_for};
 pub use outputs::{Made, decisions, final_draft, publish, summary};
-pub use read::{Document, Existing, Line, file_id};
+pub use read::{Document, Existing, Line, marks_of};
 pub use round::{Change, ChangeKind, Decisions, Point, RECORD_VERSION, Record, Status};
 
 use crate::document::check_outside;
@@ -42,11 +42,17 @@ pub struct Reviewed {
 /// Checks a Word file, and makes the file copy with a comment for each finding. With the record,
 /// it does the same for a file copy that came back from the officer.
 pub fn review(data: &Data, file: &[u8], options: &Options) -> Result<Reviewed, String> {
+    review_apart(data, file, options, None)
+}
+
+/// The same. `apart` keeps this file copy apart from another one with the same text, such as its
+/// project and its place. Needed where records are found by the id of the file copy.
+pub fn review_apart(data: &Data, file: &[u8], options: &Options, apart: Option<&str>) -> Result<Reviewed, String> {
     let doc = Document::read(file)?;
     if options.record.is_none() && (doc.comments().iter().any(|c| data.comments.is_own(c)) || doc.xml.contains(&format!("\"{}", write::PAGES))) {
         return Err("This file already has Nivid comments. Give the record that Nivid saved with this copy, or review the file from before the comments were added.".into());
     }
-    round::Round::new(data, &doc, options)?.file_copy(data, doc, options.record)
+    round::Round::new(data, &doc, options)?.file_copy(data, doc, options.record, apart)
 }
 
 fn findings(data: &Data, doc: &Document, options: &Options) -> Result<Vec<Finding>, String> {

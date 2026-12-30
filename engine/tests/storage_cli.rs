@@ -60,7 +60,7 @@ impl Desk {
 
 /// The lines that say what was found and decided, without names of files.
 fn findings(text: &str) -> Vec<String> {
-    text.lines().filter(|l| !l.contains("Written to") && !l.contains("record of this review")).map(str::to_string).collect()
+    text.lines().filter(|l| !l.contains("Written to") && !l.contains("record of this review") && !l.contains("belongs to no project")).map(str::to_string).collect()
 }
 
 #[test]
@@ -86,8 +86,8 @@ fn projects_can_be_saved_listed_opened_and_deleted() {
 fn backup_restore_and_recovery_ask_for_the_secret() {
     let d = Desk::new("backup");
     let id = d.save();
-    let words = "a long password here";
-    let (code, text) = d.run(&["--store", "s", "store", "backup", "b"], &[words, "another password"]);
+    let words = "river lamp seven clouds";
+    let (code, text) = d.run(&["--store", "s", "store", "backup", "b"], &[words, "river lamp seven cloud"]);
     assert!(code == 2 && !d.dir.join("b").exists() && !text.contains(words), "{text}");
     let text = d.ok(&["--store", "s", "store", "backup", "b", "--only", &id], &[words, words]);
     assert!(!text.contains(words) && !text.contains(&d.code), "{text}");
@@ -130,13 +130,47 @@ fn t17_t18_a_review_keeps_its_record_in_the_storage() {
     assert_eq!(findings(&d.ok(&["summary", "af.docx"], &[])), findings(&d.ok(&["--store", "s", "summary", "bf.docx"], &[])));
     let beside: Vec<String> = std::fs::read_dir(&d.dir).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).filter(|n| n.ends_with(".nivid.json")).collect();
     assert_eq!(beside.len(), 2, "only those of the plain steps: {beside:?}");
+    // Moved, it is still found.
+    std::fs::rename(d.dir.join("bf.docx"), d.dir.join("moved.docx")).unwrap();
+    assert!(!d.ok(&["--store", "s", "summary", "moved.docx"], &[]).contains("no record"));
+    // Two drafts of the same text have a record each.
+    let twin = d.save();
+    d.ok(&["--store", "s", "--store-project", &twin, "draft", "p.json", "--word", "t.docx"], &[]);
+    d.ok(&["--store", "s", "store", "delete", &twin], &[]);
+    assert!(!d.ok(&["--store", "s", "summary", "c.docx", "--out", "c-again.docx"], &[]).contains("no record"));
     // Another storage does not have the record, and says so.
     let other = Desk::new("review-other");
     std::fs::copy(d.dir.join("c2.docx"), other.dir.join("c2.docx")).unwrap();
+    std::fs::copy(d.dir.join("moved.docx"), other.dir.join("final.docx")).unwrap();
+    assert!(other.ok(&["--store", "s", "summary", "final.docx"], &[]).contains("no record"));
     let text = other.ok(&["--store", "s", "summary", "c2.docx"], &[]);
-    assert!(text.contains("record of the review is missing"), "{text}");
+    assert!(text.contains("no record") && text.contains("record of the review is missing"), "{text}");
     // The records go with the project.
     d.ok(&["--store", "s", "store", "delete", &id], &[]);
     let text = d.ok(&["--store", "s", "summary", "c2.docx", "--out", "later.docx"], &[]);
     assert!(text.contains("record of the review is missing"), "{text}");
+}
+
+#[test]
+fn a_record_without_a_project_is_named_listed_and_deleted() {
+    let d = Desk::new("loose");
+    let text = d.ok(&["--store", "s", "draft", "p.json", "--word", "a.docx"], &[]);
+    assert!(text.contains("belongs to no project") && text.contains("The Word file is not encrypted"), "{text}");
+    let list = d.ok(&["--store", "s", "store", "list"], &[]);
+    let line = list.lines().find(|l| l.contains("Secret laboratory")).expect("the record");
+    d.ok(&["--store", "s", "store", "delete", line.split_whitespace().next().unwrap()], &[]);
+    assert!(!d.ok(&["--store", "s", "store", "list"], &[]).contains("Secret laboratory"));
+    // Wrong or useless options are not passed over.
+    assert_eq!(d.run(&["--store", "s", "--store-project", "none", "summary", "a.docx"], &[]).0, 2);
+    assert_eq!(d.run(&["--store", "s", "compute", "--value", "1", "--qty", "1"], &[]).0, 2);
+    assert!(d.run(&["--store", "nowhere", "store", "list"], &[]).1.contains("no storage"));
+}
+
+#[test]
+fn a_backup_without_a_password_gets_one() {
+    let d = Desk::new("made");
+    d.save();
+    let text = d.ok(&["--store", "s", "store", "backup", "b"], &[""]);
+    let made = text.lines().map(str::trim).find(|l| l.split('-').count() == 8).expect("a password").to_string();
+    assert!(d.ok(&["--store", "s", "store", "restore", "b"], &[&made]).contains("0 project(s)"));
 }

@@ -1,7 +1,10 @@
 //! The key of the storage, and who may use it. The key is random. It is never printed, and no
 //! message says anything about it.
 
+use std::collections::HashSet;
+use std::fs::File;
 use std::path::Path;
+use unicode_normalization::UnicodeNormalization;
 use zeroize::Zeroizing;
 
 /// Protects the key for one person on one computer.
@@ -10,6 +13,8 @@ pub trait Guard {
     fn open(&self, kept: &[u8]) -> Result<Vec<u8>, String>;
 }
 
+/// The fewest characters of the password of a backup.
+pub const PASSWORD_LETTERS: usize = 12;
 pub(super) const KEY_BYTES: usize = 32;
 
 pub(super) fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, String> {
@@ -77,20 +82,47 @@ pub(super) fn read_code(typed: &str) -> Option<Zeroizing<String>> {
     (out.len() == CODE_LETTERS).then_some(out)
 }
 
+/// A new file that only this person can read. Never one that is there, and never through a link.
+pub(super) fn private(to: &Path) -> std::io::Result<File> {
+    let mut how = std::fs::OpenOptions::new();
+    how.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    how.open(to)
+}
+
 /// Writes a small file completely, or not at all.
 pub(super) fn write_whole(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let part = to.with_extension(format!("{}.tmp", std::process::id()));
-    let write = || {
-        let mut f = std::fs::File::create(&part)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&part, to)
-    };
-    write().inspect_err(|_| {
+    let chance = random::<4>().map_err(std::io::Error::other)?;
+    let part = to.with_extension(format!("{}.tmp", *hex(chance.as_slice())));
+    let mut f = private(&part)?;
+    let written = f.write_all(bytes).and_then(|()| f.sync_all());
+    drop(f);
+    written.and_then(|()| std::fs::rename(&part, to)).inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
     })
+}
+
+/// A password as it is used: accents have one form only, however the keyboard makes them. One
+/// that Nivid made can be typed like a recovery code.
+pub(super) fn password(typed: &str) -> Zeroizing<String> {
+    read_code(typed).unwrap_or_else(|| Zeroizing::new(typed.nfc().collect()))
+}
+
+/// Why this password is too easy to guess. Whoever finds a backup can try as often as they like.
+pub(super) fn too_weak(typed: &str) -> Option<String> {
+    const COMMON: [&str; 8] = ["password", "passwort", "qwerty", "qwertyuiop", "administrator", "welcome", "letmein", "iloveyou"];
+    let letters: Vec<char> = typed.nfc().flat_map(char::to_lowercase).collect();
+    if letters.len() < PASSWORD_LETTERS {
+        return Some(format!("The password needs at least {PASSWORD_LETTERS} characters."));
+    }
+    let different = letters.iter().collect::<HashSet<_>>().len();
+    let repeats = (1..=letters.len() / 2).any(|n| letters.iter().zip(&letters[n..]).all(|(a, b)| a == b));
+    let steps = letters.windows(2).filter(|w| (w[0] as u32).abs_diff(w[1] as u32) <= 1).count();
+    let only: String = letters.iter().filter(|c| c.is_alphabetic()).collect();
+    let common = COMMON.iter().any(|w| only.replace(w, "").is_empty() && !only.is_empty());
+    (different < 6 || repeats || steps * 4 >= (letters.len() - 1) * 3 || common).then(|| "This password is too easy to guess. Use several words that do not belong together.".into())
 }
 
 /// Where no account can protect the key, such as on a Mac: the recovery code is asked each time.

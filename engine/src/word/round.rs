@@ -89,12 +89,21 @@ pub struct Record {
 
 impl Record {
     pub fn parse(json: &str) -> Result<Record, String> {
-        let bad = |e: serde_json::Error| format!("The record cannot be read: {e}");
+        // The parser's own message can quote the document.
+        let bad = |e: serde_json::Error| match e.line() {
+            0 => "The record cannot be read. It is not in the right form.".to_string(),
+            line => format!("The record cannot be read. It is not in the right form, at line {line}, column {}.", e.column()),
+        };
         let v: serde_json::Value = serde_json::from_str(json).map_err(bad)?;
         if v["version"] != RECORD_VERSION {
             return Err("The record was made by another version of Nivid.".into());
         }
         serde_json::from_value(v).map_err(bad)
+    }
+
+    /// The title of the project that the review knew.
+    pub(crate) fn project(&self) -> Option<&serde_json::Value> {
+        self.project.as_ref()
     }
 }
 
@@ -192,7 +201,7 @@ impl Document {
     }
 
     /// The words as a number.
-    fn print(&self) -> u64 {
+    pub(super) fn print(&self) -> u64 {
         fingerprint(&format!("{} {}", plain(self.text()), plain(&self.outside)))
     }
 
@@ -323,7 +332,7 @@ impl Round {
         }
         let kind = options.kind.map(str::to_string).or_else(|| record.and_then(|r| r.kind.clone()));
         let kept: Option<Project> = match record.and_then(|r| r.project.clone()) {
-            Some(v) => Some(serde_json::from_value(v).map_err(|e| format!("The project in the record cannot be read: {e}"))?),
+            Some(v) => Some(serde_json::from_value(v).map_err(|_| "The project in the record cannot be read. It is not in the right form.")?),
             None => None,
         };
         let usual = record.map_or(serde_json::Value::Null, |r| r.usual.clone());
@@ -433,7 +442,7 @@ impl Round {
     }
 
     /// The next file copy: decided comments stay, open ones are written anew.
-    pub(super) fn file_copy(mut self, data: &Data, doc: Document, old: Option<&Record>) -> Result<Reviewed, String> {
+    pub(super) fn file_copy(mut self, data: &Data, doc: Document, old: Option<&Record>, apart: Option<&str>) -> Result<Reviewed, String> {
         let t = &data.comments;
         self.nothing_on_pages()?;
         // A comment that nobody touched can be written again. All others stay.
@@ -488,7 +497,9 @@ impl Round {
         self.items.sort_by_key(|i| i.now.and_then(|n| self.found[n].at.as_ref()).map_or((usize::MAX, 0), |r| (r.start, r.end)));
         let rows: Vec<Row> = self.items.iter().map(|i| Row { point: &i.point, mark: i.point.mark }).collect();
         let words: String = comments.iter().flat_map(|c| &c.paragraphs).map(String::as_str).collect();
-        let id = format!("{:016x}", fingerprint(&format!("{} {} {words}", old.map_or("", |r| &r.file), doc.xml)));
+        // The same work gives the same file. `apart` keeps two files with the same text apart.
+        let apart = apart.map(|a| format!(" {a}")).unwrap_or_default();
+        let id = format!("{:016x}", fingerprint(&format!("{} {} {words}{apart}", old.map_or("", |r| &r.file), doc.xml)));
         let file = doc.write(data, &comments, &places, &rows, &id)?;
         let mut walk = super::read::Walk::default();
         super::read::page_words(&Node::parse(&pages(data, &rows, &id).replace(P, "w:"))?, false, &mut walk);

@@ -34,7 +34,7 @@
 - Each save is complete or does not happen. A power cut leaves the last saved state.
 - Each project has a version of its layout. A newer Nivid updates an older file, and keeps a copy until that has worked. An older Nivid refuses a newer file, with a clear message.
 - Deleted projects are overwritten in the file. Copies that Windows or a backup made cannot be reached, and Nivid says so.
-- **Backup:** one encrypted file, protected by a password that the officer chooses. It can be opened on another computer.
+- **Backup:** one encrypted file, protected by a password. Nivid makes a good one, or the officer types one. Easy ones are refused. It can be opened on another computer.
 - Nothing is sent anywhere.
 
 ## Command line
@@ -80,6 +80,14 @@ Passwords and codes are typed when asked. They are never an argument, because ot
 | 19 | A folder with a space, Hindi letters or a long path | Works (tested on Windows) |
 | 20 | 500 projects | The list opens in under one second on the computers in CI |
 
+## Known limits
+
+- Somebody who can write in the folder can put back an older storage file. Nivid does not notice.
+- Whoever is signed in to the Windows account can open the storage. That is decision 1.
+- A final draft carries no mark of Nivid. If it is moved and also changed, its record is not found, and Nivid says so.
+- Keys and texts are in the memory of the computer while Nivid runs. BitLocker protects what Windows writes from there to the disk.
+- On Mac and Linux, no account protects the key. The recovery code is asked for each time.
+
 ## Not in this task
 
 - The Windows app. This is the storage that it will use.
@@ -97,5 +105,5 @@ Passwords and codes are typed when asked. They are never an argument, because ot
 
 - **Read on 30.12.2026:** the licence page and project page of SQLCipher, Microsoft's page on `CryptProtectData`, and the project pages of `rusqlite` and SQLite3 Multiple Ciphers.
 - Microsoft says that normally only the same user, on the same computer, can open what DPAPI protects. A user whose profile moves between computers can also open it on another one.
-- **Not confirmed yet:** whether SQLCipher encrypts its helper files, and what CI needs to build it on Windows. Test 2 and step 2 settle them.
+- **Settled by the build:** SQLCipher encrypts its helper files (tests 2 and 8), and it builds on Windows in CI without anything extra for the user.
 - **Second choice:** SQLite3 Multiple Ciphers (MIT licence), if SQLCipher does not build cleanly on Windows.

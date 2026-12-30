@@ -57,6 +57,16 @@ fn record(id: &str) -> word::Record {
     word::Record::parse(&v.to_string()).unwrap()
 }
 
+/// The marks of a file copy.
+fn copy(id: &str) -> FileMarks {
+    FileMarks { id: Some(id.into()), ..FileMarks::default() }
+}
+
+/// The marks of a final draft.
+fn draft(place: &str, words: u64) -> FileMarks {
+    FileMarks { id: None, place: Some(place.into()), words: Some(words) }
+}
+
 fn holds(dir: &Path, words: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()) {
@@ -117,7 +127,7 @@ fn t02_t03_nothing_can_be_read_in_the_files() {
     let (mut s, code) = Storage::create(&f.0, &ME).unwrap();
     s.save_project(None, &project()).unwrap();
     s.save_profile(None, &profile(), Some(b"Hidden point")).unwrap();
-    s.save_record("r1", &record("r1"), None).unwrap();
+    s.save_record(&copy("r1"), &record("r1"), None).unwrap();
     let plain = code.replace('-', "");
     let secret: Vec<&str> = WORDS.iter().copied().chain([code.as_str(), plain.as_str(), "SQLite format"]).collect();
     assert!(holds(&f.0, &secret).is_empty(), "{:?}", holds(&f.0, &secret));
@@ -203,6 +213,10 @@ fn each_storage_has_its_own_code_and_is_never_replaced() {
 
 const PASSWORD: &str = "a long 'password' of 2026";
 
+fn pair(name: &str) -> (Folder, Folder, Folder) {
+    (Folder::new(name), Folder::new(&format!("{name}-out")), Folder::new(&format!("{name}-new")))
+}
+
 #[test]
 fn t12_a_backup_opens_on_another_computer() {
     let (f, out, new) = (Folder::new("t12"), Folder::new("t12-out"), Folder::new("t12-new"));
@@ -212,7 +226,7 @@ fn t12_a_backup_opens_on_another_computer() {
     second["quantity"] = json!(5);
     s.save_project(Some(&id), &second).unwrap();
     let who = s.save_profile(None, &profile(), Some(b"logo")).unwrap();
-    s.save_record("r1", &record("r1"), Some(&id)).unwrap();
+    s.save_record(&copy("r1"), &record("r1"), Some(&id)).unwrap();
     let file = out.0.join("all.nividbackup");
     s.backup(&file, PASSWORD, None).unwrap();
     assert!(holds(&out.0, &WORDS).is_empty() && bytes(&out.0).len() == 1, "one file, and nothing to read in it");
@@ -226,7 +240,7 @@ fn t12_a_backup_opens_on_another_computer() {
     assert_eq!(t.project(&id).unwrap(), second);
     assert_eq!(t.versions(&id).unwrap().len(), 2);
     assert_eq!(t.profile(&who).unwrap(), (profile(), Some(b"logo".to_vec())));
-    assert_eq!(t.record("r1").unwrap(), Some(record("r1")));
+    assert_eq!(t.record(&copy("r1")).unwrap().unwrap().record, record("r1"));
     // Once more brings nothing new.
     let r = t.restore(&file, PASSWORD).unwrap();
     assert_eq!((r.projects, r.profiles, r.records, r.copies), (0, 0, 0, 0));
@@ -234,7 +248,7 @@ fn t12_a_backup_opens_on_another_computer() {
     let mut mine = project();
     mine["quantity"] = json!(77);
     t.save_project(Some(&id), &mine).unwrap();
-    assert_eq!(t.restore(&file, PASSWORD).unwrap(), Restored::default());
+    assert_eq!(t.restore(&file, PASSWORD).unwrap(), Moved::default());
     // Changed in both places: nothing is overwritten, and the one of the backup stands beside it.
     let mut theirs = project();
     theirs["quantity"] = json!(88);
@@ -245,13 +259,70 @@ fn t12_a_backup_opens_on_another_computer() {
     assert_eq!((r.projects, r.copies), (1, 1));
     assert_eq!(t.project(&id).unwrap(), mine);
     assert_eq!(t.projects().unwrap().len(), 2);
-    assert_eq!(t.restore(&file, PASSWORD).unwrap(), Restored::default(), "the copy is known");
+    assert_eq!(t.restore(&file, PASSWORD).unwrap(), Moved::default(), "the copy is known");
     // Only the copy is left, and the records of the backup find it.
     t.delete(&id).unwrap();
     let r = t.restore(&file, PASSWORD).unwrap();
     assert_eq!((r.projects, r.records), (0, 1));
-    assert_eq!(t.record_project("r1").unwrap(), Some(t.projects().unwrap()[0].id.clone()));
+    assert_eq!(t.record(&copy("r1")).unwrap().unwrap().project, Some(t.projects().unwrap()[0].id.clone()));
     assert_eq!(bytes(&new.0).len(), 3, "no file of the restore is left");
+}
+
+#[test]
+fn a_backup_has_every_project_even_if_they_look_alike() {
+    let (f, out, new) = pair("alike");
+    let (mut s, _) = Storage::create(&f.0, &ME).unwrap();
+    let v = |n: i64| json!({"quantity": n});
+    // Two started from the same file, and one of them went the way of a third.
+    let ids: Vec<String> = [1, 1, 2, 2].iter().map(|n| s.save_project(None, &v(*n)).unwrap()).collect();
+    s.save_project(Some(&ids[0]), &v(2)).unwrap();
+    ids.iter().enumerate().for_each(|(n, id)| s.save_record(&copy(&format!("r{n}")), &record("r"), Some(id)).unwrap());
+    let file = out.0.join("b");
+    let b = s.backup(&file, PASSWORD, None).unwrap();
+    assert_eq!((b.projects, b.records), (4, 4));
+    let (mut t, _) = Storage::create(&new.0, &ME).unwrap();
+    let r = t.restore(&file, PASSWORD).unwrap();
+    assert_eq!((r.projects, r.records, r.copies), (4, 4, 0));
+    for (n, id) in ids.iter().enumerate() {
+        assert_eq!(t.project(id).unwrap(), s.project(id).unwrap());
+        assert_eq!(t.record(&copy(&format!("r{n}"))).unwrap().unwrap().project.as_ref(), Some(id));
+    }
+}
+
+#[test]
+fn a_backup_with_later_versions_brings_the_project_up_to_date() {
+    let (f, out, new) = pair("later");
+    let (mut s, _) = Storage::create(&f.0, &ME).unwrap();
+    let (mut t, _) = Storage::create(&new.0, &ME).unwrap();
+    let id = s.save_project(None, &json!({"quantity": 1})).unwrap();
+    s.backup(&out.0.join("1"), PASSWORD, None).unwrap();
+    t.restore(&out.0.join("1"), PASSWORD).unwrap();
+    s.save_project(Some(&id), &project()).unwrap();
+    s.backup(&out.0.join("2"), PASSWORD, None).unwrap();
+    let r = t.restore(&out.0.join("2"), PASSWORD).unwrap();
+    assert_eq!((r.projects, r.updated, r.copies), (0, 1, 0));
+    assert_eq!((t.project(&id).unwrap(), t.versions(&id).unwrap().len()), (project(), 2));
+    assert_eq!(t.projects().unwrap()[0].title, "Secret laboratory");
+    // The older backup takes nothing back.
+    assert_eq!(t.restore(&out.0.join("1"), PASSWORD).unwrap(), Moved::default());
+}
+
+#[test]
+fn passwords_that_are_easy_to_guess_are_refused_and_one_can_be_made() {
+    let f = Folder::new("weak");
+    let (s, _) = Storage::create(&f.0, &ME).unwrap();
+    for weak in ["", "short", "            ", "aaaaaaaaaaaa", "abcabcabcabc", "123456789012", "abcdefghijkl", "Password123456", "tender20tender20"] {
+        let e = s.backup(&f.0.join("b"), weak, None).unwrap_err();
+        assert!(weak.is_empty() || !e.contains(weak), "{e}");
+        assert!(!f.0.join("b").exists(), "{weak}");
+    }
+    let made = new_password().unwrap();
+    s.backup(&f.0.join("b"), &made, None).unwrap();
+    let mut s = s;
+    s.restore(&f.0.join("b"), &made.to_lowercase()).unwrap();
+    // The same accent, as one sign and as two.
+    s.backup(&f.0.join("c"), "caf\u{e9} by the river", None).unwrap();
+    s.restore(&f.0.join("c"), "cafe\u{301} by the river").unwrap();
 }
 
 #[test]
@@ -261,15 +332,15 @@ fn one_project_can_go_to_another_officer() {
     let id = s.save_project(None, &project()).unwrap();
     let other = s.save_project(None, &json!({"quantity": 1})).unwrap();
     s.save_profile(None, &profile(), None).unwrap();
-    s.save_record("r1", &record("r1"), Some(&id)).unwrap();
-    s.save_record("r2", &record("r2"), Some(&other)).unwrap();
+    s.save_record(&copy("r1"), &record("r1"), Some(&id)).unwrap();
+    s.save_record(&copy("r2"), &record("r2"), Some(&other)).unwrap();
     let file = out.0.join("one");
     refused(s.backup(&file, PASSWORD, Some("nothing")), &[]);
     s.backup(&file, PASSWORD, Some(&id)).unwrap();
     let (mut t, _) = Storage::create(&new.0, &Account(9)).unwrap();
     t.restore(&file, PASSWORD).unwrap();
     assert_eq!(t.projects().unwrap().len(), 1);
-    assert!(t.profiles().unwrap().is_empty() && t.record("r1").unwrap().is_some() && t.record("r2").unwrap().is_none());
+    assert!(t.profiles().unwrap().is_empty() && t.record(&copy("r1")).unwrap().is_some() && t.record(&copy("r2")).unwrap().is_none());
 }
 
 #[test]
@@ -297,10 +368,10 @@ fn t14_a_deleted_project_is_gone_with_its_versions_and_records() {
     let f = Folder::new("t14");
     let (mut s, _) = Storage::create(&f.0, &ME).unwrap();
     let (id, other) = (s.save_project(None, &project()).unwrap(), s.save_project(None, &json!({"quantity": 1})).unwrap());
-    s.save_record("r1", &record("r1"), Some(&id)).unwrap();
+    s.save_record(&copy("r1"), &record("r1"), Some(&id)).unwrap();
     s.delete(&id).unwrap();
     refused(s.project(&id), &[]);
-    assert!(s.record("r1").unwrap().is_none() && s.versions(&id).unwrap().is_empty());
+    assert!(s.record(&copy("r1")).unwrap().is_none() && s.versions(&id).unwrap().is_empty());
     assert_eq!(s.projects().unwrap().len(), 1);
     refused(s.delete(&id), &[]);
     refused(s.save_project(Some(&id), &project()), &[]);
@@ -328,9 +399,89 @@ fn t15_two_at_once_lose_nothing() {
 fn t17_t18_the_record_of_a_review_is_found_by_its_file() {
     let f = Folder::new("t17");
     let (mut s, _) = Storage::create(&f.0, &ME).unwrap();
-    s.save_record("r1", &record("r1"), None).unwrap();
-    assert_eq!(s.record("r1").unwrap(), Some(record("r1")));
-    assert_eq!(s.record("r2").unwrap(), None);
+    s.save_record(&copy("r1"), &record("r1"), None).unwrap();
+    assert_eq!(s.record(&copy("r1")).unwrap().unwrap().record, record("r1"));
+    assert!(s.record(&copy("r2")).unwrap().is_none());
+}
+
+#[test]
+fn t18_a_final_draft_is_found_where_it_was_or_by_its_words() {
+    let f = Folder::new("t18");
+    let (mut s, _) = Storage::create(&f.0, &ME).unwrap();
+    let has = |s: &Storage, m: &FileMarks| s.record(m).unwrap().map(|k| k.record);
+    s.save_record(&draft("/a", 1), &record("one"), None).unwrap();
+    assert_eq!(has(&s, &draft("/a", 9)), Some(record("one")), "changed");
+    assert_eq!(has(&s, &draft("/b", 1)), Some(record("one")), "moved");
+    assert_eq!(has(&s, &draft("/b", 9)), None);
+    // A new file at the same place.
+    s.save_record(&draft("/a", 2), &record("two"), None).unwrap();
+    assert_eq!(has(&s, &draft("/a", 1)), Some(record("two")));
+    // Two with the same words: no guess.
+    s.save_record(&draft("/c", 1), &record("three"), None).unwrap();
+    assert_eq!(has(&s, &draft("/d", 1)), None);
+    // A file copy is not looked for by its words.
+    assert_eq!(has(&s, &FileMarks { id: Some("x".into()), ..draft("/a", 2) }), None);
+    // They belong to no project. They are listed, and each can be deleted.
+    let loose = s.loose_records().unwrap();
+    assert!(loose.len() == 3 && loose.iter().all(|r| r.title == "Secret laboratory"));
+    loose.iter().for_each(|r| s.delete(&r.id).unwrap());
+    assert!(s.loose_records().unwrap().is_empty() && has(&s, &draft("/a", 2)).is_none());
+}
+
+#[test]
+fn places_on_this_computer_stay_out_of_a_backup() {
+    let (f, out, new) = pair("places");
+    let (mut s, _) = Storage::create(&f.0, &ME).unwrap();
+    s.save_record(&draft("/Users/officer/x.docx", 1), &record("one"), None).unwrap();
+    s.backup(&out.0.join("b"), PASSWORD, None).unwrap();
+    let (mut t, _) = Storage::create(&new.0, &ME).unwrap();
+    t.restore(&out.0.join("b"), PASSWORD).unwrap();
+    assert!(t.record(&draft("/Users/officer/x.docx", 9)).unwrap().is_none());
+    assert!(t.record(&draft("/elsewhere", 1)).unwrap().is_some());
+}
+
+#[test]
+fn two_windows_that_make_a_storage_do_not_harm_each_other() {
+    for n in 0..60 {
+        let f = Folder::new(&format!("race-{n}"));
+        let one = || {
+            let dir = f.0.clone();
+            std::thread::spawn(move || Storage::create(&dir, &ME).ok().map(|(_, code)| code))
+        };
+        let codes: Vec<_> = [one(), one()].into_iter().filter_map(|t| t.join().unwrap()).collect();
+        assert_eq!(codes.len(), 1, "one of them makes it");
+        Storage::open(&f.0, &ME).unwrap();
+        Storage::open_once(&f.0, &codes[0]).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn others_cannot_read_the_files_and_links_are_not_followed() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Folder::new("rights");
+    let dir = f.0.join("new");
+    let (mut s, code) = Storage::create(&dir, &ME).unwrap();
+    s.backup(&dir.join("b"), PASSWORD, None).unwrap();
+    s.save_project(None, &project()).unwrap();
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&dir), 0o700);
+    for (p, _) in bytes(&dir) {
+        assert_eq!(mode(&p), 0o600, "{}", p.display());
+    }
+    drop(s);
+    // No right to read: the message does not blame the code or the file.
+    for name in [RECOVERY_FILE, STORAGE_FILE] {
+        std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o000)).unwrap();
+        let e = refused(Storage::open_once(&dir, &code), &[&code]);
+        assert!(e.contains("no right"), "{e}");
+        std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let trap = f.0.join("trap");
+    std::fs::create_dir(&trap).unwrap();
+    std::os::unix::fs::symlink(f.0.join("target"), trap.join(STORAGE_FILE)).unwrap();
+    refused(Storage::create(&trap, &ME), &[]);
+    assert!(!f.0.join("target").exists());
 }
 
 #[test]
