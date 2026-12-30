@@ -74,8 +74,8 @@ async function close({ app, browser }) {
   await browser.close().catch(() => {});
 }
 
-/** The officer fills in the name of the file in the window of Windows, and presses its button. This
-    goes the way of a screen reader. Typed keys get lost while Windows still fills in its own name. */
+/** The officer fills in the name of the file in the window of Windows, and presses its button. Typed
+    keys would get lost while Windows still fills in its own name, so both get a message. */
 const inWindow = async (title, file) => {
   let seen = "";
   await until(`the window '${title}'`, () => (seen = fill(title, file)) === "yes").catch((e) => { throw new Error(`${e.message}\n${seen}`); });
@@ -90,15 +90,18 @@ const fill = (title, file) => shell(`
   $w = $mine | Where-Object { $_.Current.Name -eq '${title}' -and $_.Current.ControlType -eq $kind::Window } | Select-Object -First 1
   if (-not $w) { 'No such window. There are:'; $mine | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.ClassName)" }; exit }
   $inside = @($w.FindAll('Descendants', $all))
-  $name = $inside | Where-Object { $_.Current.ControlType -eq $kind::Edit -and $_.Current.AutomationId -in '1001', '1148' } | Select-Object -First 1
+  $name = $inside | Where-Object { $_.Current.ClassName -eq 'Edit' -and $_.Current.AutomationId -in '1001', '1148' } | Select-Object -First 1
   $button = $inside | Where-Object { $_.Current.AutomationId -eq '1' -and $_.Current.ClassName -eq 'Button' } | Select-Object -First 1
   if (-not $name -or -not $button) { 'No box or button. There are:'; $inside | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.AutomationId) $($_.Current.ClassName)" }; exit }
-  $text = $name.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+  Add-Type -Namespace N -Name M -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int what, IntPtr n, string text); [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int what, IntPtr n, System.Text.StringBuilder text); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int what, IntPtr n, IntPtr m);'
+  $box = [IntPtr]$name.Current.NativeWindowHandle
+  $null = [N.M]::SendMessage($box, 0x000C, [IntPtr]::Zero, '${file}')
   # Windows can still put in its own name after this one, so it must stay for a moment.
-  $text.SetValue('${file}')
   Start-Sleep -Milliseconds 700
-  if ($text.Current.Value -ne '${file}') { "The box has: $($text.Current.Value)"; exit }
-  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  $now = New-Object System.Text.StringBuilder 1000
+  $null = [N.M]::SendMessage($box, 0x000D, [IntPtr]1000, $now)
+  if ("$now" -ne '${file}') { "The box has: $now"; exit }
+  $null = [N.M]::PostMessage([IntPtr]$button.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
   'yes'`);
 /** What stands on the screen, also outside the page. */
 const desktop = (name) => shell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save('${join(pictures, name)}.png')`);
