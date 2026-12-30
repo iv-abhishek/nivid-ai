@@ -172,6 +172,23 @@ fn a_backup_with_strange_contents_does_no_harm() {
 }
 
 #[test]
+fn only_old_files_that_nivid_made_are_removed() {
+    let dir = folder("tidy");
+    drop(Storage::create(&dir, &Plain).unwrap());
+    let ours = ["nivid-restoring-0123456789abcdef.part", "nivid-restoring-0123456789abcdef.before-update-0", "nivid.before-update-1"];
+    let theirs = ["restore-notes.txt", "restore-20261228", "nivid-restoring-notes.part", "nivid-restoring-0123456789abcdef.docx", "nivid.before-update-notes.txt", "nivid.before-update-", "nivid.docx"];
+    let long_ago = std::time::SystemTime::now() - Duration::from_secs(9000);
+    for name in ours.iter().chain(&theirs) {
+        std::fs::File::create(dir.join(name)).unwrap().set_modified(long_ago).unwrap();
+    }
+    let running = dir.join("nivid-restoring-ffffffffffffffff.part");
+    std::fs::write(&running, "x").unwrap();
+    Storage::open(&dir, &Plain).unwrap();
+    assert!(ours.iter().all(|n| !dir.join(n).exists()) && theirs.iter().all(|n| dir.join(n).exists()) && running.exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_password_that_looks_like_a_key_is_still_a_password() {
     let words = format!("x'{}'", "ab".repeat(32));
     assert!(Secret::Words(Zeroizing::new(words)).pragma().starts_with("nivid:"));

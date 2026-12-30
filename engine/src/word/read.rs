@@ -723,12 +723,9 @@ pub struct Document {
     pub(super) above: HashMap<String, String>,
 }
 
-/// What tells one Word file from others: the id that Nivid put into a file copy, which its record
-/// also has, and the words of the document as a number.
-pub fn marks_of(file: &[u8]) -> Result<(Option<String>, u64), String> {
-    let doc = Document::read(file)?;
-    let print = doc.print();
-    Ok((doc.walk.file_id, print))
+/// The id that Nivid put into a file copy. The record of the review has the same one.
+pub fn file_id(file: &[u8]) -> Result<Option<String>, String> {
+    Ok(Document::read(file)?.walk.file_id)
 }
 
 impl Document {

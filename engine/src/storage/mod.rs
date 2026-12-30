@@ -30,7 +30,9 @@ pub const RECOVERY_FILE: &str = "nivid.recovery";
 
 /// The names of files that are only there for a while.
 const BEFORE: &str = "before-update-";
-const RESTORE: &str = "restore-";
+const RESTORE: &str = "nivid-restoring-";
+const PART: &str = "part";
+const PART_JOURNAL: &str = "part-journal";
 
 /// Marks a file as one of ours: "Nivd".
 const OURS: i32 = 0x4e69_7664;
@@ -41,7 +43,7 @@ const LAYOUT: &[&str] = &["
     CREATE TABLE projects (id TEXT PRIMARY KEY, title TEXT NOT NULL, changed TEXT NOT NULL, copy_of TEXT);
     CREATE TABLE versions (project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, number INTEGER NOT NULL, saved TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (project, number));
     CREATE TABLE profiles (id TEXT PRIMARY KEY, title TEXT NOT NULL, changed TEXT NOT NULL, copy_of TEXT, body TEXT NOT NULL, logo BLOB);
-    CREATE TABLE records (id TEXT PRIMARY KEY, title TEXT NOT NULL, changed TEXT NOT NULL, project TEXT REFERENCES projects(id) ON DELETE CASCADE, file TEXT UNIQUE, place TEXT, words TEXT, body TEXT NOT NULL);
+    CREATE TABLE records (id TEXT PRIMARY KEY, title TEXT NOT NULL, changed TEXT NOT NULL, project TEXT REFERENCES projects(id) ON DELETE CASCADE, file TEXT UNIQUE, place TEXT, print TEXT, body TEXT NOT NULL);
     CREATE INDEX records_project ON records(project);
 "];
 
@@ -72,8 +74,8 @@ pub struct FileMarks {
     pub id: Option<String>,
     /// Where the file is on this computer. It finds a final draft that was changed.
     pub place: Option<String>,
-    /// The words, as a number. They find a final draft that was moved.
-    pub words: Option<u64>,
+    /// The whole file, as a number. It finds a final draft that was moved.
+    pub print: Option<u64>,
 }
 
 /// The record of a review.
@@ -81,6 +83,8 @@ pub struct FileMarks {
 pub struct Kept {
     pub record: Record,
     pub project: Option<String>,
+    /// Only the place fits: the file was changed after Nivid made it, or it is another one.
+    pub changed: bool,
 }
 
 /// What went into a backup, or came out of it.
@@ -219,14 +223,23 @@ fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
     new.sync_all()
 }
 
+/// Whether Nivid gave this name to a file that is only there for a while.
+fn is_ours_for_a_while(name: &str) -> bool {
+    let update = |rest: &str| rest.strip_prefix(BEFORE).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    let own = STORAGE_FILE.split('.').next().unwrap_or_default();
+    if let Some(rest) = name.strip_prefix(own).and_then(|r| r.strip_prefix('.')) {
+        return update(rest);
+    }
+    let Some((id, rest)) = name.strip_prefix(RESTORE).and_then(|r| r.split_once('.')) else { return false };
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()) && (rest == PART || rest == PART_JOURNAL || update(rest))
+}
+
 /// Removes what an update or a restore left behind when the power went. A restore can be running
-/// in another window, so only old files go.
+/// in another window, so only old files go. Files of the user have other names.
 fn tidy(folder: &Path) {
     let old = |f: &std::fs::DirEntry| f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e > Duration::from_secs(3600)));
-    let update = format!("{}.{BEFORE}", STORAGE_FILE.split('.').next().unwrap_or_default());
     for f in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-        let name = f.file_name().to_string_lossy().into_owned();
-        if (name.starts_with(&update) || name.starts_with(RESTORE)) && old(&f) {
+        if is_ours_for_a_while(&f.file_name().to_string_lossy()) && old(&f) {
             let _ = std::fs::remove_file(f.path());
         }
     }
@@ -275,7 +288,7 @@ impl Storage {
         make.create(folder).map_err(|e| say_file(&e, "The folder of the storage cannot be made"))?;
         let folder = whole_path(folder)?;
         let [file, key_file, recovery] = [STORAGE_FILE, KEY_FILE, RECOVERY_FILE].map(|n| folder.join(n));
-        const THERE: &str = "This folder already has a storage, or a part of one. It was not changed.";
+        const THERE: &str = "This folder already has a storage, or a part of one that was never finished. It was not changed. Use another folder for a new one.";
         if [&file, &key_file, &recovery].into_iter().any(|f| f.symlink_metadata().is_ok()) {
             return Err(THERE.into());
         }
@@ -426,31 +439,38 @@ impl Storage {
             // The file at this place is a new one now.
             t.execute("UPDATE records SET place = NULL WHERE place = ?1", [&file.place]).map_err(say)?;
             t.execute("DELETE FROM records WHERE file = ?1", [&file.id]).map_err(say)?;
-            let put = "INSERT INTO records (id, title, changed, project, file, place, words, body) VALUES (?1, ?2, datetime('now'), ?3, ?4, ?5, ?6, ?7)";
-            t.execute(put, params![new_id()?, title, project, file.id, file.place, file.words.map(|w| format!("{w:016x}")), body]).map_err(say).map(|_| ())
+            let put = "INSERT INTO records (id, title, changed, project, file, place, print, body) VALUES (?1, ?2, datetime('now'), ?3, ?4, ?5, ?6, ?7)";
+            t.execute(put, params![new_id()?, title, project, file.id, file.place, file.print.map(|p| format!("{p:016x}")), body]).map_err(say).map(|_| ())
         })
     }
 
     /// None: this storage has no record of the file.
     pub fn record(&self, file: &FileMarks) -> Result<Option<Kept>, String> {
-        let by = |what: &str, value: &str| {
-            let sql = format!("SELECT body, project FROM records WHERE {what} = ?1 LIMIT 2");
-            rows(&self.db, &sql, [value], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
+        let by = |which: &str, values: &[&str]| -> Result<Vec<(String, Option<String>)>, String> {
+            let sql = format!("SELECT DISTINCT body, project FROM records WHERE {which}");
+            rows(&self.db, &sql, rusqlite::params_from_iter(values), |r| Ok((r.get(0)?, r.get(1)?)))
         };
-        let mut found = Vec::new();
+        let (mut found, mut changed) = (Vec::new(), false);
         if let Some(id) = &file.id {
-            found = by("file", id)?;
+            found = by("file = ?1", &[id])?;
         } else {
-            if let Some(place) = &file.place {
-                found = by("place", place)?;
-            }
-            if let (true, Some(words)) = (found.is_empty(), file.words) {
-                found = by("file IS NULL AND words", &format!("{words:016x}"))?;
+            let print = file.print.map(|p| format!("{p:016x}")).unwrap_or_default();
+            let place = file.place.as_deref().unwrap_or_default();
+            // The file as Nivid made it says more than its place: another file can stand there now.
+            for (which, values) in [("file IS NULL AND print = ?1 AND place = ?2", vec![print.as_str(), place]), ("file IS NULL AND print = ?1", vec![&print]), ("file IS NULL AND place = ?1", vec![place])] {
+                if found.is_empty() {
+                    changed = which.ends_with("place = ?1");
+                    found = by(which, &values)?;
+                }
             }
         }
-        // Two drafts with the same words can have different decisions. Nivid does not guess.
-        let [(body, project)] = found.as_slice() else { return Ok(None) };
-        Ok(Some(Kept { record: Record::parse(body)?, project: project.clone() }))
+        let Some((body, project)) = found.first().cloned() else { return Ok(None) };
+        // Two files that are the same can have different decisions. Nivid does not guess.
+        if found.iter().any(|(b, _)| *b != body) {
+            return Ok(None);
+        }
+        let project = project.filter(|_| found.len() == 1);
+        Ok(Some(Kept { record: Record::parse(&body)?, project, changed }))
     }
 
     /// The records that belong to no project. They stay until somebody deletes them.
@@ -504,7 +524,7 @@ impl Storage {
     pub fn restore(&mut self, from: &Path, typed: &str) -> Result<Moved, String> {
         std::fs::File::open(from).map_err(|e| say_file(&e, "The backup cannot be read"))?;
         // The copy can be brought to the present layout. The backup itself is only read.
-        let copy = self.folder.join(format!("{RESTORE}{}", *hex(random::<4>()?.as_slice())));
+        let copy = self.folder.join(format!("{RESTORE}{}.{PART}", *hex(random::<8>()?.as_slice())));
         let befores = (0..LAYOUT.len()).map(|n| copy.with_extension(format!("{BEFORE}{n}")));
         let _made = Made(std::iter::once(copy.clone()).chain(befores).collect());
         copy_file(from, &copy).map_err(|e| say_file(&e, "The backup was not restored, because the folder of the storage cannot be written"))?;
@@ -582,7 +602,7 @@ fn copy_all(from: &Connection, to: &Transaction, only: Option<&str>) -> Result<M
     let projects = all("projects", "id, title, changed, copy_of", "id")?;
     all("versions", "project, number, saved, body", "project")?;
     let profiles = if only.is_none() { all("profiles", "id, title, changed, copy_of, body, logo", "id")? } else { 0 };
-    let records = all("records", "id, title, changed, project, file, words, body", "project")?;
+    let records = all("records", "id, title, changed, project, file, print, body", "project")?;
     Ok(Moved { projects, profiles, records, ..Moved::default() })
 }
 
@@ -598,8 +618,8 @@ fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
     let versions = |db: &Connection, id: &str| -> Result<Vec<(String, String)>, rusqlite::Error> {
         db.prepare("SELECT saved, body FROM versions WHERE project = ?1 ORDER BY number")?.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     };
-    // Those with this id, and the copies that an earlier restore made of it.
-    let known = |table: &str, id: &str| rows(to, &format!("SELECT id FROM {table} WHERE id = ?1 OR copy_of = ?1 ORDER BY id <> ?1"), [id], |r| r.get::<_, String>(0));
+    // Those with this id, the copies that an earlier restore made of it, and what it is a copy of.
+    let known = |table: &str, id: &str, copy_of: &Option<String>| rows(to, &format!("SELECT id FROM {table} WHERE id = ?1 OR copy_of = ?1 OR id = ?2 OR copy_of = ?2 ORDER BY id <> ?1, copy_of IS NOT ?1"), params![id, copy_of], |r| r.get::<_, String>(0));
     let add = |project: &str, theirs: &[(String, String)], after: usize| -> Result<(), String> {
         for (n, (saved, body)) in theirs.iter().enumerate().skip(after) {
             to.execute(&format!("INSERT INTO versions (project, number, saved, body) VALUES (?, ?, {WHEN}, ?)"), params![project, n as i64 + 1, saved, body]).map_err(say)?;
@@ -616,7 +636,7 @@ fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
         let theirs = versions(from, &id).map_err(bad)?;
         let bodies = theirs.iter().map(|(_, b)| object(b)).collect::<Result<Vec<_>, _>>()?;
         let title = title_of(bodies.last().ok_or(BAD_BACKUP)?);
-        let here = known("projects", &id)?;
+        let here = known("projects", &id, &copy_of)?;
         let mut place = None;
         for other in &here {
             let mine = versions(to, other).map_err(say)?;
@@ -654,7 +674,7 @@ fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
     for (id, changed, copy_of, body, logo) in profiles {
         id_ok(&id)?;
         let title: String = object(&body)?["name"].as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).collect();
-        let here = known("profiles", &id)?;
+        let here = known("profiles", &id, &copy_of)?;
         let mut same = false;
         for other in &here {
             same |= to.query_row("SELECT body = ?2 AND logo IS ?3 FROM profiles WHERE id = ?1", params![other, body, logo], |r| r.get::<_, bool>(0)).map_err(say)?;
@@ -670,14 +690,14 @@ fn merge(from: &Connection, to: &Transaction) -> Result<Moved, String> {
     }
 
     type Review = (String, String, Option<String>, Option<String>, Option<String>, String);
-    let mut list = from.prepare("SELECT id, changed, project, file, words, body FROM records").map_err(bad)?;
+    let mut list = from.prepare("SELECT id, changed, project, file, print, body FROM records").map_err(bad)?;
     let records: Vec<Review> = list.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(bad)?.collect::<Result<_, _>>().map_err(bad)?;
-    for (id, changed, project, file, words, body) in records {
+    for (id, changed, project, file, print, body) in records {
         id_ok(&id)?;
         let title = title_of(&object(&body)?["project"]);
         let project = project.and_then(|p| now.get(&p));
         // A record is never changed later, so one with this id or of this file is the same one.
-        out.records += to.execute(&format!("INSERT OR IGNORE INTO records (id, title, changed, project, file, words, body) VALUES (?, ?, {WHEN}, ?, ?, ?, ?)"), params![id, title, changed, project, file, words, body]).map_err(say)?;
+        out.records += to.execute(&format!("INSERT OR IGNORE INTO records (id, title, changed, project, file, print, body) VALUES (?, ?, {WHEN}, ?, ?, ?, ?)"), params![id, title, changed, project, file, print, body]).map_err(say)?;
     }
     Ok(out)
 }

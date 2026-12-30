@@ -240,11 +240,21 @@ fn load_project(file: &Path) -> Project {
 
 /// Writes a file, but never over one that is there.
 fn write_new(to: &Path, bytes: &[u8]) -> Result<(), String> {
-    use std::io::{ErrorKind, Write};
+    write_with(std::fs::OpenOptions::new(), to, bytes)
+}
+
+/// The same, for a file that is not meant for others.
+fn write_private(to: &Path, bytes: &[u8]) -> Result<(), String> {
+    #[allow(unused_mut)]
     let mut how = std::fs::OpenOptions::new();
-    how.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    write_with(how, to, bytes)
+}
+
+fn write_with(mut how: std::fs::OpenOptions, to: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::{ErrorKind, Write};
+    how.write(true).create_new(true);
     let mut file = how.open(to).map_err(|e| match e.kind() {
         ErrorKind::AlreadyExists => format!("{} is already there. Give another name.", to.display()),
         _ => format!("Cannot write {}: {e}", to.display()),
@@ -313,6 +323,9 @@ impl Keep {
         }
         if kept.is_none() {
             println!("[note] The storage has no record of a review for this file. If it was reviewed before, the earlier decisions are not known here.");
+        }
+        if kept.as_ref().is_some_and(|k| k.changed) {
+            println!("[note] This file was changed after Nivid made it. The record of the file that Nivid made at this place is used.");
         }
         kept.map(|k| k.record)
     }

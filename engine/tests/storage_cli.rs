@@ -174,3 +174,44 @@ fn a_backup_without_a_password_gets_one() {
     let made = text.lines().map(str::trim).find(|l| l.split('-').count() == 8).expect("a password").to_string();
     assert!(d.ok(&["--store", "s", "store", "restore", "b"], &[&made]).contains("0 project(s)"));
 }
+
+#[test]
+fn an_unchanged_document_is_reviewed_as_with_the_record_beside_it() {
+    let d = Desk::new("plain");
+    // A document of the officer: a draft without what Nivid added.
+    d.ok(&["draft", "p.json", "--word", "x.docx"], &[]);
+    d.ok(&["publish", "x.docx", "--final-draft", "--out", "own.docx"], &[]);
+    std::fs::remove_file(d.dir.join("own.nivid.json")).unwrap();
+    let review = |to: &'static str, inside: bool| {
+        let args = ["--store", "s", "review", "own.docx", "--type", "goods", "--out", to];
+        findings(&d.ok(&args[if inside { 0 } else { 2 }..], &[])).into_iter().filter(|l| !l.contains("no record of a review")).collect::<Vec<_>>()
+    };
+    let plain = review("1.docx", false);
+    assert_eq!(plain, review("2.docx", true));
+    d.ok(&["--store", "s", "publish", "2.docx", "--final-draft", "--out", "2f.docx"], &[]);
+    assert_eq!(plain, review("3.docx", true), "the second time as the first");
+    // Word files stay open to others, as before.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |n: &str| std::fs::metadata(d.dir.join(n)).unwrap().permissions().mode();
+        assert_eq!(mode("3.docx"), mode("p.json"));
+    }
+}
+
+#[test]
+fn a_profile_with_a_logo_can_be_taken_out_and_saved_again() {
+    let d = Desk::new("logo");
+    let from = d.dir.join("from");
+    std::fs::create_dir_all(from.join("img")).unwrap();
+    std::fs::write(from.join("img/l.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
+    std::fs::write(from.join("w.json"), json!({"name": "Department of Tests", "rule_set": "central", "logo": "img/l.png"}).to_string()).unwrap();
+    let text = d.ok(&["--store", "s", "store", "save", "from/w.json", "--profile"], &[]);
+    let id = text.strip_prefix("Saved as ").unwrap().split('.').next().unwrap().to_string();
+    std::fs::create_dir(d.dir.join("to")).unwrap();
+    d.ok(&["--store", "s", "store", "open", &id, "--out", "to/w.json"], &[]);
+    d.ok(&["--store", "s", "store", "save", "to/w.json", "--profile"], &[]);
+    // The logo is there already: nothing is written, not even the profile.
+    assert_eq!(d.run(&["--store", "s", "store", "open", &id, "--out", "to/other.json"], &[]).0, 2);
+    assert!(!d.dir.join("to/other.json").exists());
+}

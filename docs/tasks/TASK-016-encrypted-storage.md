@@ -84,7 +84,7 @@ Passwords and codes are typed when asked. They are never an argument, because ot
 
 - Somebody who can write in the folder can put back an older storage file. Nivid does not notice.
 - Whoever is signed in to the Windows account can open the storage. That is decision 1.
-- A final draft carries no mark of Nivid. If it is moved and also changed, its record is not found, and Nivid says so.
+- A final draft carries no mark of Nivid. If it is moved and also changed, its record is not found, and Nivid says so. After a restore, the same holds for one that was only changed, because backups do not hold places.
 - Keys and texts are in the memory of the computer while Nivid runs. BitLocker protects what Windows writes from there to the disk.
 - On Mac and Linux, no account protects the key. The recovery code is asked for each time.
 

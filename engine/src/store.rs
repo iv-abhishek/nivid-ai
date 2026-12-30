@@ -1,8 +1,8 @@
 //! The commands of the encrypted storage.
 
-use crate::{Keep, fail, load_profile, read_file, write_new};
+use crate::{Keep, fail, load_profile, read_file, write_private};
 use nivid_engine::storage::{Entry, FileMarks, Guard, STORAGE_FILE, Storage, new_password};
-use nivid_engine::{Data, word};
+use nivid_engine::{Data, print_of, word};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
@@ -49,9 +49,9 @@ pub enum StoreCmd {
 
 /// What tells the storage which record belongs to this Word file.
 pub fn marks(file: &Path, bytes: &[u8]) -> Result<FileMarks, String> {
-    let (id, words) = word::marks_of(bytes)?;
+    let id = word::file_id(bytes)?;
     let place = file.canonicalize().map_err(|e| format!("The file cannot be opened: {}", e.kind()))?;
-    Ok(FileMarks { id, place: Some(place.display().to_string()), words: Some(words) })
+    Ok(FileMarks { id, place: Some(place.display().to_string()), print: Some(print_of(bytes)) })
 }
 
 #[cfg(windows)]
@@ -113,7 +113,7 @@ pub fn run(data: &Data, folder: Option<&Path>, cmd: StoreCmd) {
         StoreCmd::New => {
             let (_, code) = Storage::create(folder, &guard()).unwrap_or_else(|e| stop(e));
             println!("The storage is ready. This is the recovery code. It is shown only now:\n\n    {}\n", *code);
-            println!("Print it or write it down, and lock it away. Without {} this code, nobody can open the storage.", if cfg!(windows) { "this Windows account and without" } else { "" });
+            println!("Print it or write it down, and lock it away. Without {}this code, nobody can open the storage.", if cfg!(windows) { "this Windows account and without " } else { "" });
         }
         StoreCmd::Recover => {
             Storage::recover(folder, &guard(), &ask("Recovery code")).unwrap_or_else(|e| stop(e));
@@ -143,20 +143,27 @@ pub fn run(data: &Data, folder: Option<&Path>, cmd: StoreCmd) {
             let found = match version {
                 Some(n) => s.project_version(&id, n),
                 None if s.has_project(&id).unwrap_or_else(|e| stop(e)) => s.project(&id),
-                None => s.profile(&id).map(|(p, l)| {
-                    logo = p.logo.clone().zip(l);
+                None => s.profile(&id).map(|(mut p, l)| {
+                    // The logo goes beside the profile, whatever the profile says.
+                    let name = p.logo.as_deref().and_then(|n| Path::new(n).file_name()).map(|n| n.to_string_lossy().into_owned());
+                    if let Some((name, l)) = name.zip(l) {
+                        p.logo = Some(name.clone());
+                        logo = Some((name, l));
+                    }
                     serde_json::json!(p)
                 }),
             };
             let text = Zeroizing::new(format!("{:#}", found.unwrap_or_else(|e| stop(e))));
             match out {
                 Some(to) => {
-                    write_new(&to, text.as_bytes()).unwrap_or_else(|e| stop(e));
+                    let logo = logo.map(|(name, picture)| (to.with_file_name(name), picture));
+                    if let Some((name, _)) = logo.as_ref().filter(|(n, _)| n.symlink_metadata().is_ok()) {
+                        fail(&format!("{} is already there. Nothing was written. Use another folder.", name.display()));
+                    }
+                    write_private(&to, text.as_bytes()).unwrap_or_else(|e| stop(e));
                     println!("Written to {}. This file is not encrypted. Delete it when you are done.", to.display());
                     if let Some((name, picture)) = logo {
-                        // Only beside the profile, whatever the profile says.
-                        let name = Path::new(&name).file_name().map(|n| to.with_file_name(n)).unwrap_or_else(|| fail("The logo has no file name."));
-                        write_new(&name, &picture).unwrap_or_else(|e| stop(e));
+                        write_private(&name, &picture).unwrap_or_else(|e| stop(e));
                         println!("The logo is in {}.", name.display());
                     }
                 }

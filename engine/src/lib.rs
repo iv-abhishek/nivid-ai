@@ -251,7 +251,12 @@ struct ExcludedClause {
 
 /// The same number for the same text, on every machine and in every version (FNV-1a).
 pub(crate) fn fingerprint(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+    print_of(text.as_bytes())
+}
+
+/// A file as a number. It tells files apart. It is no protection against somebody who wants two alike.
+pub fn print_of(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// Row id -> what the row says. Its wording, and whether the owner has verified it, do not count.

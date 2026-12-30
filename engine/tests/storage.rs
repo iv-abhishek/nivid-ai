@@ -63,8 +63,8 @@ fn copy(id: &str) -> FileMarks {
 }
 
 /// The marks of a final draft.
-fn draft(place: &str, words: u64) -> FileMarks {
-    FileMarks { id: None, place: Some(place.into()), words: Some(words) }
+fn draft(place: &str, print: u64) -> FileMarks {
+    FileMarks { id: None, place: Some(place.into()), print: Some(print) }
 }
 
 fn holds(dir: &Path, words: &[&str]) -> Vec<String> {
@@ -308,6 +308,38 @@ fn a_backup_with_later_versions_brings_the_project_up_to_date() {
 }
 
 #[test]
+fn two_officers_who_exchange_a_project_have_it_twice_at_most() {
+    let (f, out, new) = pair("both");
+    let (mut u, _) = Storage::create(&f.0, &ME).unwrap();
+    let (mut v, _) = Storage::create(&new.0, &ME).unwrap();
+    let n = std::cell::Cell::new(0);
+    let send = |a: &Storage, b: &mut Storage| {
+        n.set(n.get() + 1);
+        let file = out.0.join(n.get().to_string());
+        a.backup(&file, PASSWORD, None).unwrap();
+        b.restore(&file, PASSWORD).unwrap()
+    };
+    let id = u.save_project(None, &json!({"quantity": 1})).unwrap();
+    let who = u.save_profile(None, &profile(), None).unwrap();
+    send(&u, &mut v);
+    u.save_project(Some(&id), &json!({"quantity": 2})).unwrap();
+    v.save_project(Some(&id), &json!({"quantity": 3})).unwrap();
+    v.save_profile(Some(&who), &profile(), Some(b"logo")).unwrap();
+    let r = send(&u, &mut v);
+    assert_eq!((r.projects, r.profiles, r.copies), (1, 1, 2));
+    let r = send(&v, &mut u);
+    assert_eq!((r.projects, r.profiles, r.copies), (1, 1, 2));
+    for _ in 0..2 {
+        assert_eq!((send(&u, &mut v), send(&v, &mut u)), (Moved::default(), Moved::default()));
+    }
+    for s in [&u, &v] {
+        let mut all: Vec<i64> = s.projects().unwrap().iter().map(|p| s.project(&p.id).unwrap()["quantity"].as_i64().unwrap()).collect();
+        all.sort();
+        assert_eq!((all, s.profiles().unwrap().len()), (vec![2, 3], 2));
+    }
+}
+
+#[test]
 fn passwords_that_are_easy_to_guess_are_refused_and_one_can_be_made() {
     let f = Folder::new("weak");
     let (s, _) = Storage::create(&f.0, &ME).unwrap();
@@ -405,7 +437,7 @@ fn t17_t18_the_record_of_a_review_is_found_by_its_file() {
 }
 
 #[test]
-fn t18_a_final_draft_is_found_where_it_was_or_by_its_words() {
+fn t18_a_final_draft_is_found_wherever_it_is_or_by_its_place() {
     let f = Folder::new("t18");
     let (mut s, _) = Storage::create(&f.0, &ME).unwrap();
     let has = |s: &Storage, m: &FileMarks| s.record(m).unwrap().map(|k| k.record);
@@ -415,15 +447,22 @@ fn t18_a_final_draft_is_found_where_it_was_or_by_its_words() {
     assert_eq!(has(&s, &draft("/b", 9)), None);
     // A new file at the same place.
     s.save_record(&draft("/a", 2), &record("two"), None).unwrap();
-    assert_eq!(has(&s, &draft("/a", 1)), Some(record("two")));
-    // Two with the same words: no guess.
+    assert_eq!(has(&s, &draft("/a", 2)), Some(record("two")));
+    assert!(s.record(&draft("/a", 9)).unwrap().is_some_and(|k| k.changed && k.record == record("two")), "and it is told");
+    // The first one comes back to its old place: it keeps its own record.
+    assert!(s.record(&draft("/a", 1)).unwrap().is_some_and(|k| !k.changed && k.record == record("one")));
+    // Made twice with the same decisions, and moved.
+    s.save_record(&draft("/a", 2), &record("two"), None).unwrap();
+    assert_eq!(has(&s, &draft("/e", 2)), Some(record("two")));
+    // Two files that are the same, with different decisions: no guess, unless the place tells.
     s.save_record(&draft("/c", 1), &record("three"), None).unwrap();
     assert_eq!(has(&s, &draft("/d", 1)), None);
-    // A file copy is not looked for by its words.
+    assert_eq!(has(&s, &draft("/c", 1)), Some(record("three")));
+    // A file copy is only found by its id.
     assert_eq!(has(&s, &FileMarks { id: Some("x".into()), ..draft("/a", 2) }), None);
     // They belong to no project. They are listed, and each can be deleted.
     let loose = s.loose_records().unwrap();
-    assert!(loose.len() == 3 && loose.iter().all(|r| r.title == "Secret laboratory"));
+    assert!(loose.len() == 4 && loose.iter().all(|r| r.title == "Secret laboratory"));
     loose.iter().for_each(|r| s.delete(&r.id).unwrap());
     assert!(s.loose_records().unwrap().is_empty() && has(&s, &draft("/a", 2)).is_none());
 }
