@@ -219,6 +219,15 @@ test("what is typed is never lost without a word", { timeout: 60000 }, async () 
   await page.locator(".field", { hasText: "What do you need?" }).locator(".state").getByText("Saved.", { exact: true }).waitFor();
   assert.equal(await what.inputValue(), "Desks and benches");
 
+  // A ratio that is taken out is the usual one again.
+  await flow.go(page, "Figures");
+  const ratio = page.getByRole("textbox", { name: /^Ratio for/ }).first();
+  const usual = await ratio.inputValue();
+  await ratio.fill("");
+  await ratio.blur();
+  await page.waitForFunction((v) => document.querySelector("td input").value === v, usual);
+  assert.notEqual(usual, "");
+
   // Quick ticks all count.
   await flow.go(page, "Route");
   await flow.heading(page, "Route and document");

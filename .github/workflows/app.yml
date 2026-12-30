@@ -46,6 +46,12 @@ jobs:
           if ($LASTEXITCODE) { throw "The list of libraries could not be read" }
           $bad = $all | Where-Object { $_ -match '^(reqwest|hyper|h2|ureq|curl|isahc|attohttpc|rustls|native-tls|tungstenite|tauri-plugin-(http|updater|websocket|shell|upload)) ' }
           if ($bad) { throw "Not allowed: $bad" }
+      - name: Test the window's own code
+        run: |
+          npm run build
+          cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+          if ($LASTEXITCODE) { throw "clippy" }
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Installer
         run: npm run tauri -- build -- --locked
       - name: Install it for this account, and close the internet for it
@@ -59,7 +65,7 @@ jobs:
           "NIVID_APP=$($app.FullName)" >> $env:GITHUB_ENV
           $view = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
           # Windows writes down what it blocks. The call of curl proves that this works.
-          Set-NetFirewallProfile -All -LogBlocked True -LogMaxSizeKilobytes 16384
+          Set-NetFirewallProfile -All -Enabled True -LogBlocked True -LogMaxSizeKilobytes 16384
           foreach ($p in @($app) + @($view) + @(Get-Item "$env:SystemRoot\System32\curl.exe")) { New-NetFirewallRule -DisplayName "Nivid test $($p.FullName)" -Direction Outbound -Action Block -Program $p.FullName | Out-Null }
       - name: From the first start to the Word file, without the internet
         shell: pwsh
@@ -68,12 +74,13 @@ jobs:
           New-Item -ItemType Directory "$env:RUNNER_TEMP\nivid" | Out-Null
           npm run test:installed -- "$env:NIVID_APP" "$env:RUNNER_TEMP\nivid" "$env:LOCALAPPDATA"
           if ($LASTEXITCODE) { throw "The installed app failed" }
-      - name: The app did not even try to reach the internet
+      - name: No call left the computer
         shell: pwsh
         run: |
           & "$env:SystemRoot\System32\curl.exe" --max-time 5 http://192.0.2.7/ ; $global:LASTEXITCODE = 0
-          Start-Sleep -Seconds 5
           $files = Get-NetFirewallProfile | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.LogFileName) } | Sort-Object -Unique | Where-Object { Test-Path $_ }
+          # Windows can write its log a little later.
+          for ($i = 0; $i -lt 12 -and -not (Select-String -Path $files -SimpleMatch '192.0.2.7' -Quiet); $i++) { Start-Sleep -Seconds 5 }
           $tried = $files | ForEach-Object { Get-Content $_ } | Where-Object { $_ -match ' DROP ' -and $_ -match ' SEND' } | ForEach-Object { $f = $_ -split ' '; "$($f[3]) $($f[5]):$($f[7])" } | Sort-Object -Unique
           $tried
           if (-not ($tried -match '192\.0\.2\.7')) { throw "Windows did not write down the blocked call of curl, so this check proves nothing" }

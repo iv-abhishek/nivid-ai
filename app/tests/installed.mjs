@@ -39,14 +39,25 @@ function noInternet() {
   assert.equal(lines, "", "the app has a connection to the internet");
 }
 /** Nothing that was typed stands readable in the folders of the app. */
-function nothingReadable(words) {
+async function nothingReadable(words) {
   const folders = [join(local, "com.kennisor.nivid"), join(local, "Nivid storage")];
   assert.ok(existsSync(folders[1]), "the storage is not where it should be");
+  // The browser part ends a little later, and holds its files until then.
+  await until("the end of the browser part", () => shell(`@(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*com.kennisor.nivid*' }).Count`) === "0");
+  const read = (path) => {
+    try {
+      return readFileSync(path);
+    } catch (e) {
+      if (e.code === "ENOENT") return Buffer.alloc(0);
+      if (["EBUSY", "EPERM", "EACCES"].includes(e.code)) return null;
+      throw e;
+    }
+  };
   let seen = 0;
   for (const folder of folders.filter((f) => existsSync(f))) {
     for (const f of readdirSync(folder, { recursive: true, withFileTypes: true }).filter((x) => x.isFile())) {
       const path = join(f.parentPath, f.name);
-      const bytes = readFileSync(path);
+      const bytes = await until(path, () => read(path), 15);
       seen += 1;
       for (const w of words) for (const how of ["utf8", "utf16le"]) assert.ok(!bytes.includes(Buffer.from(w, how)), `${path} holds what was typed`);
     }
@@ -111,7 +122,7 @@ try {
   const shown = await one.page.content();
   assert.ok(!code.split("-").some((part) => shown.includes(part)));
   await close(one);
-  nothingReadable([code, code.replaceAll("-", ""), ...code.match(/.{9}/g), "Department of Examples", "1 Example Road", "onerror=alert", "Typed at the last moment"]);
+  await nothingReadable([code, code.replaceAll("-", ""), ...code.match(/.{9}/g), "Department of Examples", "1 Example Road", "onerror=alert", "Typed at the last moment"]);
   step("closed and started again: the last answer is there");
 } catch (e) {
   await one.page.screenshot({ path: join(pictures, "99 failed.png") }).catch(() => {});

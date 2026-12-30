@@ -1,12 +1,12 @@
 # TASK-017 — Basic Windows app
 
-**Status: draft with a small trial, 30.12.2026. No screen is built. It waits for the owner's decisions.**
+**Status: the owner accepted all five recommendations on 30.12.2026. Part 1 is built and waits for the owner: a trial by hand on Windows. Part 2 is not started.** Report: [windows-app-part-1-2026-12-30.md](../reports/windows-app-part-1-2026-12-30.md).
 
 **Goal:** an officer can install Nivid on a Windows computer, answer plain questions, and get a Word file, without typing a command.
 
 **Read first:** `docs/SPEC.md`, "User journey", "Languages" and "Technology stack"; `CLAUDE.md`, all product rules; [TASK-016](TASK-016-encrypted-storage.md), "Known limits".
 
-## Decisions for the owner
+## Decisions of the owner (30.12.2026: all as recommended)
 
 1. **What comes first?** Recommended: two parts, one pull request each. Part 1 goes from the first start to a Word draft. Part 2 is for Word files after that: review, final draft, decision summary, public copy and backup.
 2. **Which languages?** Recommended: every text of the screens is in one file for each language from the first day, and the first version is in English. Hindi comes next, when the screens no longer change, and the owner checks its words. The questions and messages in the rule tables are in English today and need the same step.
@@ -21,9 +21,10 @@
 | First start | Reads what Nivid does. Sees the recovery code once, prints it or writes it down, and types a part of it to show that it is kept |
 | Projects | Sees all projects, opens one, starts a new one, or deletes one after a second question |
 | Department | Fills in name, address, officers, logo and usual answers. Nivid shows what is missing |
-| Questions | Answers the questions of the intake, one group at a time. Only questions that are still needed are shown |
+| Questions | Answers the questions of the intake, in groups on one page. Only questions that are still needed are shown |
 | Route | Sees the suggested type, route and documents, each with its reason, and chooses |
-| Items and blanks | Picks items and specifications, and fills the blanks that the draft still needs |
+| Items | Picks items and specifications |
+| Answers | Fills the blanks that the draft still needs |
 | Figures | Sees EMD, PBG, turnover and the other figures, with the source or "Not verified yet" |
 | Draft | Reads the points that Nivid found, and saves the Word file where the officer wants |
 | About | Version, date of the rules, and the licence texts of others |
@@ -38,18 +39,14 @@ Review of a Word file, final draft, decision summary, public copy, earlier versi
 - The steps that the command line does today around the engine, such as writing a Word file together with its record, move from `engine/src/main.rs` into the library. The app and the command line then use the same code.
 - The page can call only the functions that this app names. It has no access to files, programs or the internet. A page from the internet cannot be opened in it.
 - Files are chosen in the normal Windows window for opening and saving.
-- The storage is in `%LOCALAPPDATA%`, in the officer's private folder.
+- The storage is in `%LOCALAPPDATA%\Nivid storage`. It is not in the folder of the app, which the uninstaller can delete.
 - Each answer is saved when the officer leaves the field or the page. A closed window loses nothing that was saved.
 - Long work runs in the background, and the window stays usable.
 - Text can be made larger. Every page works with the keyboard alone, and colour is never the only sign.
 
 ## Trial, 30.12.2026
 
-The folder `app/` holds one page. It reads the rules that came with the app, makes an encrypted storage, saves a made-up project and reads it back. On GitHub, a Windows computer makes the installer, installs it, starts the app and reads the answer of the page.
-
-- **On a Mac:** it works in a packaged app of about 19 MB. All 31 rules were read, and the project came back unchanged.
-- **On Windows:** the check "App (Windows)" on the pull request shows the result.
-- **Found on the way:** the app finds its rules only when it is packaged in the normal way. Every test of the app must therefore use the installed app, not only the program file.
+A first page showed that the app installs on Windows, finds its rules and saves an encrypted project. The pages of part 1 have replaced it. **Found on the way:** the app finds its rules only when it is packaged in the normal way, so every test of the app must use the installed app.
 
 ## Steps
 

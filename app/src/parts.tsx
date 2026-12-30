@@ -98,13 +98,22 @@ export function Field({ label, help, takes, choices = [], unit, value, onSave, c
   const now = useRef<Answer>(kept);
   const sent = useRef<Answer>(kept);
   const given = useRef<Answer>(kept);
-  const mark = (open: boolean) => { if (open) unsaved.add(id); else unsaved.delete(id); };
-  useEffect(() => () => void unsaved.delete(id), [id]);
+  const there = useRef(false);
+  const mark = (open: boolean) => { if (open && there.current) unsaved.add(id); else unsaved.delete(id); };
+  useEffect(() => {
+    there.current = true;
+    return () => {
+      there.current = false;
+      unsaved.delete(id);
+    };
+  }, [id]);
   // The engine can change an answer, for example when another one no longer fits. It never
   // replaces what the officer has typed since.
   useEffect(() => {
     // While a save runs, the value can still be that of the answer before.
-    if (state === "saving" || same(given.current, kept)) return;
+    if (state === "saving") return;
+    // After a save the field shows what counts now: a ratio that was taken out is the usual one again.
+    if (same(given.current, kept) && (state !== "saved" || same(now.current, kept))) return;
     given.current = kept;
     if (!same(now.current, sent.current)) return;
     now.current = sent.current = kept;
