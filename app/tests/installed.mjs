@@ -76,25 +76,30 @@ async function close({ app, browser }) {
 
 /** The officer fills in the name of the file in the window of Windows, and presses its button. This
     goes the way of a screen reader. Typed keys get lost while Windows still fills in its own name. */
-const inWindow = (title, file) => until(`the window '${title}'`, () => shell(`
+const inWindow = async (title, file) => {
+  let seen = "";
+  await until(`the window '${title}'`, () => (seen = fill(title, file)) === "yes").catch((e) => { throw new Error(`${e.message}\n${seen}`); });
+};
+const fill = (title, file) => shell(`
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
   $a = [System.Windows.Automation.AutomationElement]
-  function Is($what, $value) { New-Object System.Windows.Automation.PropertyCondition $what, $value }
-  function Both($x, $y) { New-Object System.Windows.Automation.AndCondition $x, $y }
   $kind = [System.Windows.Automation.ControlType]
-  $w = $a::RootElement.FindFirst('Children', (Is $a::ProcessIdProperty ${one.app.pid}))
-  if ($w -and $w.Current.Name -ne '${title}') { $w = $w.FindFirst('Children', (Both (Is $a::NameProperty '${title}') (Is $a::ControlTypeProperty $kind::Window))) }
-  if (-not $w) { exit }
-  $name = $w.FindAll('Descendants', (Is $a::ControlTypeProperty $kind::Edit)) | Where-Object { $_.Current.AutomationId -in '1001', '1148' } | Select-Object -First 1
-  $button = $w.FindFirst('Children', (Both (Is $a::AutomationIdProperty '1') (Is $a::ControlTypeProperty $kind::Button)))
-  if (-not $name -or -not $button) { exit }
+  $all = [System.Windows.Automation.Condition]::TrueCondition
+  $mine = @($a::RootElement.FindAll('Children', $all) | Where-Object { $_.Current.ProcessId -eq ${one.app.pid} })
+  $mine += @($mine | ForEach-Object { $_.FindAll('Children', $all) })
+  $w = $mine | Where-Object { $_.Current.Name -eq '${title}' -and $_.Current.ControlType -eq $kind::Window } | Select-Object -First 1
+  if (-not $w) { 'No such window. There are:'; $mine | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.ClassName)" }; exit }
+  $inside = @($w.FindAll('Descendants', $all))
+  $name = $inside | Where-Object { $_.Current.ControlType -eq $kind::Edit -and $_.Current.AutomationId -in '1001', '1148' } | Select-Object -First 1
+  $button = $inside | Where-Object { $_.Current.AutomationId -eq '1' -and $_.Current.ClassName -eq 'Button' } | Select-Object -First 1
+  if (-not $name -or -not $button) { 'No box or button. There are:'; $inside | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) '$($_.Current.Name)' $($_.Current.AutomationId) $($_.Current.ClassName)" }; exit }
   $text = $name.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
   # Windows can still put in its own name after this one, so it must stay for a moment.
   $text.SetValue('${file}')
   Start-Sleep -Milliseconds 700
-  if ($text.Current.Value -ne '${file}') { exit }
+  if ($text.Current.Value -ne '${file}') { "The box has: $($text.Current.Value)"; exit }
   $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-  'yes'`) === "yes");
+  'yes'`);
 /** What stands on the screen, also outside the page. */
 const desktop = (name) => shell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save('${join(pictures, name)}.png')`);
 
