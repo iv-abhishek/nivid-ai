@@ -30,6 +30,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: app/src-tauri
+          cache-on-failure: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -54,6 +55,11 @@ jobs:
           cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Installer
         run: npm run tauri -- build -- --locked
+      - name: The installer, for a trial by hand
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: installer
+          path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
       - name: Install it for this account, and close the internet for it
         shell: pwsh
         run: |
@@ -67,11 +73,23 @@ jobs:
           # Windows writes down what it blocks. The call of curl proves that this works.
           Set-NetFirewallProfile -All -Enabled True -LogBlocked True -LogMaxSizeKilobytes 16384
           foreach ($p in @($app) + @($view) + @(Get-Item "$env:SystemRoot\System32\curl.exe")) { New-NetFirewallRule -DisplayName "Nivid test $($p.FullName)" -Direction Outbound -Action Block -Program $p.FullName | Out-Null }
+      - name: What Windows does with the app
+        shell: pwsh
+        run: |
+          $work = "$env:RUNNER_TEMP\nivid"
+          "Administrator: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole("Administrators")
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
+          tests/look.ps1 $env:NIVID_APP $work "00 by the environment" 9333
+          Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+          $key = "HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Force $key | Out-Null
+          Set-ItemProperty $key (Split-Path $env:NIVID_APP -Leaf) "--remote-debugging-port=9333"
+          tests/look.ps1 $env:NIVID_APP $work "00 by the registry" 9333
       - name: From the first start to the Word file, without the internet
         shell: pwsh
         timeout-minutes: 8
         run: |
-          New-Item -ItemType Directory "$env:RUNNER_TEMP\nivid" | Out-Null
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\nivid" | Out-Null
           npm run test:installed -- "$env:NIVID_APP" "$env:RUNNER_TEMP\nivid" "$env:LOCALAPPDATA"
           if ($LASTEXITCODE) { throw "The installed app failed" }
       - name: No call left the computer
@@ -94,11 +112,6 @@ jobs:
           name: pictures
           path: ${{ runner.temp }}/nivid/pictures
           if-no-files-found: ignore
-      - name: The installer, for a trial by hand
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: installer
-          path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
 
   pages:
     name: Pages
