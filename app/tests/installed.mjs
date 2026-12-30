@@ -74,13 +74,27 @@ async function close({ app, browser }) {
   await browser.close().catch(() => {});
 }
 
-/** As if the officer types the place of a file in the window of Windows. Keys can get lost while the
-    window is still opening, so they are typed again as long as it is there. */
-const inWindow = async (title, file) => {
-  const there = `$w = New-Object -ComObject WScript.Shell; if ($w.AppActivate('${title}'))`;
-  await until(`the window '${title}'`, () => shell(`${there} { 'yes' }`) === "yes");
-  await until(`the end of the window '${title}'`, () => shell(`${there} { Start-Sleep -Milliseconds 800; $w.SendKeys('%n'); $w.SendKeys('^a'); $w.SendKeys('${file}{ENTER}'); Start-Sleep -Milliseconds 1500 } ${there.slice(there.indexOf("if"))} { 'there' }`) === "", 60);
-};
+/** The officer fills in the name of the file in the window of Windows, and presses its button. This
+    goes the way of a screen reader. Typed keys get lost while Windows still fills in its own name. */
+const inWindow = (title, file) => until(`the window '${title}'`, () => shell(`
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $a = [System.Windows.Automation.AutomationElement]
+  function Is($what, $value) { New-Object System.Windows.Automation.PropertyCondition $what, $value }
+  function Both($x, $y) { New-Object System.Windows.Automation.AndCondition $x, $y }
+  $kind = [System.Windows.Automation.ControlType]
+  $w = $a::RootElement.FindFirst('Children', (Is $a::ProcessIdProperty ${one.app.pid}))
+  if ($w -and $w.Current.Name -ne '${title}') { $w = $w.FindFirst('Children', (Both (Is $a::NameProperty '${title}') (Is $a::ControlTypeProperty $kind::Window))) }
+  if (-not $w) { exit }
+  $name = $w.FindAll('Descendants', (Is $a::ControlTypeProperty $kind::Edit)) | Where-Object { $_.Current.AutomationId -in '1001', '1148' } | Select-Object -First 1
+  $button = $w.FindFirst('Children', (Both (Is $a::AutomationIdProperty '1') (Is $a::ControlTypeProperty $kind::Button)))
+  if (-not $name -or -not $button) { exit }
+  $text = $name.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+  # Windows can still put in its own name after this one, so it must stay for a moment.
+  $text.SetValue('${file}')
+  Start-Sleep -Milliseconds 700
+  if ($text.Current.Value -ne '${file}') { exit }
+  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  'yes'`) === "yes");
 /** What stands on the screen, also outside the page. */
 const desktop = (name) => shell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save('${join(pictures, name)}.png')`);
 
